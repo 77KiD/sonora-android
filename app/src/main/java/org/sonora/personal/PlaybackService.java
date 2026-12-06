@@ -119,7 +119,26 @@ public final class PlaybackService extends Service {
         else if("shuffle".equals(action)){shuffle=!shuffle;publish(0);}
         else if("repeat".equals(action)){repeat=(repeat+1)%3;publish(0);}
         else if("stop".equals(action))stopSelf();
+        else if(action!=null&&action.startsWith("widget_"))widget(intent);
         return START_NOT_STICKY;
+    }
+    /** Buttons on the home screen widget; with nothing loaded they start the songs played last. */
+    private void widget(Intent intent){
+        ensureForeground();
+        String action=intent.getAction();
+        List<Track> start=null;int at=0;
+        if("widget_recent".equals(action)){
+            start=new ArrayList<>();at=intent.getIntExtra("index",0);
+            try{JSONArray a=new JSONArray(intent.getStringExtra("tracks"));for(int i=0;i<a.length();i++)start.add(Track.from(a.getJSONObject(i)));}catch(Exception ignored){}
+        }else if(current==null)start=new Library(this).history("all");
+        if(start!=null){
+            if(start.isEmpty()){stopSelf();return;}
+            queue.clear();queue.addAll(start);index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);playCurrent();return;
+        }
+        if("widget_toggle".equals(action)){if(playing||loading)pause();else resume();}
+        else if("widget_next".equals(action))skip(1);
+        else if("widget_previous".equals(action))skip(-1);
+        if(!playing&&!loading&&foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private void ensureForeground(){startForeground(NOTIFICATION,notification());foreground=true;}
     private void releaseMedia(){if(media!=null){media.release();media=null;}}
@@ -138,11 +157,7 @@ public final class PlaybackService extends Service {
         if(current.source.equals("spotify")){
             // The Spotify app takes audio focus itself; holding it here would pause the app.
             audio.abandonAudioFocusRequest(focus);acquireWake();updateMetadata();publish(0);
-            String id=current.id;
-            nativeWorker.execute(()->{
-                try{NativeBridge.INSTANCE.call("connect_play",spotify().put("id",id));}
-                catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{if(token==generation)fail("spotify_play:"+code);});}
-            });
+            connectPlay(current.id,current.title,token,0);
         }else{
             if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
             acquireWake();updateMetadata();publish(0);
@@ -158,6 +173,25 @@ public final class PlaybackService extends Service {
             }catch(Exception e){fail("media_open");}
         }
         main.postDelayed(()->{if(token==generation&&loading)fail("load_timeout");},45000);
+    }
+    /** Asks the Spotify app to play; an app gone to sleep is woken in the background and asked again while it starts up. */
+    private void connectPlay(String id,String title,int token,int attempt){
+        nativeWorker.execute(()->{
+            try{NativeBridge.INSTANCE.call("connect_play",spotify().put("id",id).put("title",title));}
+            catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{
+                if(token!=generation)return;
+                boolean retry=attempt==0?code.endsWith("spotify_app_offline")&&wakeSpotify():attempt<5;
+                if(retry){main.postDelayed(()->{if(token==generation)connectPlay(id,title,token,attempt+1);},attempt==0?5000:3000);return;}
+                fail("spotify_play:"+code);
+            });}
+        });
+    }
+    /** A pause key starts the Spotify app's player service without sound, which brings it back onto Spotify Connect. */
+    private boolean wakeSpotify(){
+        try{getPackageManager().getPackageInfo("com.spotify.music",0);}catch(Exception e){return false;}
+        for(int act:new int[]{android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP})
+            sendBroadcast(new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage("com.spotify.music").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES).putExtra(Intent.EXTRA_KEY_EVENT,new android.view.KeyEvent(act,android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)));
+        return true;
     }
     private void acquireWake(){if(!wake.isHeld())wake.acquire(10*60*1000L);}
     private void releaseWake(){if(wake.isHeld())wake.release();}
@@ -236,7 +270,7 @@ public final class PlaybackService extends Service {
                 });}catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{statusPending=false;if(token==generation)fail("spotify_status:"+code);});}
             });
         }
-        updateSession();sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));main.postDelayed(this,500);
+        updateSession();sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.update(PlaybackService.this);main.postDelayed(this,500);
     }};
     private void updateMetadata(){
         if(current==null)return;
@@ -250,7 +284,7 @@ public final class PlaybackService extends Service {
     }
     private void publish(int error){
         updateSession();getSystemService(NotificationManager.class).notify(NOTIFICATION,notification());
-        sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()).putExtra("error",error));
+        sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()).putExtra("error",error));SonoraWidget.update(this);
     }
     private PendingIntent action(String name,int code){return PendingIntent.getService(this,code,new Intent(this,PlaybackService.class).setAction(name),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
     private Notification notification(){
@@ -269,7 +303,7 @@ public final class PlaybackService extends Service {
         nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}try{NativeBridge.INSTANCE.call("connect_stop");}catch(Exception ignored){}NativeBridge.INSTANCE.releaseAudio();});nativeWorker.shutdown();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
-        sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));super.onDestroy();
+        sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent){return null;}
 }

@@ -77,7 +77,8 @@ final class Library {
     boolean favorite(Track track) { return context.getSharedPreferences("favorites",0).contains(track.source+":"+track.id); }
     void toggleFavorite(Track track) {
         var prefs=context.getSharedPreferences("favorites",0); String key=track.source+":"+track.id;
-        if(prefs.contains(key)) prefs.edit().remove(key).apply(); else prefs.edit().putString(key,track.json().toString()).apply();
+        if(prefs.contains(key)) prefs.edit().remove(key).commit(); else prefs.edit().putString(key,track.json().toString()).commit();
+        SonoraWidget.refresh(context);
     }
     List<Track> favorites(String source) {
         List<Track> tracks=new ArrayList<>();

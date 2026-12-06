@@ -69,6 +69,8 @@
     <string name="pause">暫停</string>
     <string name="previous">上一首</string>
     <string name="next">下一首</string>
+    <string name="widget_description">正在播放與最近播放</string>
+    <string name="widget_empty">選一首歌開始播放</string>
     <string name="shuffle">隨機播放</string>
     <string name="repeat">循環播放</string>
     <string name="stop">停止播放</string>

@@ -29,6 +29,10 @@
             </intent-filter>
         </activity>
         <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".SonoraWidget" android:exported="false" android:label="@string/app_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/sonora_widget" />
+        </receiver>
         <activity android:name=".YouTubeLoginActivity" android:exported="false" />
         <activity android:name=".SpotifyLoginActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>

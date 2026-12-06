@@ -35,18 +35,29 @@ final class Artwork {
         Bitmap existing=CACHE.get(key);if(existing!=null){bind(image,existing);return;}
         worker.execute(()->{
             Bitmap bitmap=null;
-            try{
-                byte[] bytes=source.read();
-                if(bytes!=null&&bytes.length<=4*1024*1024){
-                    BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
-                    if(options.outWidth<=0||options.outWidth>16384||options.outHeight>16384)return;
-                    options.inJustDecodeBounds=false;options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>640)options.inSampleSize*=2;
-                    bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
-                }
-            }catch(Exception ignored){}
+            try{bitmap=decode(source.read());}catch(Exception ignored){}
             if(bitmap==null)return;CACHE.put(key,bitmap);Bitmap finalBitmap=bitmap;
             image.post(()->{if(key.equals(image.getTag()))bind(image,finalBitmap);});
         });
+    }
+    /** The same artwork, read on the caller's thread: the home screen widget draws it into bitmaps. */
+    static Bitmap bitmap(Context context,Track track){
+        String key=track.source+":"+track.id;
+        Bitmap existing=CACHE.get(key);if(existing!=null)return existing;
+        Bitmap bitmap=null;
+        try{
+            if(track.source.equals("local"))try(MediaMetadataRetriever m=new MediaMetadataRetriever()){m.setDataSource(context,android.net.Uri.parse(track.id));bitmap=decode(m.getEmbeddedPicture());}
+            else bitmap=decode(download(track.source.equals("youtube")?"https://i.ytimg.com/vi/"+track.id+"/hqdefault.jpg":track.artwork));
+        }catch(Exception ignored){}
+        if(bitmap!=null)CACHE.put(key,bitmap);
+        return bitmap;
+    }
+    private static Bitmap decode(byte[] bytes){
+        if(bytes==null||bytes.length>4*1024*1024)return null;
+        BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        if(options.outWidth<=0||options.outWidth>16384||options.outHeight>16384)return null;
+        options.inJustDecodeBounds=false;options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>640)options.inSampleSize*=2;
+        return BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
     }
     private static byte[] download(String address)throws Exception{
         if(address==null||address.isEmpty())return null;

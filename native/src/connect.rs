@@ -59,10 +59,39 @@ struct Playing {
     uri: String,
     /// Set once the app reported this song, so a later change means it ended.
     seen: bool,
+    /// The song's title: Spotify may play it under another id (track relinking).
+    title: String,
+    position: u64,
+    sent: i64,
+    resent: u8,
+}
+
+/// Asks the Spotify app to play one song, as its own context, as Sonora's desktop starts one.
+async fn send_play(link: &Link, connection: &str, target: &str, uri: &str, position: u64) -> Result<()> {
+    let url = format!("context://{uri}");
+    link.api
+        .connect_device(&link.device, target, connection)
+        .play(Play {
+            context_uri: uri,
+            context_url: &url,
+            target: Some((uri, "")),
+            position: Duration::from_millis(position),
+            paused: false,
+            shuffle: Some(false),
+            repeat_context: Some(false),
+            repeat_track: Some(false),
+            origin: ("sonora", env!("CARGO_PKG_VERSION")),
+            tracks: &[],
+        })
+        .await
+        .context("connect_play")?;
+    Ok(())
 }
 
 static LINK: Mutex<Option<Link>> = Mutex::const_new(None);
 static PLAYING: Plain<Option<Playing>> = Plain::new(None);
+/// When `connect_status` last asked for the cluster itself.
+static PULLED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -295,29 +324,17 @@ pub async fn command(command: &str, data: &Value) -> Result<Value> {
             let Some(target) = phone_app(&shot, model, name) else {
                 bail!("spotify_app_offline");
             };
-            // A single song plays as its own context, as Sonora's desktop starts one.
-            let url = format!("context://{uri}");
-            link.api
-                .connect_device(&link.device, &target, &connection)
-                .play(Play {
-                    context_uri: &uri,
-                    context_url: &url,
-                    target: Some((&uri, "")),
-                    position: Duration::from_millis(data["position"].as_u64().unwrap_or(0)),
-                    paused: false,
-                    shuffle: Some(false),
-                    repeat_context: Some(false),
-                    repeat_track: Some(false),
-                    origin: ("sonora", env!("CARGO_PKG_VERSION")),
-                    tracks: &[],
-                })
-                .await
-                .context("connect_play")?;
+            let position = data["position"].as_u64().unwrap_or(0);
+            send_play(link, &connection, &target, &uri, position).await?;
             if let Ok(mut playing) = PLAYING.lock() {
                 *playing = Some(Playing {
                     target,
                     uri,
                     seen: false,
+                    title: data["title"].as_str().unwrap_or_default().to_owned(),
+                    position,
+                    sent: now_ms(),
+                    resent: 0,
                 });
             }
             Ok(json!({}))
@@ -344,7 +361,49 @@ pub async fn command(command: &str, data: &Value) -> Result<Value> {
         }
         "connect_status" => {
             let shot = match LINK.lock().await.as_ref() {
-                Some(link) => link.latest.lock().map(|s| s.clone()).unwrap_or_default(),
+                Some(link) => {
+                    // An app just woken may not push its state to Sonora: until the song shows up,
+                    // ask for the cluster every few seconds.
+                    let unseen = PLAYING.lock().ok().is_some_and(|p| p.as_ref().is_some_and(|p| !p.seen));
+                    let now = now_ms();
+                    if unseen && now - PULLED.load(std::sync::atomic::Ordering::Relaxed) >= 3000 {
+                        PULLED.store(now, std::sync::atomic::Ordering::Relaxed);
+                        let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
+                        match register(&link.api, &link.device, &connection).await {
+                            Ok(cluster) => {
+                                if let Ok(mut shot) = link.latest.lock() {
+                                    *shot = snapshot(&cluster);
+                                }
+                            }
+                            Err(error) => log::warn!("connect: cannot read the Spotify app's state: {error:#}"),
+                        }
+                    }
+                    let shot = link.latest.lock().map(|s| s.clone()).unwrap_or_default();
+                    // An app that has just woken restores its own last song over Sonora's: ask again.
+                    let again = PLAYING.lock().ok().and_then(|mut guard| {
+                        let p = guard.as_mut()?;
+                        // The same song under a relinked id is still Sonora's song.
+                        if !p.seen && shot.active == p.target && !shot.track.is_empty() && shot.track != p.uri
+                            && !p.title.is_empty() && shot.title.eq_ignore_ascii_case(&p.title)
+                        {
+                            p.uri = shot.track.clone();
+                        }
+                        let stale = !p.seen && p.resent < 2 && shot.active == p.target
+                            && !shot.track.is_empty() && shot.track != p.uri && now - p.sent >= 2500;
+                        stale.then(|| {
+                            p.resent += 1;
+                            p.sent = now;
+                            (p.target.clone(), p.uri.clone(), p.position)
+                        })
+                    });
+                    if let Some((target, uri, position)) = again {
+                        let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
+                        if let Err(error) = send_play(link, &connection, &target, &uri, position).await {
+                            log::warn!("connect: cannot play again: {error:#}");
+                        }
+                    }
+                    shot
+                }
                 None => return Ok(json!({"failed": true})),
             };
             let mut guard = PLAYING.lock().map_err(|_| anyhow::anyhow!("connect lock"))?;
