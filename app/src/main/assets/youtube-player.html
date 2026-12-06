@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style></head>
+<body><div id="player"></div><script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player;
+function onYouTubeIframeAPIReady(){
+ player=new YT.Player('player',{width:'100%',height:'100%',videoId:'__VIDEO_ID__',
+ playerVars:{playsinline:1,controls:1,autoplay:__AUTOPLAY__,origin:'https://org.sonora.personal',rel:0},
+ events:{onError:function(){Sonora.error();},onStateChange:function(e){report(e.data);}}});
+}
+function report(state){if(player&&player.getCurrentTime)Sonora.state(state,player.getCurrentTime(),player.getDuration());}
+setInterval(function(){if(player&&player.getPlayerState&&player.getPlayerState()===1)report(1);},1000);
+document.addEventListener('visibilitychange',function(){if(document.hidden&&player&&player.pauseVideo)player.pauseVideo();});
+</script></body></html>

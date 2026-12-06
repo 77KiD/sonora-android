@@ -1,0 +1,382 @@
+//! Plays Spotify songs through the official Spotify app on this phone, steered over Spotify
+//! Connect. Spotify denies audio keys to Sonora's own player, so this does on Android what the
+//! desktop does with Soloist: Spotify's own player plays, and Sonora keeps the queue and controls.
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex as Plain};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use spotifyapis::Session as Api;
+use spotifyapis::dealer::{self, Dealer, Event};
+use spotifyapis::player_command::Play;
+use spotifyapis::proto::connect_state::{
+    CLUSTER_TOPIC, Capabilities, Cluster, ClusterUpdate, Device, DeviceInfo, DeviceType,
+    PlayerState, PutStateReason, PutStateRequest,
+};
+use tokio::sync::Mutex;
+
+use crate::upstream;
+
+/// The member type Spotify's own clients register their device state with.
+const CONNECT_STATE_MEMBER: i32 = 2;
+/// Spotify's Android app signs in with this client.
+const ANDROID_APP_CLIENT: &str = "9a8d2f0ce77a4e248bb71fefcb557637";
+const DEALER_WAIT: Duration = Duration::from_secs(20);
+
+/// What Sonora needs from the account's Connect cluster, copied out of each push.
+#[derive(Clone, Default)]
+struct Snapshot {
+    active: String,
+    /// (device id, name, type, model, client id) of every device online.
+    devices: Vec<(String, String, i32, String, String)>,
+    track: String,
+    title: String,
+    artist: String,
+    artwork: String,
+    playing: bool,
+    paused: bool,
+    position: i64,
+    stamp: i64,
+    duration: i64,
+}
+
+struct Link {
+    directory: String,
+    api: Arc<Api>,
+    device: String,
+    connection: Arc<Plain<String>>,
+    latest: Arc<Plain<Snapshot>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+/// What Sonora last asked the Spotify app to play.
+#[derive(Default)]
+struct Playing {
+    target: String,
+    uri: String,
+    /// Set once the app reported this song, so a later change means it ended.
+    seen: bool,
+}
+
+static LINK: Mutex<Option<Link>> = Mutex::const_new(None);
+static PLAYING: Plain<Option<Playing>> = Plain::new(None);
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|time| time.as_millis() as i64)
+        .unwrap_or_default()
+}
+
+/// A stable Connect device id for Sonora's hidden observer, distinct from librespot's.
+fn observer_id(directory: &str) -> String {
+    let mut parts = String::new();
+    for salt in 0..3u8 {
+        let mut hasher = DefaultHasher::new();
+        (directory, "sonora-connect", salt).hash(&mut hasher);
+        parts.push_str(&format!("{:016x}", hasher.finish()));
+    }
+    parts.truncate(40);
+    parts
+}
+
+fn snapshot(cluster: &Cluster) -> Snapshot {
+    let mut shot = Snapshot {
+        active: cluster.active_device_id.clone(),
+        devices: cluster
+            .device
+            .iter()
+            .map(|(id, info)| {
+                (
+                    id.clone(),
+                    info.name.clone(),
+                    info.device_type,
+                    info.model.clone(),
+                    info.client_id.clone(),
+                )
+            })
+            .collect(),
+        ..Default::default()
+    };
+    if let Some(state) = &cluster.player_state {
+        if let Some(track) = &state.track {
+            shot.track = track.uri.clone();
+            let meta = |key: &str| track.metadata.get(key).cloned().unwrap_or_default();
+            shot.title = meta("title");
+            shot.artist = meta("artist_name");
+            shot.artwork = meta("image_url")
+                .strip_prefix("spotify:image:")
+                .map(|id| format!("https://i.scdn.co/image/{id}"))
+                .unwrap_or_default();
+        }
+        shot.playing = state.is_playing && !state.is_paused;
+        shot.paused = state.is_paused;
+        shot.position = state.position_at_timestamp_ms;
+        shot.stamp = state.timestamp_ms;
+        shot.duration = state.duration_ms;
+    }
+    shot
+}
+
+/// Registers Sonora as a hidden observer so Spotify pushes the account's cluster to it.
+async fn register(api: &Api, device: &str, connection: &str) -> Result<Cluster> {
+    let info = DeviceInfo {
+        name: "Sonora".into(),
+        device_id: device.to_owned(),
+        client_id: api.client_id().to_owned(),
+        device_type: DeviceType::Observer as i32,
+        capabilities: Some(Capabilities {
+            needs_full_player_state: true,
+            is_observable: true,
+            supports_gzip_pushes: true,
+            supports_playlist_v2: true,
+            supported_types: vec!["audio/track".into()],
+            hidden: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let request = PutStateRequest {
+        member_type: CONNECT_STATE_MEMBER,
+        put_state_reason: PutStateReason::NewDevice as i32,
+        client_side_timestamp_ms: now_ms() as u64,
+        device: Some(Device {
+            device_info: Some(info),
+            player_state: Some(PlayerState {
+                session_id: observer_id(connection),
+                playback_speed: 1.,
+                ..Default::default()
+            }),
+        }),
+        ..Default::default()
+    };
+    api.put_device_state(device, connection, &request).await
+}
+
+/// Opens (or reuses) the Connect link for the account whose OAuth grant is in `directory`.
+async fn link(directory: &str) -> Result<()> {
+    let mut held = LINK.lock().await;
+    if let Some(link) = held.as_ref() {
+        if link.directory == directory && !link.task.is_finished() {
+            return Ok(());
+        }
+    }
+    if let Some(old) = held.take() {
+        old.task.abort();
+    }
+    let api = upstream::spotify_session(&json!({ "directory": directory }))
+        .await
+        .context("connect_session")?;
+    let device = observer_id(directory);
+    let mut pushes = Dealer::start(api.clone());
+    let first = tokio::time::timeout(DEALER_WAIT, async {
+        loop {
+            match pushes.next().await {
+                Some(Event::Connected(id)) => break Some(id),
+                Some(_) => continue,
+                None => break None,
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+    .context("connect_dealer")?;
+    let cluster = register(&api, &device, &first).await.context("connect_register")?;
+    let connection = Arc::new(Plain::new(first));
+    let latest = Arc::new(Plain::new(snapshot(&cluster)));
+    let task = {
+        let (api, device, connection, latest) =
+            (api.clone(), device.clone(), connection.clone(), latest.clone());
+        tokio::spawn(async move {
+            while let Some(event) = pushes.next().await {
+                match event {
+                    Event::Connected(id) => {
+                        if let Ok(mut held) = connection.lock() {
+                            *held = id.clone();
+                        }
+                        match register(&api, &device, &id).await {
+                            Ok(cluster) => {
+                                if let Ok(mut shot) = latest.lock() {
+                                    *shot = snapshot(&cluster);
+                                }
+                            }
+                            Err(error) => log::warn!("connect: cannot register again: {error:#}"),
+                        }
+                    }
+                    Event::Message(message) if dealer::topic(&message.uri, CLUSTER_TOPIC) => {
+                        if let Ok(ClusterUpdate {
+                            cluster: Some(cluster),
+                        }) = message.decode_protobuf::<ClusterUpdate>()
+                        {
+                            if let Ok(mut shot) = latest.lock() {
+                                *shot = snapshot(&cluster);
+                            }
+                        }
+                    }
+                    Event::Command(_, reply) => reply.send(false),
+                    _ => {}
+                }
+            }
+        })
+    };
+    *held = Some(Link {
+        directory: directory.to_owned(),
+        api,
+        device,
+        connection,
+        latest,
+        task,
+    });
+    Ok(())
+}
+
+/// The Spotify app on this phone: a smartphone signed in with Spotify's Android client,
+/// preferring the one whose model or name matches this phone.
+fn phone_app(shot: &Snapshot, model: &str, name: &str) -> Option<String> {
+    let phones: Vec<_> = shot
+        .devices
+        .iter()
+        .filter(|(_, _, kind, _, client)| {
+            *kind == DeviceType::Smartphone as i32 || client == ANDROID_APP_CLIENT
+        })
+        .collect();
+    phones
+        .iter()
+        .find(|(_, device, _, device_model, _)| {
+            (!model.is_empty() && device_model.eq_ignore_ascii_case(model))
+                || (!name.is_empty() && device == name)
+        })
+        .or_else(|| phones.iter().find(|(_, _, _, _, client)| client == ANDROID_APP_CLIENT))
+        .or_else(|| phones.first())
+        .map(|(id, ..)| id.clone())
+}
+
+async fn remote<T>(
+    f: impl AsyncFnOnce(&spotifyapis::player_command::ConnectDevice<'_>) -> Result<T>,
+) -> Result<T> {
+    let held = LINK.lock().await;
+    let link = held.as_ref().context("connect_closed")?;
+    let target = PLAYING
+        .lock()
+        .ok()
+        .and_then(|playing| playing.as_ref().map(|playing| playing.target.clone()))
+        .context("connect_idle")?;
+    let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
+    let device = link.api.connect_device(&link.device, &target, &connection);
+    f(&device).await
+}
+
+/// Handles the `connect_*` commands of the Java player.
+pub async fn command(command: &str, data: &Value) -> Result<Value> {
+    match command {
+        "connect_play" => {
+            let directory = data["directory"].as_str().context("directory missing")?;
+            let uri = data["id"].as_str().context("track missing")?.to_owned();
+            if !uri.starts_with("spotify:track:") {
+                bail!("track required");
+            }
+            link(directory).await?;
+            let held = LINK.lock().await;
+            let link = held.as_ref().context("connect_closed")?;
+            // Ask for the cluster again: the Spotify app may have come online since the last push.
+            let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
+            if let Ok(cluster) = register(&link.api, &link.device, &connection).await {
+                if let Ok(mut shot) = link.latest.lock() {
+                    *shot = snapshot(&cluster);
+                }
+            }
+            let shot = link.latest.lock().map(|s| s.clone()).unwrap_or_default();
+            let model = data["model"].as_str().unwrap_or_default();
+            let name = data["name"].as_str().unwrap_or_default();
+            let Some(target) = phone_app(&shot, model, name) else {
+                bail!("spotify_app_offline");
+            };
+            // A single song plays as its own context, as Sonora's desktop starts one.
+            let url = format!("context://{uri}");
+            link.api
+                .connect_device(&link.device, &target, &connection)
+                .play(Play {
+                    context_uri: &uri,
+                    context_url: &url,
+                    target: Some((&uri, "")),
+                    position: Duration::from_millis(data["position"].as_u64().unwrap_or(0)),
+                    paused: false,
+                    shuffle: Some(false),
+                    repeat_context: Some(false),
+                    repeat_track: Some(false),
+                    origin: ("sonora", env!("CARGO_PKG_VERSION")),
+                    tracks: &[],
+                })
+                .await
+                .context("connect_play")?;
+            if let Ok(mut playing) = PLAYING.lock() {
+                *playing = Some(Playing {
+                    target,
+                    uri,
+                    seen: false,
+                });
+            }
+            Ok(json!({}))
+        }
+        "connect_pause" => remote(async |device| device.pause().await).await.map(|_| json!({})),
+        "connect_resume" => remote(async |device| device.resume().await).await.map(|_| json!({})),
+        "connect_seek" => {
+            let at = Duration::from_millis(data["position"].as_u64().unwrap_or(0));
+            remote(async move |device| device.seek(at).await).await.map(|_| json!({}))
+        }
+        "connect_stop" => {
+            let was = PLAYING.lock().ok().and_then(|mut playing| playing.take());
+            if let Some(was) = was {
+                if let Some(link) = LINK.lock().await.as_ref() {
+                    let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
+                    let _ = link
+                        .api
+                        .connect_device(&link.device, &was.target, &connection)
+                        .pause()
+                        .await;
+                }
+            }
+            Ok(json!({}))
+        }
+        "connect_status" => {
+            let shot = match LINK.lock().await.as_ref() {
+                Some(link) => link.latest.lock().map(|s| s.clone()).unwrap_or_default(),
+                None => return Ok(json!({"failed": true})),
+            };
+            let mut guard = PLAYING.lock().map_err(|_| anyhow::anyhow!("connect lock"))?;
+            let Some(playing) = guard.as_mut() else {
+                return Ok(json!({"playing": false}));
+            };
+            let ours = shot.track == playing.uri && shot.active == playing.target;
+            if ours {
+                playing.seen = true;
+            }
+            let mut position = shot.position;
+            if shot.playing && shot.stamp > 0 {
+                position += (now_ms() - shot.stamp).max(0);
+            }
+            if shot.duration > 0 {
+                position = position.min(shot.duration);
+            }
+            // The song ended once the app moved on to another song (autoplay), went idle, or
+            // stopped paused at its end.
+            let ended = playing.seen
+                && (!ours
+                    || (shot.paused && shot.duration > 0 && position >= shot.duration - 1500));
+            Ok(json!({
+                "playing": ours && shot.playing,
+                "position": if ours { position.max(0) } else { 0 },
+                "duration": if ours { shot.duration } else { 0 },
+                "ended": ended,
+                "title": if ours { shot.title } else { String::new() },
+                "artist": if ours { shot.artist } else { String::new() },
+                "artwork": if ours { shot.artwork } else { String::new() },
+            }))
+        }
+        _ => bail!("unknown command"),
+    }
+}

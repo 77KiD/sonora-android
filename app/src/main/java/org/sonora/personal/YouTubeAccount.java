@@ -1,0 +1,50 @@
+package org.sonora.personal;
+
+import android.content.Context;
+import org.json.*;
+import java.util.*;
+
+/** Android storage/lifecycle adapter; all account and library calls run in upstream ytmusic-rs. */
+final class YouTubeAccount {
+    private final Context context;
+    private final SecureStore store;
+    private volatile long session;
+    private volatile String profileName="YouTube Music";
+    volatile boolean ready;
+    YouTubeAccount(Context context){this.context=context.getApplicationContext();store=new SecureStore(context,"youtube_account");}
+    void restore()throws Exception{
+        String saved=store.read();if(saved==null)return;
+        JSONObject data=new JSONObject(saved);publish(open(data,false));
+    }
+    void accept(String cookies,int index,String page,java.util.function.BooleanSupplier active)throws Exception{
+        JSONObject data=new JSONObject().put("cookies",cookies).put("authuser",index).put("page_id",page);
+        JSONObject result=open(data,true);
+        if(!active.getAsBoolean()){close(result.optLong("session"));throw new java.io.IOException("Cancelled");}
+        store.save(data.toString());publish(result);
+    }
+    private JSONObject open(JSONObject data,boolean fresh)throws Exception{
+        data.put("fresh",fresh).put("directory",new java.io.File(context.getNoBackupFilesDir(),"youtube").getAbsolutePath());
+        return NativeBridge.INSTANCE.call("yt_open",data);
+    }
+    private void publish(JSONObject result){long old=session;session=result.optLong("session");profileName=result.optString("name","YouTube Music");ready=session!=0;if(old!=0&&old!=session)close(old);}
+    private void close(long id){if(id!=0)try{NativeBridge.INSTANCE.call("yt_close",new JSONObject().put("session",id));}catch(Exception ignored){}}
+    void logout(){ready=false;close(session);session=0;store.clear();}
+    String name(){return profileName;}
+    static String cookie(String header,String key){for(String part:header.split(";")){String[] pair=part.trim().split("=",2);if(pair.length==2&&pair[0].equals(key))return pair[1];}return "";}
+    private JSONObject request(String command,JSONObject data)throws Exception{if(!ready)throw new java.io.IOException("Not signed in");return NativeBridge.INSTANCE.call(command,data.put("session",session));}
+    List<Track> liked()throws Exception{return tracks(request("yt_liked",new JSONObject()).getJSONArray("tracks"));}
+    List<Track> playlist(String id)throws Exception{return tracks(request("yt_playlist",new JSONObject().put("id",id)).getJSONArray("tracks"));}
+    JSONArray playlists()throws Exception{
+        JSONObject response=request("yt_playlists",new JSONObject());JSONArray lists=response.getJSONArray("playlists");
+        SyncDiagnostics.record(context,"youtube","playlists_layout",response.optString("shape","unknown"),lists.length(),"shape");
+        return lists;
+    }
+    JSONArray identities()throws Exception{return request("yt_identities",new JSONObject()).getJSONArray("accounts");}
+    void selectPage(String page)throws Exception{
+        JSONObject data=new JSONObject(store.read());String current=data.optString("page_id","");
+        data.put("page_id",page).put("copy_from_page",current);JSONObject result=open(data,false);
+        data.remove("copy_from_page");data.remove("fresh");data.remove("directory");store.save(data.toString());publish(result);
+    }
+    List<Track> search(String query)throws Exception{JSONObject data=new JSONObject().put("query",query);if(ready)data.put("session",session);return tracks(NativeBridge.INSTANCE.call("yt_search",data).getJSONArray("tracks"));}
+    static List<Track> tracks(JSONArray array)throws Exception{List<Track> tracks=new ArrayList<>();for(int i=0;i<array.length();i++)tracks.add(Track.from(array.getJSONObject(i)));return tracks;}
+}

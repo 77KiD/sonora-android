@@ -1,0 +1,9 @@
+.gradle/
+local.properties
+**/build/
+native/target/
+*.jks
+*.keystore
+*.apk
+*.apk.sha256
+app/src/main/jniLibs/
