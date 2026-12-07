@@ -9,7 +9,9 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import org.json.JSONArray;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 
 /** Imports document references with persisted access; audio is not copied or deleted. */
@@ -39,6 +41,25 @@ final class Library {
         for(String provider:new String[]{"spotify","youtube"})for(Track t:synced(provider))tracks.put(t.key(),t);
         for(Track t:favorites("all"))tracks.putIfAbsent(t.key(),t);
         return new ArrayList<>(tracks.values());
+    }
+    /**
+     * When each song joined the library. Spotify says so itself. Other songs take the time Sonora
+     * first saw them; songs that were already there before Sonora kept these times have no date
+     * and count as oldest, in their list's order (newest first for synced libraries, oldest first
+     * for imported files).
+     */
+    synchronized Map<String,Long> addedTimes(List<Track> tracks){
+        var prefs=context.getSharedPreferences("first_seen",0);boolean baseline=prefs.getAll().isEmpty();
+        if(baseline)context.deleteSharedPreferences("added_times"); // An earlier build's times, which dated every old song as new.
+        Map<String,Long> times=new HashMap<>(),fresh=new HashMap<>();long now=System.currentTimeMillis();int n=tracks.size();
+        for(int i=0;i<n;i++){
+            Track t=tracks.get(i);String key=t.key();
+            long seen=prefs.getLong(key,0);
+            if(seen==0){seen=baseline?(t.source.equals("local")?i+1:n-i):now-i;fresh.put(key,seen);}
+            times.put(key,t.added>0?t.added:seen);
+        }
+        if(!fresh.isEmpty()){var edit=prefs.edit();for(var e:fresh.entrySet())edit.putLong(e.getKey(),e.getValue());edit.apply();}
+        return times;
     }
     synchronized boolean synced(String provider,List<Track> tracks){
         JSONArray a=new JSONArray();for(Track t:tracks)if(t.source.equals(provider))a.put(t.json());

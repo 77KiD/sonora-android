@@ -56,6 +56,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private SeekBar fullProgress;
     private TextView fullTime,fullTitle,fullArtist;
     private Glyph fullToggle;
+    // Now playing: the cover, or the song's lyrics in its place.
+    private ImageView fullCover;private ScrollView lyricScroll;private LinearLayout lyricBox;private TextView lyricChip;
+    private static boolean lyricsShown=false;
+    private String lyricKey="",coverKey="";private long[] lyricStarts=new long[0];private boolean lyricSynced;private int lyricAt=-1;
+    private long lastPosition=-1,lastPositionAt;
+    private final Runnable lyricTick=new Runnable(){@Override public void run(){
+        if(nowPlaying==null||!nowPlaying.isShowing())return;followLyrics();main.postDelayed(this,250);
+    }};
     private SeekBar progress;
     private Glyph toggle,shuffle,repeat;
     private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){updatePlayer();int error=i.getIntExtra("error",0);if(error==R.string.spotify_open_app)openSpotify();else if(error!=0)toast(error);}};
@@ -171,7 +179,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "home"->homePage();
             case "search"->{pageTitle(R.string.search);rows.addView(searchBox);if(results.isEmpty())browse();else table(filtered(results));}
             case "history"->{pageTitle(R.string.history);List<Track> t=filtered(library.history("all"));if(t.isEmpty())empty(R.string.no_results);else table(t);}
-            case "songs"->{List<Track> t=filtered(library.all());collectionHeader(null,"",getString(R.string.library),getString(R.string.songs),meta(t,""),t,"music");if(t.isEmpty())empty(R.string.library_empty);else table(t);}
+            case "songs"->{List<Track> t=sortSongs(filtered(library.all()));collectionHeader(null,"",getString(R.string.library),getString(R.string.songs),meta(t,""),t,"music",t.isEmpty()?null:sortButton());if(t.isEmpty())empty(R.string.library_empty);else table(t);}
             case "favorites"->{List<Track> t=filtered(library.favorites("all"));collectionHeader(null,"",getString(R.string.pinned),getString(R.string.favorites),meta(t,""),t,"heart");if(t.isEmpty())empty(R.string.favorites_empty);else table(t);}
             case "albums"->albumsPage();
             case "artists"->artistsPage();
@@ -187,13 +195,50 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(more!=null){Glyph g=icon("forward",R.string.browse_sources,more);line.addView(g,new LinearLayout.LayoutParams(dp(36),dp(36)));}
         rows.addView(line);
     }
+    private static final String[] SORTS={"default","added_new","added_old","title","title_desc","artist","album","duration"};
+    private static final int[] SORT_LABELS={R.string.sort_default,R.string.sort_added_new,R.string.sort_added_old,R.string.sort_title,R.string.sort_title_desc,R.string.sort_artist,R.string.sort_album,R.string.sort_duration};
+    private String songSort(){String v=getSharedPreferences("view",0).getString("song_sort","default");return Arrays.asList(SORTS).contains(v)?v:"default";}
+    /** The songs page in the chosen order; "default" keeps the library's own order, source by source. */
+    private List<Track> sortSongs(List<Track> tracks){
+        String sort=songSort();if(sort.equals("default"))return tracks;
+        java.text.Collator words=java.text.Collator.getInstance(Locale.TRADITIONAL_CHINESE);words.setStrength(java.text.Collator.SECONDARY);
+        Comparator<Track> byTitle=(a,b)->words.compare(sortKey(a.title),sortKey(b.title));
+        Map<String,Long> added=sort.startsWith("added")?library.addedTimes(tracks):Map.of();
+        Comparator<Track> byAdded=Comparator.comparingLong(t->added.getOrDefault(t.key(),0L));
+        Comparator<Track> order=switch(sort){
+            case "added_new"->byAdded.reversed();
+            case "added_old"->byAdded;
+            case "title_desc"->byTitle.reversed();
+            case "artist"->Comparator.<Track,String>comparing(t->sortKey(t.artist),words).thenComparing(byTitle);
+            case "album"->Comparator.<Track,String>comparing(t->sortKey(t.album),words).thenComparing(byTitle);
+            case "duration"->Comparator.<Track>comparingLong(t->t.duration).thenComparing(byTitle);
+            default->byTitle;
+        };
+        List<Track> sorted=new ArrayList<>(tracks);
+        // Songs without an album sort after those with one.
+        if(sort.equals("album"))order=Comparator.<Track,Boolean>comparing(t->t.album.trim().isEmpty()).thenComparing(order);
+        sorted.sort(order);return sorted;
+    }
+    /** Brackets, marks and emoji in front of a name do not decide where it sorts. */
+    private static String sortKey(String value){return value.trim().replaceFirst("^[\\p{P}\\p{S}\\p{M}\\p{Z}\\s\\p{Cf}]+","");}
+    private TextView sortButton(){
+        String sort=songSort();int label=SORT_LABELS[Arrays.asList(SORTS).indexOf(sort)];
+        TextView button=text(getString(R.string.sort_by,getString(label))+"  ▾",13,TEXT);button.setGravity(Gravity.CENTER);button.setPadding(dp(14),0,dp(14),0);
+        GradientDrawable ring=round(BG,19);ring.setStroke(dp(1),BORDER);button.setBackground(ring);
+        button.setOnClickListener(v->{
+            PopupMenu popup=new PopupMenu(this,v);for(int i=0;i<SORTS.length;i++)popup.getMenu().add(0,i,i,SORT_LABELS[i]).setCheckable(true).setChecked(SORTS[i].equals(sort));
+            popup.setOnMenuItemClickListener(item->{getSharedPreferences("view",0).edit().putString("song_sort",SORTS[item.getItemId()]).apply();showRows();scroll.scrollTo(0,0);return true;});popup.show();
+        });
+        return button;
+    }
     private String meta(List<Track> tracks,String prefix){
         long total=0;for(Track t:tracks)total+=Math.max(0,t.duration);long minutes=total/60000;
         String length=minutes>=60?getString(R.string.hours_minutes,(int)(minutes/60),(int)(minutes%60)):getString(R.string.minutes_only,(int)minutes);
         String value=getString(R.string.track_meta,tracks.size(),length);return prefix.isEmpty()?value:prefix+" • "+value;
     }
     /** The desktop's collection header: cover, kind, title, counts, then Play and Shuffle. */
-    private void collectionHeader(Track cover,String address,String kind,String title,String metaLine,List<Track> tracks,String glyph){
+    private void collectionHeader(Track cover,String address,String kind,String title,String metaLine,List<Track> tracks,String glyph){collectionHeader(cover,address,kind,title,metaLine,tracks,glyph,null);}
+    private void collectionHeader(Track cover,String address,String kind,String title,String metaLine,List<Track> tracks,String glyph,View extra){
         LinearLayout head=horizontal();head.setGravity(Gravity.BOTTOM);head.setPadding(0,dp(16),0,dp(14));
         ImageView art;
         if(cover!=null)art=artwork(cover);
@@ -211,6 +256,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         Glyph mix=icon("shuffle",R.string.shuffle,()->playAll(tracks,true));GradientDrawable ring=round(BG,19);ring.setStroke(dp(1),BORDER);mix.setBackground(ring);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(38),dp(38));lp.leftMargin=dp(10);buttons.addView(mix,lp);
         play.setEnabled(!tracks.isEmpty());play.setAlpha(tracks.isEmpty()?0.4f:1);mix.setEnabled(!tracks.isEmpty());mix.setAlpha(tracks.isEmpty()?0.4f:1);
+        if(extra!=null){buttons.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));buttons.addView(extra,new LinearLayout.LayoutParams(-2,dp(38)));}
         rows.addView(buttons);
     }
     private void playAll(List<Track> tracks,boolean shuffled){
@@ -423,7 +469,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         progress.setEnabled(has&&PlaybackService.duration>0&&!PlaybackService.loading);
         if(!seeking){long duration=PlaybackService.duration;progress.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);timeLeft.setText(clock(PlaybackService.position));timeRight.setText(clock(duration));}
         if(nowPlaying!=null&&nowPlaying.isShowing()&&has){
-            fullTitle.setText(track.title);fullArtist.setText(track.artist);fullToggle.kind=toggle.kind;fullToggle.setContentDescription(toggle.getContentDescription());fullToggle.invalidate();
+            fullTitle.setText(track.title);fullArtist.setText(track.artist);
+            if(!track.key().equals(coverKey)){coverKey=track.key();Artwork.load(this,fullCover,track,io);}
+            loadLyrics(track);fullToggle.kind=toggle.kind;fullToggle.setContentDescription(toggle.getContentDescription());fullToggle.invalidate();
             fullProgress.setEnabled(PlaybackService.duration>0&&!PlaybackService.loading);
             if(!seeking){fullProgress.setProgress(PlaybackService.duration>0?(int)(PlaybackService.position*1000/PlaybackService.duration):0);fullTime.setText(getString(R.string.times,clock(PlaybackService.position),clock(PlaybackService.duration)));}
         }
@@ -571,10 +619,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void openNowPlaying(){
         Track track=PlaybackService.current;if(track==null)return;
-        if(track.source.equals("youtube"))return; // Keep YouTube's visible player on screen.
         nowPlaying=new Dialog(this,android.R.style.Theme_Material_NoActionBar);ScrollView box=new ScrollView(this);LinearLayout panel=vertical();panel.setBackgroundColor(BG);panel.setPadding(dp(24),dp(30),dp(24),dp(30));box.addView(panel);box.setBackgroundColor(BG);
-        LinearLayout bar=horizontal();bar.setGravity(Gravity.CENTER_VERTICAL);bar.addView(icon("close",R.string.close_video,()->nowPlaying.dismiss()));TextView label=text(getString(R.string.now_playing),13,MUTED);label.setGravity(Gravity.CENTER);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));bar.addView(icon("queue",R.string.queue,this::showQueue));panel.addView(bar);
-        ImageView art=artwork(track);int size=Math.min(dp(360),getResources().getDisplayMetrics().widthPixels-dp(48));LinearLayout.LayoutParams artParams=new LinearLayout.LayoutParams(size,size);artParams.gravity=Gravity.CENTER;artParams.setMargins(0,dp(28),0,dp(28));panel.addView(art,artParams);
+        LinearLayout bar=horizontal();bar.setGravity(Gravity.CENTER_VERTICAL);bar.addView(icon("close",R.string.close_video,()->nowPlaying.dismiss()));TextView label=text(getString(R.string.now_playing),13,MUTED);label.setGravity(Gravity.CENTER);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
+        lyricChip=text(getString(R.string.lyrics),13,TEXT);lyricChip.setGravity(Gravity.CENTER);lyricChip.setPadding(dp(14),0,dp(14),0);lyricChip.setOnClickListener(v->{lyricsShown=!lyricsShown;showLyricsMode();});
+        bar.addView(lyricChip,new LinearLayout.LayoutParams(-2,dp(34)));bar.addView(icon("queue",R.string.queue,this::showQueue));panel.addView(bar);
+        int size=Math.min(dp(360),getResources().getDisplayMetrics().widthPixels-dp(48));
+        FrameLayout stage=new FrameLayout(this);fullCover=artwork(track);coverKey=track.key();fullCover.setOnClickListener(v->{lyricsShown=true;showLyricsMode();});stage.addView(fullCover,new FrameLayout.LayoutParams(-1,-1));
+        lyricScroll=new ScrollView(this);lyricScroll.setVerticalScrollBarEnabled(false);lyricScroll.setBackground(round(MUTED_BG,6));lyricBox=vertical();lyricBox.setPadding(dp(20),size/2-dp(20),dp(20),size/2);lyricScroll.addView(lyricBox);stage.addView(lyricScroll,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout.LayoutParams artParams=new LinearLayout.LayoutParams(size,size);artParams.gravity=Gravity.CENTER;artParams.setMargins(0,dp(28),0,dp(28));panel.addView(stage,artParams);
+        lyricKey="";loadLyrics(track);showLyricsMode();
         fullTitle=text(track.title,24,TEXT);fullTitle.setTypeface(interBold);panel.addView(fullTitle);fullArtist=text(track.artist,15,MUTED);fullArtist.setPadding(0,dp(8),0,dp(20));panel.addView(fullArtist);
         fullProgress=new SeekBar(this);fullProgress.setMax(1000);fullProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.up_progress_bar)));fullProgress.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));fullProgress.setContentDescription(getString(R.string.seek));panel.addView(fullProgress,new LinearLayout.LayoutParams(-1,dp(48)));
         fullProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int value,boolean user){}});
@@ -583,6 +636,58 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         fullToggle=icon("play",R.string.play,()->PlaybackService.command(this,"toggle"));fullToggle.filled=true;LinearLayout.LayoutParams big=new LinearLayout.LayoutParams(dp(60),dp(60));big.leftMargin=dp(12);big.rightMargin=dp(12);controls.addView(fullToggle,big);
         controls.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")));controls.addView(icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat")));panel.addView(controls);
         nowPlaying.setContentView(box);nowPlaying.show();nowPlaying.getWindow().setLayout(-1,-1);nowPlaying.getWindow().setStatusBarColor(BG);nowPlaying.getWindow().setNavigationBarColor(BG);updatePlayer();
+        main.removeCallbacks(lyricTick);main.post(lyricTick);
+    }
+    private void showLyricsMode(){
+        if(fullCover==null)return;
+        fullCover.setVisibility(lyricsShown?View.GONE:View.VISIBLE);lyricScroll.setVisibility(lyricsShown?View.VISIBLE:View.GONE);
+        lyricChip.setBackground(round(lyricsShown?PRIMARY:MUTED_BG,17));lyricChip.setTextColor(lyricsShown?ON_PRIMARY:TEXT);
+        if(lyricsShown){lyricAt=-1;followLyrics();}
+    }
+    /** The desktop's Spotify lyrics; other sources have none yet. */
+    private void loadLyrics(Track track){
+        String key=track.key();if(key.equals(lyricKey))return;lyricKey=key;lyricStarts=new long[0];lyricSynced=false;lyricAt=-1;
+        if(!track.source.equals("spotify")){lyricMessage(R.string.lyrics_spotify_only);return;}
+        lyricMessage(R.string.lyrics_loading);
+        String directory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath();
+        io.execute(()->{
+            JSONObject found=null;
+            try{found=NativeBridge.INSTANCE.call("spotify_lyrics",new JSONObject().put("id",track.id).put("directory",directory));}
+            catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
+            JSONObject result=found;
+            main.post(()->{if(!alive||!key.equals(lyricKey)||lyricBox==null)return;showLyricLines(result);});
+        });
+    }
+    private void lyricMessage(int message){
+        if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];
+        TextView note=text(getString(message),16,MUTED);note.setGravity(Gravity.CENTER);lyricBox.addView(note,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private void showLyricLines(JSONObject result){
+        JSONArray lines=result==null?null:result.optJSONArray("lines");
+        if(result==null){lyricMessage(R.string.lyrics_failed);return;}
+        if(lines==null||lines.length()==0){lyricMessage(R.string.no_lyrics);return;}
+        lyricBox.removeAllViews();lyricSynced=result.optBoolean("synced");lyricStarts=new long[lines.length()];lyricAt=-1;
+        for(int i=0;i<lines.length();i++){
+            JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
+            TextView row=text(line.optString("text"),20,lyricSynced?MUTED:TEXT);row.setTypeface(interBold);row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
+            // A timed line plays from its start when tapped, as on the desktop.
+            if(lyricSynced)row.setOnClickListener(v->{PlaybackService.seek(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
+            lyricBox.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
+        followLyrics();
+    }
+    /** Lights the line being sung and keeps it in the middle; between status updates the time runs on. */
+    private void followLyrics(){
+        if(lyricBox==null||!lyricSynced||lyricStarts.length==0||lyricBox.getChildCount()!=lyricStarts.length)return;
+        long now=SystemClock.elapsedRealtime(),reported=PlaybackService.position;
+        if(reported!=lastPosition){lastPosition=reported;lastPositionAt=now;}
+        long at=lastPosition+(PlaybackService.playing&&!PlaybackService.loading?Math.min(now-lastPositionAt,3000):0);
+        int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+150)line=i;else break;}
+        if(line==lyricAt)return;
+        if(lyricAt>=0&&lyricAt<lyricBox.getChildCount())((TextView)lyricBox.getChildAt(lyricAt)).setTextColor(MUTED);
+        lyricAt=line;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
+        TextView row=(TextView)lyricBox.getChildAt(line);row.setTextColor(TEXT);
+        if(lyricsShown)lyricScroll.post(()->lyricScroll.smoothScrollTo(0,Math.max(0,row.getTop()+row.getHeight()/2-lyricScroll.getHeight()/2)));
     }
     private void importMusic(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)

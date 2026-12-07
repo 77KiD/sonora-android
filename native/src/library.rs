@@ -12,6 +12,9 @@ use spotifyapis::{
 use std::time::Duration;
 
 pub async fn read(session: &Session, command: &str, data: &Value) -> Result<Value> {
+    if command == "spotify_lyrics" {
+        return lyrics(session, data).await;
+    }
     if command == "spotify_radio" {
         // The desktop's track radio: Spotify's own station for the seed, in Spotify's order.
         let id = data["id"].as_str().context("track missing")?;
@@ -43,13 +46,25 @@ pub async fn read(session: &Session, command: &str, data: &Value) -> Result<Valu
             }),
         )
         .await.context("sync_stage_collection")?.context("sync_stage_collection")?;
+        let mut added = std::collections::HashMap::new();
         let ids = page
             .items
             .into_iter()
             .filter(|item| !item.is_removed && item.uri.starts_with("spotify:track:"))
-            .map(|item| item.uri)
+            .map(|item| {
+                if let Some(at) = item.added_at.filter(|at| *at > 0) {
+                    added.insert(item.uri.clone(), i64::from(at) * 1000);
+                }
+                item.uri
+            })
             .collect();
-        let (tracks, omitted) = hydrate(session, ids).await?;
+        let (mut tracks, omitted) = hydrate(session, ids).await?;
+        // When each song was liked, for sorting by date added.
+        for track in tracks.iter_mut() {
+            if let Some(at) = track["id"].as_str().and_then(|id| added.get(id)) {
+                track["added"] = json!(at);
+            }
+        }
         return Ok(json!({"tracks":tracks,"next":page.next,"omitted":omitted}));
     }
     let from = data["from"].as_u64().unwrap_or_default().min(100_000) as i32;
@@ -199,4 +214,29 @@ fn cover(attributes: &spotifyapis::proto::list_read_service::Attributes) -> Opti
             )),
             _ => None,
         })
+}
+
+/// The desktop's Spotify lyrics: color-lyrics v3, line by line, with timing when Spotify has it.
+async fn lyrics(session: &Session, data: &Value) -> Result<Value> {
+    use spotifyapis::proto::color_lyrics::SyncType;
+    let id = data["id"].as_str().context("track missing")?;
+    let id = id.rsplit(':').next().unwrap_or(id);
+    let answer = tokio::time::timeout(Duration::from_secs(20), session.lyrics(id))
+        .await
+        .context("lyrics timeout")?
+        .context("cannot fetch Spotify lyrics")?;
+    let Some(sheet) = answer.and_then(|answer| answer.lyrics) else {
+        return Ok(json!({"lines":[],"synced":false}));
+    };
+    let synced = sheet.sync_type() != SyncType::Unsynced;
+    let lines: Vec<Value> = sheet
+        .lines
+        .iter()
+        .filter(|line| {
+            let text = line.words.trim();
+            !text.is_empty() && (!synced || text != "♪")
+        })
+        .map(|line| json!({"start":line.start_time_ms,"end":line.end_time_ms,"text":line.words.trim()}))
+        .collect();
+    Ok(json!({"lines":lines,"synced":synced && !lines.is_empty()}))
 }
