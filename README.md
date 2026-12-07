@@ -1,4 +1,4 @@
-# Sonora 個人版 Android 0.4.0
+# Sonora Android 0.4.0
 
 繁體中文、自用側載版，沒有推送至 GitHub。此版把 YouTube Music 帳號／音樂庫及 Spotify OAuth 改為直接呼叫原專案的 Rust 核心，Android 只負責網站視窗、裝置儲存、畫面與播放介接。
 

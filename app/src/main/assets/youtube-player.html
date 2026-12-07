@@ -1,15 +1,54 @@
 <!doctype html>
 <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
-<style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style></head>
-<body><div id="player"></div><script src="https://www.youtube.com/iframe_api"></script>
+<style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
+.slot{position:absolute;left:0;top:0;width:100%;height:100%}.slot.back{z-index:0;opacity:0}.slot.front{z-index:1;opacity:1}</style></head>
+<body><div id="a" class="slot front"></div><div id="b" class="slot back"></div><script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var player;
-function onYouTubeIframeAPIReady(){
- player=new YT.Player('player',{width:'100%',height:'100%',videoId:'__VIDEO_ID__',
- playerVars:{playsinline:1,controls:1,autoplay:__AUTOPLAY__,origin:'https://org.sonora.personal',rel:0},
- events:{onError:function(){Sonora.error();},onStateChange:function(e){report(e.data);}}});
+// Two players take turns: the next song fades in on one while the last fades out on the other.
+var players=[],ready=[false,false],cur=0,later=null,want=false,fades=[null,null];
+var player=null,away=false;
+// Sonora is out of sight: a pause there comes from the system, not from a tap on the player.
+function sonoraAway(on){away=on;}
+function front(i){cur=i;player=players[i];document.getElementById(i?'b':'a').className='slot front';document.getElementById(i?'a':'b').className='slot back';}
+function whenReady(action){if(ready[0]&&ready[1])action();else later=action;}
+function stopFade(i){if(fades[i]){clearInterval(fades[i]);fades[i]=null;}}
+// Moves player i's volume to a target over ms; done runs at the end.
+function fade(i,from,to,ms,done){
+ stopFade(i);var p=players[i],start=Date.now();p.setVolume(from);
+ fades[i]=setInterval(function(){var t=Math.min(1,(Date.now()-start)/Math.max(1,ms));p.setVolume(Math.round(from+(to-from)*t));
+  if(t>=1){stopFade(i);if(done)done();}},100);
+}
+function quiet(i){stopFade(i);try{players[i].pauseVideo();players[i].setVolume(100);}catch(e){}}
+// Sonora's own play and pause; a pause the browser makes while the screen is off is undone.
+function sonoraPlay(){want=true;held=0;whenReady(function(){player.playVideo();});}
+function sonoraLoad(id){want=true;held=0;whenReady(function(){quiet(1-cur);stopFade(cur);player.setVolume(100);player.loadVideoById(id);});}
+function sonoraCue(id){want=false;whenReady(function(){quiet(1-cur);player.cueVideoById(id);});}
+// A video paused while it was still loading starts anyway once loaded; Sonora's pause is held against that.
+var held=0;
+function sonoraPause(){want=false;later=null;held=Date.now();if(ready[0]&&ready[1]){quiet(1-cur);stopFade(cur);player.pauseVideo();player.setVolume(100);}}
+// This song fades out while the next, from another source, starts.
+function sonoraFadeOut(ms){want=false;var i=cur;if(ready[i])fade(i,100,0,ms,function(){quiet(i);});}
+// Crossfade to the next YouTube song on the other player.
+function sonoraCross(id,ms){want=true;held=0;whenReady(function(){
+ var old=cur,next=1-cur;stopFade(next);players[next].setVolume(0);players[next].loadVideoById(id);front(next);
+ fade(next,0,100,ms);fade(old,players[old].getVolume?players[old].getVolume():100,0,ms,function(){quiet(old);});
+});}
+function changed(i,state){
+ // The player fading out no longer speaks for Sonora, and once its fade is over it stays silent.
+ if(i!==cur){if(state===1&&!fades[i])quiet(i);return;}
+ if(state===1&&!want&&held&&Date.now()-held<15000){player.pauseVideo();return;}
+ var hidden=away||document.hidden;
+ if((state===2||state===5)&&want&&hidden){setTimeout(function(){if(want&&player)player.playVideo();},250);return;}
+ if(state===1)want=true;else if(state===2||state===0)want=false;
+ report(state);
 }
 function report(state){if(player&&player.getCurrentTime)Sonora.state(state,player.getCurrentTime(),player.getDuration());}
 setInterval(function(){if(player&&player.getPlayerState&&player.getPlayerState()===1)report(1);},1000);
-document.addEventListener('visibilitychange',function(){if(document.hidden&&player&&player.pauseVideo)player.pauseVideo();});
+function make(i){
+ return new YT.Player(i?'b':'a',{width:'100%',height:'100%',
+  playerVars:{playsinline:1,controls:1,autoplay:0,origin:'https://org.sonora.personal',rel:0},
+  events:{onReady:function(){ready[i]=true;if(ready[0]&&ready[1]&&later){var action=later;later=null;action();}},
+   onError:function(e){if(i===cur)Sonora.error(e.data);},onStateChange:function(e){changed(i,e.data);}}});
+}
+function onYouTubeIframeAPIReady(){players=[make(0),make(1)];front(0);}
 </script></body></html>

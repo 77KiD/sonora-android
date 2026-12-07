@@ -22,7 +22,7 @@ import java.util.concurrent.*;
  * Sonora's desktop layout on a phone: the sidebar becomes a drawer, pages keep the desktop's
  * headers, track tables and cover grids, and the player bar stays docked at the bottom.
  */
-public final class MainActivity extends Activity implements SpotifyAccount.Listener,PlaybackService.VideoHost {
+public final class MainActivity extends Activity implements SpotifyAccount.Listener {
     private int BG,CARD,TEXT,MUTED,PRIMARY,ON_PRIMARY,BORDER,ACTIVE,SIDEBAR,ROW_ACTIVE,ROW_BORDER,MUTED_BG;
     private Typeface inter,interBold;
     private static final int IMPORT=10,PERMISSION=11;
@@ -30,7 +30,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private final Handler main=new Handler(Looper.getMainLooper());
     private final List<Track> visible=new ArrayList<>();
     private List<Track> results=new ArrayList<>();
-    private String source="all",videoId;
+    private String source="all";
     /** home, search, history, songs, favorites, albums, artists, playlists or detail. */
     private String page="home",returnPage="home";
     private String detailKind="",detailTitle="",detailMeta="",detailArtwork="";
@@ -44,7 +44,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private boolean youtubeBusy=false,foreground=false;
     private boolean spotifyBusy=false,spotifyWasReady=false;
     private int spotifyRevision=0,youtubeRevision=0;
-    private int videoGeneration;
     private String searchNotice="";
     private JSONArray playlists=new JSONArray();
     private LinearLayout root,rows,videoPanel,playerPanel,searchBox;
@@ -59,7 +58,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private Glyph fullToggle;
     private SeekBar progress;
     private Glyph toggle,shuffle,repeat;
-    private WebView web;
     private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){updatePlayer();int error=i.getIntExtra("error",0);if(error==R.string.spotify_open_app)openSpotify();else if(error!=0)toast(error);}};
     /** The queue to start again once the Spotify app runs, and when Sonora last opened it. */
     private List<Track> spotifyRetry;private int spotifyRetryIndex;private long spotifyOpened;
@@ -247,7 +245,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<Track> recent=filtered(library.history("all")),all=filtered(library.all());
         List<Track> picks=new ArrayList<>(all);Collections.shuffle(picks,new Random(System.currentTimeMillis()/3_600_000));
         if(picks.isEmpty()&&recent.isEmpty()&&playlists.length()==0){pageTitle(R.string.home);empty(R.string.library_empty_detail);return;}
-        if(!picks.isEmpty()){sectionTitle(getString(R.string.quick_picks),null);quickPicks(picks.subList(0,Math.min(8,picks.size())));}
+        if(!picks.isEmpty()){sectionTitle(getString(R.string.quick_picks),null);quickPicks(picks.subList(0,Math.min(8,picks.size())),picks);}
         List<JSONObject> lists=playlistObjects();
         if(!lists.isEmpty()){sectionTitle(getString(R.string.your_playlists),()->open("playlists"));
             LinearLayout strip=strip();for(JSONObject p:lists.subList(0,Math.min(12,lists.size())))strip.addView(playlistCard(p,dp(140)),cardParams(dp(140)));}
@@ -257,8 +255,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(!all.isEmpty()){sectionTitle(getString(R.string.songs),()->open("songs"));
             List<Track> first=all.subList(0,Math.min(5,all.size()));table(first);}
     }
-    /** Two compact columns of songs, like the desktop's Quick picks card. */
-    private void quickPicks(List<Track> picks){
+    /** Two compact columns of songs, like the desktop's Quick picks card; a pick plays its station, as there. */
+    private void quickPicks(List<Track> picks,List<Track> library){
         LinearLayout box=vertical();box.setPadding(dp(6),dp(6),dp(6),dp(6));GradientDrawable card=round(BG,10);card.setStroke(dp(1),BORDER);box.setBackground(card);
         for(int i=0;i<picks.size();i++){int index=i;Track t=picks.get(i);
             LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(6),dp(6),dp(6),dp(6));
@@ -266,7 +264,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             LinearLayout titles=vertical();titles.setPadding(dp(10),0,0,0);
             TextView title=text(t.title,13,TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);titles.addView(title);
             TextView artist=text(getString(R.string.songs)+" · "+t.artist,11,MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);titles.addView(artist);
-            row.addView(titles,new LinearLayout.LayoutParams(0,-2,1));row.setBackground(selectable());row.setOnClickListener(v->{visible.clear();visible.addAll(picks);play(index);});box.addView(row);
+            row.addView(titles,new LinearLayout.LayoutParams(0,-2,1));row.setBackground(selectable());row.setOnClickListener(v->radio(t,library));box.addView(row);
         }
         rows.addView(box);
     }
@@ -371,8 +369,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void play(int index){
         if(index<0||index>=visible.size())return;Track track=visible.get(index);
+        // A search result plays on its own with its station after it, as on the desktop.
+        if(page.equals("search")){radio(track,visible);return;}
         if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}
         requestNotificationPermission();PlaybackService.play(this,new ArrayList<>(visible),index);
+    }
+
+    /** The song, then its station; if no station comes, `fallback` follows it instead. */
+    private void radio(Track track,List<Track> fallback){
+        if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}
+        requestNotificationPermission();
+        List<Track> rest=new ArrayList<>();for(Track t:fallback)if(!t.key().equals(track.key())&&(!t.source.equals("spotify")||account.ready))rest.add(t);
+        PlaybackService.radio(this,track,rest);
     }
 
     // ---- Player bar ----------------------------------------------------------------------------
@@ -401,6 +409,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void updatePlayer(){
         if(nowTitle==null)return;
+        showVideo();
         Track track=PlaybackService.current;boolean has=track!=null;
         String key=has?track.key():"";if(!key.equals(highlighted)){highlighted=key;if(!visible.isEmpty()){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}}
         nowTitle.setText(has?track.title:getString(R.string.nothing_playing));nowArtist.setText(has?track.artist+" · "+getString(sourceLabel(track.source)):"");
@@ -408,7 +417,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         boolean liked=has&&library.favorite(track);if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.invalidate();}
         String state=PlaybackService.playing||PlaybackService.loading?"pause":"play";
         if(!state.equals(toggle.kind)){toggle.kind=state;toggle.invalidate();}toggle.setContentDescription(getString(state.equals("pause")?R.string.pause:R.string.play));
-        toggle.setEnabled(has);toggle.setAlpha(has?1:0.4f);
+        // Play with nothing chosen starts the songs played last, as the widget does, so the button stays live.
+        toggle.setEnabled(true);toggle.setAlpha(1);
         shuffle.active=PlaybackService.shuffle;shuffle.invalidate();repeat.active=PlaybackService.repeat>0;repeat.single=PlaybackService.repeat==2;repeat.invalidate();
         progress.setEnabled(has&&PlaybackService.duration>0&&!PlaybackService.loading);
         if(!seeking){long duration=PlaybackService.duration;progress.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);timeLeft.setText(clock(PlaybackService.position));timeRight.setText(clock(duration));}
@@ -602,56 +612,41 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void afterImport(){searchNotice="";source="all";drawActions();open("songs");}
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},12);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){super.onRequestPermissionsResult(code,permissions,grants);if(code==PERMISSION){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)scan();else toast(R.string.permission_denied);}}
-    @SuppressWarnings("SetJavaScriptEnabled")
-    private void playVideo(Track track,boolean autoplay){
-        closeVideo();videoId=track.id;videoPanel.setVisibility(View.VISIBLE);
-        LinearLayout heading=horizontal();heading.setGravity(Gravity.CENTER_VERTICAL);videoTitle=text(track.title,13,TEXT);videoTitle.setMaxLines(1);videoTitle.setEllipsize(TextUtils.TruncateAt.END);heading.addView(videoTitle,new LinearLayout.LayoutParams(0,dp(40),1));heading.addView(icon("close",R.string.stop,()->PlaybackService.command(this,"stop")));videoPanel.addView(heading);
-        web=new WebView(this);web.setBackgroundColor(Color.BLACK);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);web.getSettings().setMediaPlaybackRequiresUserGesture(false);
-        web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return request.isForMainFrame();}});
-        web.setWebChromeClient(new WebChromeClient());
-        final WebView owner=web;final int token=videoGeneration;
-        web.addJavascriptInterface(new Object(){
-            @JavascriptInterface public void error(){main.post(()->{if(alive&&web==owner){toast(R.string.youtube_error);PlaybackService.videoState(token,-2,0,0);}});}
-            @JavascriptInterface public void state(int state,double position,double duration){main.post(()->{
-                if(alive&&web==owner){if(!foreground){if(state==1)owner.evaluateJavascript("player.pauseVideo()",null);if(state!=2)return;}PlaybackService.videoState(token,state,(long)(position*1000),(long)(duration*1000));}
-            });}
-        },"Sonora");
-        int height=Math.round((getResources().getDisplayMetrics().widthPixels-dp(32))*9f/16f);
-        GradientDrawable frame=round(Color.BLACK,8);web.setBackground(frame);web.setClipToOutline(true);
-        videoPanel.addView(web,new LinearLayout.LayoutParams(-1,height));
-        try(var stream=getAssets().open("youtube-player.html")){
-            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
-            while((n=stream.read(buffer))!=-1)bytes.write(buffer,0,n);
-            String html=bytes.toString("UTF-8").replace("__VIDEO_ID__",track.id).replace("__AUTOPLAY__",autoplay?"1":"0");
-            web.loadDataWithBaseURL("https://org.sonora.personal/",html,"text/html","utf-8",null);
-        }catch(Exception e){toast(R.string.youtube_error);}
-        updatePlayer();
-    }
-    private void closeVideo(){
-        videoId=null;if(web!=null){web.removeJavascriptInterface("Sonora");web.loadUrl("about:blank");web.stopLoading();web.destroy();web=null;}
-        if(videoPanel!=null){videoPanel.removeAllViews();videoPanel.setVisibility(View.GONE);}
-    }
-    @Override public void video(String action,Track track,int generation,long position){
-        if(!alive)return;
-        if(action.equals("close")){closeVideo();return;}
-        if(action.equals("load")||action.equals("restore")){
-            if(!foreground)return;if(action.equals("restore")&&web!=null&&track.id.equals(videoId))return;
-            videoGeneration=generation;playVideo(track,action.equals("load"));return;
+    /** Shows the service's YouTube player page while a YouTube song plays; the page itself lives in the service. */
+    private void showVideo(){
+        if(videoPanel==null)return;
+        android.view.View page=PlaybackService.playerView();Track track=PlaybackService.current;
+        if(page==null||track==null||!track.source.equals("youtube")){
+            if(videoPanel.getVisibility()!=View.GONE)videoPanel.setVisibility(View.GONE);
+            return;
         }
-        if(action.equals("resume")&&foreground&&(web==null||!track.id.equals(videoId))){videoGeneration=generation;playVideo(track,true);return;}
-        if(web==null||!track.id.equals(videoId))return;
-        String script=switch(action){case "pause"->"player.pauseVideo()";case "resume"->"player.playVideo()";case "seek"->"player.seekTo("+(position/1000.0)+",true)";default->"";};
-        if(!script.isEmpty())web.evaluateJavascript("if(window.player&&player.playVideo){"+script+";}",null);
+        if(videoTitle==null){
+            LinearLayout heading=horizontal();heading.setGravity(Gravity.CENTER_VERTICAL);videoTitle=text("",13,TEXT);videoTitle.setMaxLines(1);videoTitle.setEllipsize(TextUtils.TruncateAt.END);heading.addView(videoTitle,new LinearLayout.LayoutParams(0,dp(40),1));heading.addView(icon("close",R.string.stop,()->PlaybackService.command(this,"stop")));videoPanel.addView(heading,0);
+        }
+        if(!track.title.contentEquals(videoTitle.getText()))videoTitle.setText(track.title);
+        if(page.getParent()!=videoPanel){
+            if(page.getParent() instanceof android.view.ViewGroup parent)parent.removeView(page);
+            int height=Math.round((getResources().getDisplayMetrics().widthPixels-dp(32))*9f/16f);
+            page.setBackground(round(Color.BLACK,8));page.setClipToOutline(true);
+            videoPanel.addView(page,new LinearLayout.LayoutParams(-1,height));
+        }
+        if(videoPanel.getVisibility()!=View.VISIBLE)videoPanel.setVisibility(View.VISIBLE);
+    }
+    /** Gives the page back to the service when Sonora's window goes, so it plays on without it. */
+    private void releaseVideo(){
+        if(videoPanel==null)return;
+        for(int i=videoPanel.getChildCount()-1;i>=0;i--)if(videoPanel.getChildAt(i) instanceof PlayerWebView)videoPanel.removeViewAt(i);
     }
     private void loginSpotify(){account.login(this);}
     @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);handleIntent(intent);}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}if(web!=null)web.onResume();PlaybackService.attachVideo(this);if(account!=null)account.attach(this);updatePlayer();}
-    @Override protected void onPause(){foreground=false;PlaybackService.detachVideo(this);if(web!=null)web.onPause();super.onPause();}
-    @Override public void onBackPressed(){if(videoId!=null){PlaybackService.command(this,"stop");return;}if(page.equals("detail")){goBack();return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
-    @Override protected void onDestroy(){PlaybackService.detachVideo(this);alive=false;request++;account.detach(this);unregisterReceiver(updates);closeVideo();main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();foreground=true;if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();}
+    @Override protected void onPause(){foreground=false;PlaybackService.playerAway(true);super.onPause();}
+    // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
+    @Override public void onBackPressed(){if(page.equals("detail")){goBack();return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
+    @Override protected void onDestroy(){PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
     private void toast(int message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setTypeface(inter);v.setGravity(Gravity.CENTER_VERTICAL);v.setIncludeFontPadding(false);return v;}

@@ -64,6 +64,8 @@ struct Playing {
     position: u64,
     sent: i64,
     resent: u8,
+    /// The next song, set in the app's own queue so the app crossfades into it as its settings say.
+    queued: Option<(String, String)>,
 }
 
 /// Asks the Spotify app to play one song, as its own context, as Sonora's desktop starts one.
@@ -299,6 +301,36 @@ async fn remote<T>(
     f(&device).await
 }
 
+/// Opens the link if needed and asks for the cluster again: the Spotify app may have come online since
+/// the last push. A link whose dealer connection went stale (Doze cut Sonora's network) is made anew.
+async fn refresh(directory: &str) -> Result<()> {
+    link(directory).await?;
+    let mut fresh = false;
+    loop {
+        let held = LINK.lock().await;
+        let link = held.as_ref().context("connect_closed")?;
+        let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
+        match register(&link.api, &link.device, &connection).await {
+            Ok(cluster) => {
+                if let Ok(mut shot) = link.latest.lock() {
+                    *shot = snapshot(&cluster);
+                }
+                return Ok(());
+            }
+            Err(error) if !fresh => {
+                log::warn!("connect: link is stale, opening it again: {error:#}");
+                drop(held);
+                if let Some(old) = LINK.lock().await.take() {
+                    old.task.abort();
+                }
+                self::link(directory).await?;
+                fresh = true;
+            }
+            Err(error) => return Err(error).context("connect_register"),
+        }
+    }
+}
+
 /// Handles the `connect_*` commands of the Java player.
 pub async fn command(command: &str, data: &Value) -> Result<Value> {
     match command {
@@ -308,16 +340,10 @@ pub async fn command(command: &str, data: &Value) -> Result<Value> {
             if !uri.starts_with("spotify:track:") {
                 bail!("track required");
             }
-            link(directory).await?;
+            refresh(directory).await?;
             let held = LINK.lock().await;
             let link = held.as_ref().context("connect_closed")?;
-            // Ask for the cluster again: the Spotify app may have come online since the last push.
             let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
-            if let Ok(cluster) = register(&link.api, &link.device, &connection).await {
-                if let Ok(mut shot) = link.latest.lock() {
-                    *shot = snapshot(&cluster);
-                }
-            }
             let shot = link.latest.lock().map(|s| s.clone()).unwrap_or_default();
             let model = data["model"].as_str().unwrap_or_default();
             let name = data["name"].as_str().unwrap_or_default();
@@ -335,11 +361,55 @@ pub async fn command(command: &str, data: &Value) -> Result<Value> {
                     position,
                     sent: now_ms(),
                     resent: 0,
+                    queued: None,
                 });
             }
             Ok(json!({}))
         }
-        "connect_pause" => remote(async |device| device.pause().await).await.map(|_| json!({})),
+        // Whether the phone's Spotify app is on Spotify Connect now, so Sonora can wake it before its song.
+        "connect_ready" => {
+            let directory = data["directory"].as_str().context("directory missing")?;
+            refresh(directory).await?;
+            let held = LINK.lock().await;
+            let link = held.as_ref().context("connect_closed")?;
+            let shot = link.latest.lock().map(|s| s.clone()).unwrap_or_default();
+            let online = phone_app(&shot, data["model"].as_str().unwrap_or_default(), data["name"].as_str().unwrap_or_default()).is_some();
+            Ok(json!({ "online": online }))
+        }
+        "connect_pause" => {
+            let result = remote(async |device| device.pause().await).await;
+            if let Err(error) = &result {
+                // What Spotify's player was doing when it refused, to tell a restriction from a wrong target.
+                if let Some(link) = LINK.lock().await.as_ref() {
+                    let connection = link.connection.lock().map(|c| c.clone()).unwrap_or_default();
+                    let shot = match register(&link.api, &link.device, &connection).await {
+                        Ok(cluster) => snapshot(&cluster),
+                        Err(_) => link.latest.lock().map(|s| s.clone()).unwrap_or_default(),
+                    };
+                    let target = PLAYING.lock().ok().and_then(|p| p.as_ref().map(|p| p.target.clone())).unwrap_or_default();
+                    log::warn!(
+                        "connect: pause refused ({error:#}); playing={} paused={} track={} active_is_target={}",
+                        shot.playing, shot.paused, shot.track, shot.active == target
+                    );
+                }
+            }
+            result.map(|_| json!({}))
+        }
+        "connect_next" => {
+            let uri = data["id"].as_str().context("track missing")?.to_owned();
+            if !uri.starts_with("spotify:track:") {
+                bail!("track required");
+            }
+            let title = data["title"].as_str().unwrap_or_default().to_owned();
+            let next = [(uri.clone(), None, false)];
+            remote(async move |device| device.set_queue(&[], &next).await).await?;
+            if let Ok(mut playing) = PLAYING.lock() {
+                if let Some(playing) = playing.as_mut() {
+                    playing.queued = Some((uri, title));
+                }
+            }
+            Ok(json!({}))
+        }
         "connect_resume" => remote(async |device| device.resume().await).await.map(|_| json!({})),
         "connect_seek" => {
             let at = Duration::from_millis(data["position"].as_u64().unwrap_or(0));
@@ -410,6 +480,18 @@ pub async fn command(command: &str, data: &Value) -> Result<Value> {
             let Some(playing) = guard.as_mut() else {
                 return Ok(json!({"playing": false}));
             };
+            // The app moved on to the song Sonora set next: it is Sonora's song now.
+            let mut advanced = false;
+            if playing.seen && shot.active == playing.target && shot.track != playing.uri {
+                if let Some((uri, title)) = playing.queued.clone() {
+                    if shot.track == uri || (!title.is_empty() && shot.title.eq_ignore_ascii_case(&title)) {
+                        playing.uri = shot.track.clone();
+                        playing.title = title;
+                        playing.queued = None;
+                        advanced = true;
+                    }
+                }
+            }
             let ours = shot.track == playing.uri && shot.active == playing.target;
             if ours {
                 playing.seen = true;
@@ -428,6 +510,7 @@ pub async fn command(command: &str, data: &Value) -> Result<Value> {
                     || (shot.paused && shot.duration > 0 && position >= shot.duration - 1500));
             Ok(json!({
                 "playing": ours && shot.playing,
+                "advanced": advanced,
                 "position": if ours { position.max(0) } else { 0 },
                 "duration": if ours { shot.duration } else { 0 },
                 "ended": ended,

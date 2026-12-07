@@ -200,7 +200,7 @@ fn dispatch(command: &str, data: Value) -> Result<Value> {
     }
     if matches!(
         command,
-        "collection_page" | "playlists_page" | "playlist_page"
+        "collection_page" | "playlists_page" | "playlist_page" | "spotify_radio"
     ) {
         return runtime().block_on(async {
             let session = upstream::spotify_session(&data).await.context("sync_stage_session")?;

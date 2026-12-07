@@ -30,6 +30,7 @@ public final class SonoraWidget extends AppWidgetProvider {
     static void update(Context context){
         Track track=PlaybackService.current;
         String state=track==null?"none":track.key()+"|"+(PlaybackService.playing||PlaybackService.loading)+"|"+PlaybackService.position/5000+"|"+PlaybackService.duration+"|"+new Library(context).favorite(track);
+        state+="|"+PlaybackService.shuffle+"|"+PlaybackService.repeat;
         if(state.equals(drawn))return;
         drawn=state;
         Context app=context.getApplicationContext();worker.execute(()->render(app));
@@ -89,6 +90,17 @@ public final class SonoraWidget extends AppWidgetProvider {
             views.setOnClickPendingIntent(R.id.widget_previous,service(context,"widget_previous",1,null));
             views.setOnClickPendingIntent(R.id.widget_toggle,service(context,"widget_toggle",2,null));
             views.setOnClickPendingIntent(R.id.widget_next,service(context,"widget_next",3,null));
+            // Shuffle and repeat, lit when on; repeat shows which of its two modes.
+            boolean roomy=!small||options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0)>=300;
+            int shown=roomy?android.view.View.VISIBLE:android.view.View.GONE;
+            views.setViewVisibility(R.id.widget_shuffle,shown);views.setViewVisibility(R.id.widget_repeat,shown);
+            views.setInt(R.id.widget_shuffle,"setImageAlpha",PlaybackService.shuffle?255:110);
+            views.setImageViewResource(R.id.widget_repeat,PlaybackService.repeat==2?R.drawable.up_repeat_one:R.drawable.up_repeat);
+            views.setInt(R.id.widget_repeat,"setImageAlpha",PlaybackService.repeat>0?255:110);
+            views.setContentDescription(R.id.widget_shuffle,context.getString(R.string.shuffle)+(PlaybackService.shuffle?" ✓":""));
+            views.setContentDescription(R.id.widget_repeat,context.getString(R.string.repeat)+(PlaybackService.repeat==2?" 1":PlaybackService.repeat==1?" ✓":""));
+            views.setOnClickPendingIntent(R.id.widget_shuffle,service(context,"widget_shuffle",5,null));
+            views.setOnClickPendingIntent(R.id.widget_repeat,service(context,"widget_repeat",6,null));
             PendingIntent open=PendingIntent.getActivity(context,0,new Intent(context,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             views.setOnClickPendingIntent(R.id.widget_cover,open);views.setOnClickPendingIntent(R.id.widget_info,open);
             if(!small){

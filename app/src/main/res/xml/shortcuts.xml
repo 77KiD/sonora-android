@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="play" android:enabled="true" android:icon="@drawable/ic_sonora"
+        android:shortcutShortLabel="@string/shortcut_play" android:shortcutLongLabel="@string/shortcut_play">
+        <intent android:action="org.sonora.personal.PLAY"
+            android:targetPackage="org.sonora.personal" android:targetClass="org.sonora.personal.ShortcutActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="pause" android:enabled="true" android:icon="@drawable/ic_sonora"
+        android:shortcutShortLabel="@string/shortcut_pause" android:shortcutLongLabel="@string/shortcut_pause">
+        <intent android:action="org.sonora.personal.PAUSE"
+            android:targetPackage="org.sonora.personal" android:targetClass="org.sonora.personal.ShortcutActivity" />
+    </shortcut>
+</shortcuts>

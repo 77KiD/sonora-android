@@ -12,6 +12,26 @@ use spotifyapis::{
 use std::time::Duration;
 
 pub async fn read(session: &Session, command: &str, data: &Value) -> Result<Value> {
+    if command == "spotify_radio" {
+        // The desktop's track radio: Spotify's own station for the seed, in Spotify's order.
+        let id = data["id"].as_str().context("track missing")?;
+        let id = id.rsplit(':').next().unwrap_or(id);
+        let device = data["device_id"].as_str().filter(|d| !d.is_empty()).unwrap_or("0000000000000000000000000000000000000000");
+        let station = format!("spotify:station:track:{id}");
+        let seed = format!("spotify:track:{id}");
+        let sequence = tokio::time::timeout(Duration::from_secs(30), session.resolve_sequence(&station, device))
+            .await.context("radio timeout")?.context("cannot resolve Spotify radio")?;
+        let mut seen = std::collections::HashSet::new();
+        let ids: Vec<String> = sequence
+            .tracks
+            .into_iter()
+            .filter_map(|track| track.uri)
+            .filter(|uri| uri.starts_with("spotify:track:") && *uri != seed && seen.insert(uri.clone()))
+            .take(50)
+            .collect();
+        let (tracks, _) = hydrate(session, ids).await?;
+        return Ok(json!({"tracks":tracks}));
+    }
     if command == "collection_page" {
         let page = tokio::time::timeout(
             Duration::from_secs(30),

@@ -228,6 +228,45 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
         .await??;
         return Ok(json!({"tracks":found.into_iter().filter_map(track).collect::<Vec<_>>()}));
     }
+    if command == "yt_radio" {
+        // The desktop's track station: YouTube Music's automix after the seed, with the
+        // continuation that keeps it going past the first panel.
+        use ytmusic::{Client, parse};
+        let api = if data["session"].as_u64().is_some() {
+            youtube(data)?
+        } else {
+            Arc::new(YtMusic::anonymous())
+        };
+        let id = data["id"].as_str().context("video missing")?;
+        let from = data["continuation"].as_str().filter(|c| !c.is_empty());
+        let mut body = json!({"videoId":id,"playlistId":format!("RDAMVM{id}"),
+            "enablePersistentPlaylistPanel":true,"tunerSettingValue":"AUTOMIX_SETTING_NORMAL"});
+        if let Some(from) = from {
+            body["continuation"] = json!(from);
+        }
+        let key = if from.is_some() { "playlistPanelContinuation" } else { "playlistPanelRenderer" };
+        let response = tokio::time::timeout(
+            Duration::from_secs(30),
+            api.execute("next", Client::Music, body),
+        )
+        .await??;
+        let Some(panel) = parse::find_renderers(&response, key).into_iter().next() else {
+            return Ok(json!({"tracks":[],"continuation":Value::Null}));
+        };
+        let tracks: Vec<Value> = panel["contents"]
+            .as_array()
+            .map(|items| items.iter().filter_map(parse::panel_track).filter_map(track).collect())
+            .unwrap_or_default();
+        let next = panel["continuations"].as_array().and_then(|items| {
+            items.iter().find_map(|item| {
+                item.pointer("/nextRadioContinuationData/continuation")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+        });
+        let tracks: Vec<Value> = tracks.into_iter().filter(|t| t["id"] != id).collect();
+        return Ok(json!({"tracks":tracks,"continuation":next}));
+    }
     if command == "yt_playlists" {
         let api = youtube(data)?;
         let lists =

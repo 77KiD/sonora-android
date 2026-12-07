@@ -26,9 +26,11 @@ final class YouTubeAccount {
         data.put("fresh",fresh).put("directory",new java.io.File(context.getNoBackupFilesDir(),"youtube").getAbsolutePath());
         return NativeBridge.INSTANCE.call("yt_open",data);
     }
-    private void publish(JSONObject result){long old=session;session=result.optLong("session");profileName=result.optString("name","YouTube Music");ready=session!=0;if(old!=0&&old!=session)close(old);}
+    /** The signed-in session, for the player's station, so it follows the account's taste; 0 when signed out. */
+    static volatile long live;
+    private void publish(JSONObject result){long old=session;session=result.optLong("session");live=session;profileName=result.optString("name","YouTube Music");ready=session!=0;if(old!=0&&old!=session)close(old);}
     private void close(long id){if(id!=0)try{NativeBridge.INSTANCE.call("yt_close",new JSONObject().put("session",id));}catch(Exception ignored){}}
-    void logout(){ready=false;close(session);session=0;store.clear();}
+    void logout(){ready=false;live=0;close(session);session=0;store.clear();}
     String name(){return profileName;}
     static String cookie(String header,String key){for(String part:header.split(";")){String[] pair=part.trim().split("=",2);if(pair.length==2&&pair[0].equals(key))return pair[1];}return "";}
     private JSONObject request(String command,JSONObject data)throws Exception{if(!ready)throw new java.io.IOException("Not signed in");return NativeBridge.INSTANCE.call(command,data.put("session",session));}

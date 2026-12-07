@@ -17,6 +17,8 @@
                 android:layout_width="match_parent" android:layout_height="3dp" android:layout_marginTop="5dp"
                 android:max="1000" android:progressDrawable="@drawable/widget_progress" />
         </LinearLayout>
+        <ImageView android:id="@+id/widget_shuffle" android:layout_width="32dp" android:layout_height="32dp"
+            android:padding="8dp" android:src="@drawable/up_shuffle" android:contentDescription="@string/shuffle" android:visibility="gone" />
         <ImageView android:id="@+id/widget_previous" android:layout_width="36dp" android:layout_height="36dp"
             android:padding="8dp" android:src="@drawable/up_previous" android:contentDescription="@string/previous" />
         <ImageView android:id="@+id/widget_toggle" android:layout_width="40dp" android:layout_height="40dp"
@@ -24,5 +26,7 @@
             android:tint="#FF141619" android:contentDescription="@string/play" />
         <ImageView android:id="@+id/widget_next" android:layout_width="36dp" android:layout_height="36dp"
             android:padding="8dp" android:src="@drawable/up_next" android:contentDescription="@string/next" />
+        <ImageView android:id="@+id/widget_repeat" android:layout_width="32dp" android:layout_height="32dp"
+            android:padding="8dp" android:src="@drawable/up_repeat" android:contentDescription="@string/repeat" android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>
