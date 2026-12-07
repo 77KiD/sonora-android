@@ -31,6 +31,8 @@ public final class PlaybackService extends Service {
     static android.view.View playerView(){PlaybackService service=active;return service==null||service.player==null||!service.player.showing()?null:service.player.view();}
     /** Sonora's window tells the page whether it is on screen. */
     static void playerAway(boolean away){PlaybackService service=active;if(service!=null&&service.player!=null)service.player.away(away);}
+    /** Sonora's window tells the page whether its picture is on screen. */
+    static void playerSeen(boolean seen){PlaybackService service=active;if(service!=null&&service.player!=null)service.player.seen(seen);}
     static void videoState(int generation,int state,long position,long duration){
         PlaybackService service=active;if(service==null||generation!=service.generation||current==null||!current.source.equals("youtube"))return;
         if(service.parked>=0)return; // A stopped video reports its start, not the place Sonora keeps.

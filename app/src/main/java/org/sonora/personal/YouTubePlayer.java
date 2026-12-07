@@ -24,7 +24,7 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
     private final Context context;
     private final Handler main=new Handler(Looper.getMainLooper());
     private PlayerWebView web;
-    private boolean pageReady,away=true;
+    private boolean pageReady,away=true,seen;
     /** Scripts for the page wait until it has loaded; only the latest one counts. */
     private String pendingScript;
     private int videoGeneration;
@@ -38,7 +38,17 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
     boolean showing(){return videoId!=null;}
 
     /** Whether Sonora is out of sight: a pause the page sees then comes from the system, not from a tap. */
-    void away(boolean on){away=on;if(web!=null&&pageReady)web.evaluateJavascript("sonoraAway("+on+")",null);}
+    void away(boolean on){if(away==on)return;away=on;size();}
+    /** Whether Sonora shows the picture now. Unseen, the player shrinks and YouTube streams a small video. */
+    void seen(boolean on){if(seen==on)return;seen=on;size();}
+    private boolean small(){return away||!seen;}
+    private void size(){
+        if(web==null||!pageReady)return;boolean small=small();
+        // Nobody can tap a picture they cannot see, so while it is hidden any pause comes from the system and is undone.
+        web.evaluateJavascript("sonoraAway("+small+")",null);web.evaluateJavascript("sonoraSmall("+small+")",null);
+        // What YouTube picked, once it has had a moment to follow the new size.
+        main.postDelayed(()->{if(web!=null&&pageReady)web.evaluateJavascript("sonoraQuality()",q->android.util.Log.i("Sonora","youtube "+(small()?"small":"full")+" quality "+q));},8000);
+    }
 
     private void script(String script){ensure();if(pageReady)web.evaluateJavascript(script,null);else pendingScript=script;}
 
@@ -56,7 +66,7 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return request.isForMainFrame();}
             @Override public void onPageFinished(WebView view,String url){
                 if(view!=web||!url.startsWith("https://org.sonora.personal"))return;
-                pageReady=true;view.evaluateJavascript("sonoraAway("+away+")",null);
+                pageReady=true;view.evaluateJavascript("sonoraAway("+small()+")",null);view.evaluateJavascript("sonoraSmall("+small()+")",null);
                 String waiting=pendingScript;pendingScript=null;if(waiting!=null)view.evaluateJavascript(waiting,null);
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
