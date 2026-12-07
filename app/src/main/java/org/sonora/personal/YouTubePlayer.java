@@ -28,6 +28,8 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
     /** Scripts for the page wait until it has loaded; only the latest one counts. */
     private String pendingScript;
     private int videoGeneration;
+    /** Whether Sonora last asked the page to play rather than to pause or stop. */
+    private boolean wanted;
     /** The song the page plays for Sonora, or null while another source plays. */
     String videoId;
 
@@ -74,10 +76,10 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
             @Override public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
                 android.util.Log.w("Sonora","youtube page process gone, crashed "+detail.didCrash());
                 if(view!=web){view.destroy();return true;}
-                int generation=videoGeneration;boolean had=videoId!=null;
+                int generation=videoGeneration;boolean had=videoId!=null,play=wanted;
                 if(web.getParent() instanceof ViewGroup parent)parent.removeView(web);
                 web.destroy();web=null;pageReady=false;pendingScript=null;videoId=null;
-                if(had)main.post(()->PlaybackService.videoGone(generation));
+                if(had)main.post(()->PlaybackService.videoGone(generation,play));
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
@@ -114,6 +116,8 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
 
     @Override public void video(String action,Track track,int generation,long position){
         if(action.equals("destroy")){destroy();return;}
+        if(action.equals("load")||action.equals("resume")||action.equals("crossfade"))wanted=true;
+        else if(action.equals("pause")||action.equals("park")||action.equals("close")||action.equals("fadeout")||action.equals("restore"))wanted=false;
         String id=track==null?"":track.id.replaceAll("[^A-Za-z0-9_-]","");
         // Fades between songs; position carries the fade's length.
         if(action.equals("crossfade")){videoGeneration=generation;videoId=track.id;script("sonoraCross('"+id+"',"+position+")");return;}

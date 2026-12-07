@@ -44,13 +44,18 @@ public final class PlaybackService extends Service {
         PlaybackService.position=Math.max(0,position);PlaybackService.duration=Math.max(0,duration);
         playing=state==1;loading=state==3;service.updateMetadata();service.publish(0);
     }
-    /** The YouTube page's process was killed: a playing song starts again on a new page from where it was,
-     *  and a paused one waits there to be resumed. */
-    static void videoGone(int generation){
+    /** The YouTube page's process was killed, by the system for memory or with Sonora's task swiped away; it is often
+     *  noticed only when Sonora next asks the page to play. A song meant to play starts again on a new page from
+     *  where it was, and a paused one waits there to be resumed. */
+    private long goneAt;
+    static void videoGone(int generation,boolean wanted){
         PlaybackService service=active;if(service==null||generation!=service.generation||current==null||!current.source.equals("youtube"))return;
         if(service.parked>=0)return; // A parked song already starts on a fresh page when resumed.
-        long at=Math.max(0,position);
-        if(playing||loading){service.startAt=at;service.playCurrent();}else service.parked=at;
+        long at=Math.max(0,service.seekOnStart>0?service.seekOnStart:position),now=SystemClock.elapsedRealtime();
+        // A page that dies again at once is not made a third time in a row.
+        boolean again=now-service.goneAt<10000;service.goneAt=now;
+        if((wanted||playing||loading)&&!again){service.startAt=at;service.playCurrent();}
+        else{playing=false;loading=false;service.parked=at;service.publish(0);}
     }
     /** Another app's sound paused the YouTube song: Sonora waits for it to end, then goes on. */
     static void videoInterrupted(int generation){
