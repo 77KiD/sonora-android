@@ -69,6 +69,17 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
                 pageReady=true;view.evaluateJavascript("sonoraAway("+small()+")",null);view.evaluateJavascript("sonoraSmall("+small()+")",null);
                 String waiting=pendingScript;pendingScript=null;if(waiting!=null)view.evaluateJavascript(waiting,null);
             }
+            // The system killed the page's process, most often for memory while Sonora is in the background. A WebView
+            // that does not handle this takes the whole app down with it; instead the page is dropped and made again.
+            @Override public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
+                android.util.Log.w("Sonora","youtube page process gone, crashed "+detail.didCrash());
+                if(view!=web){view.destroy();return true;}
+                int generation=videoGeneration;boolean had=videoId!=null;
+                if(web.getParent() instanceof ViewGroup parent)parent.removeView(web);
+                web.destroy();web=null;pageReady=false;pendingScript=null;videoId=null;
+                if(had)main.post(()->PlaybackService.videoGone(generation));
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 return YouTubeAds.blocked(request.getUrl())?new WebResourceResponse("text/plain","utf-8",204,"No Content",null,new java.io.ByteArrayInputStream(new byte[0])):null;
             }

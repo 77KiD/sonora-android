@@ -44,6 +44,14 @@ public final class PlaybackService extends Service {
         PlaybackService.position=Math.max(0,position);PlaybackService.duration=Math.max(0,duration);
         playing=state==1;loading=state==3;service.updateMetadata();service.publish(0);
     }
+    /** The YouTube page's process was killed: a playing song starts again on a new page from where it was,
+     *  and a paused one waits there to be resumed. */
+    static void videoGone(int generation){
+        PlaybackService service=active;if(service==null||generation!=service.generation||current==null||!current.source.equals("youtube"))return;
+        if(service.parked>=0)return; // A parked song already starts on a fresh page when resumed.
+        long at=Math.max(0,position);
+        if(playing||loading){service.startAt=at;service.playCurrent();}else service.parked=at;
+    }
     /** Another app's sound paused the YouTube song: Sonora waits for it to end, then goes on. */
     static void videoInterrupted(int generation){
         PlaybackService service=active;if(service==null||generation!=service.generation||current==null||!current.source.equals("youtube"))return;
@@ -590,12 +598,21 @@ public final class PlaybackService extends Service {
             .putString(MediaMetadata.METADATA_KEY_ARTIST,current.artist).putString(MediaMetadata.METADATA_KEY_ALBUM,current.album)
             .putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());
     }
+    /** What the media session and the notification last showed. The system moves a playing song's time on by
+     *  itself, so the progress Sonora reports every second only reaches them when something else changes. */
+    private int sessionState=-1;private long sessionShownAt,sessionPosition;private String notified="";
     private void updateSession(){
+        int state=loading?PlaybackState.STATE_BUFFERING:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED;
+        long now=SystemClock.elapsedRealtime(),expected=sessionPosition+(sessionState==PlaybackState.STATE_PLAYING?now-sessionShownAt:0);
+        if(state==sessionState&&Math.abs(position-expected)<1500)return;
+        sessionState=state;sessionShownAt=now;sessionPosition=position;
         long actions=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP;
-        session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(loading?PlaybackState.STATE_BUFFERING:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,position,playing?1:0).build());
+        session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(state,position,playing?1:0,now).build());
     }
     private void publish(int error){
-        updateSession();getSystemService(NotificationManager.class).notify(NOTIFICATION,notification());
+        updateSession();
+        String shown=(current==null?"":current.key()+"|"+current.title+"|"+current.artist)+"|"+(playing||loading);
+        if(!shown.equals(notified)){notified=shown;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification());}
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()).putExtra("error",error));SonoraWidget.update(this);
     }
     private PendingIntent action(String name,int code){return PendingIntent.getService(this,code,new Intent(this,PlaybackService.class).setAction(name),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
