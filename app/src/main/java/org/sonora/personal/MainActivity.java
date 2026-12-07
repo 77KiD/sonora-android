@@ -603,6 +603,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(!seeking){long duration=PlaybackService.duration;progress.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);timeLeft.setText(clock(PlaybackService.position));timeRight.setText(clock(duration));}
         if(barQueue!=null&&barQueue.active!=queueOpen()){barQueue.active=queueOpen();barQueue.invalidate();}
         if(sideQueue!=null&&queueOpen())sideQueueDrawn=drawQueue(sideQueue,sideQueueScroll,sideQueueDrawn,TEXT);
+        if(sheetQueue!=null)sheetQueueDrawn=drawQueue(sheetQueue,sheetQueueScroll,sheetQueueDrawn,TEXT);
         if(wide!=null)updateWide();
     }
     private ImageView artwork(Track track){
@@ -1121,15 +1122,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** The upright sidebar: it slides in from the left over a dimmed page; a tap on the page or a swipe to the left puts it away. */
     private final class SlideDrawer extends FrameLayout{
-        final View panel;final int width;final Runnable gone;final int slop;float downX,downY,startShift;boolean dragging,closing;
+        final View panel;final int width,side;final Runnable gone;final int slop;float downX,downY,startShift;boolean dragging,closing;
         android.view.VelocityTracker velocity;
-        SlideDrawer(View panel,int width,Runnable gone){
-            super(MainActivity.this);this.panel=panel;this.width=width;this.gone=gone;slop=android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
+        SlideDrawer(View panel,int width,Runnable gone){this(panel,width,false,gone);}
+        /** From the right edge it slides in leftwards and a swipe to the right puts it away. */
+        SlideDrawer(View panel,int width,boolean right,Runnable gone){
+            super(MainActivity.this);this.panel=panel;this.width=width;this.side=right?1:-1;this.gone=gone;slop=android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
             setBackgroundColor(0x80000000);getBackground().setAlpha(0);
-            addView(panel,new LayoutParams(width,-1,Gravity.START));panel.setTranslationX(-width);panel.setElevation(dp(12));
+            addView(panel,new LayoutParams(width,-1,right?Gravity.END:Gravity.START));panel.setTranslationX(side*width);panel.setElevation(dp(12));
             setOnClickListener(v->close());
         }
-        void shift(float x){x=Math.max(-width,Math.min(0,x));panel.setTranslationX(x);getBackground().setAlpha(Math.round(255*(1+x/width)));}
+        void shift(float x){x=Math.max(Math.min(0,side*width),Math.min(Math.max(0,side*width),x));panel.setTranslationX(x);getBackground().setAlpha(Math.round(255*(1-Math.abs(x)/width)));}
         void settle(float to,Runnable after){
             android.animation.ValueAnimator a=android.animation.ValueAnimator.ofFloat(panel.getTranslationX(),to);
             a.setDuration(Math.max(90,Math.round(240*Math.abs(to-panel.getTranslationX())/width)));
@@ -1139,13 +1142,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             a.start();
         }
         void open(){post(()->settle(0,null));}
-        void close(){if(closing)return;closing=true;settle(-width,gone);}
+        void close(){if(closing)return;closing=true;settle(side*width,gone);}
         @Override public boolean onInterceptTouchEvent(MotionEvent e){
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN->{downX=e.getRawX();downY=e.getRawY();startShift=panel.getTranslationX();dragging=false;
                     if(velocity!=null)velocity.recycle();velocity=android.view.VelocityTracker.obtain();velocity.addMovement(e);}
                 case MotionEvent.ACTION_MOVE->{if(velocity!=null)velocity.addMovement(e);float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
-                    if(dx<-slop&&Math.abs(dx)>Math.abs(dy)*1.2f){dragging=true;downX=e.getRawX();return true;}}
+                    if(dx*side>slop&&Math.abs(dx)>Math.abs(dy)*1.2f){dragging=true;downX=e.getRawX();return true;}}
                 default->{}
             }
             return false;
@@ -1154,12 +1157,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(velocity!=null)velocity.addMovement(e);
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN->{downX=e.getRawX();downY=e.getRawY();startShift=panel.getTranslationX();dragging=false;if(velocity!=null)velocity.recycle();velocity=android.view.VelocityTracker.obtain();velocity.addMovement(e);return true;}
-                case MotionEvent.ACTION_MOVE->{float dx=e.getRawX()-downX;if(!dragging&&dx<-slop){dragging=true;downX=e.getRawX();startShift=panel.getTranslationX();dx=0;}
-                    if(dragging)shift(startShift+Math.min(0,dx));return true;}
+                case MotionEvent.ACTION_MOVE->{float dx=e.getRawX()-downX;if(!dragging&&dx*side>slop){dragging=true;downX=e.getRawX();startShift=panel.getTranslationX();dx=0;}
+                    if(dragging)shift(startShift+(dx*side>0?dx:0));return true;}
                 case MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
                     if(dragging){float speed=0;if(velocity!=null){velocity.computeCurrentVelocity(1000);speed=velocity.getXVelocity();}
-                        if(panel.getTranslationX()<-width/3f||speed<-dp(600))close();else settle(0,null);dragging=false;return true;}
-                    if(e.getActionMasked()==MotionEvent.ACTION_UP&&e.getX()>panel.getTranslationX()+width)performClick();
+                        if(Math.abs(panel.getTranslationX())>width/3f||speed*side>dp(600))close();else settle(0,null);dragging=false;return true;}
+                    float left=side<0?panel.getTranslationX():getWidth()-width+panel.getTranslationX();
+                    if(e.getActionMasked()==MotionEvent.ACTION_UP&&(e.getX()<left||e.getX()>left+width))performClick();
                     return true;}
                 default->{return true;}
             }
@@ -1251,11 +1255,31 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(page.equals(target))row.setBackground(round(ACTIVE,7));
         row.setOnClickListener(v->{close.run();if(target.equals("search"))openSearch();else open(target);});
     }
+    /** Upright the queue is the same list as the sideways panel, sliding in from the right over the page. */
     private void showQueue(){
-        List<Track> queue=PlaybackService.queue();if(queue.isEmpty()){toast(R.string.queue_empty);return;}
-        String[] labels=new String[queue.size()];int selected=0;for(int i=0;i<queue.size();i++){labels[i]=queue.get(i).title+"\n"+getString(sourceLabel(queue.get(i).source))+" · "+queue.get(i).artist;if(PlaybackService.current!=null&&queue.get(i).key().equals(PlaybackService.current.key()))selected=i;}
-        AlertDialog dialog=dialog().setTitle(R.string.queue).setSingleChoiceItems(labels,selected,(d,which)->{PlaybackService.play(this,queue,which);d.dismiss();}).setNegativeButton(R.string.done,null).create();dialog.show();
+        if(sheetQueue!=null)return;
+        Dialog sheet=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar_TranslucentDecor);
+        int width=Math.min(dp(380),Math.round(getResources().getDisplayMetrics().widthPixels*0.88f));
+        LinearLayout panel=vertical();panel.setBackgroundColor(BG);panel.setClickable(true);
+        panel.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){var bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(0,bars.top,bars.right,bars.bottom);}return insets;});
+        LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(16),dp(8),dp(6),dp(4));
+        TextView heading=text(getString(R.string.queue),17,TEXT);heading.setTypeface(interBold);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout box=vertical();box.setPadding(dp(8),0,dp(8),dp(16));
+        ScrollView holder=new ScrollView(this);holder.setVerticalScrollBarEnabled(false);holder.addView(box);
+        SlideDrawer root=new SlideDrawer(panel,width,true,sheet::dismiss);
+        top.addView(icon("close",R.string.close_video,root::close));
+        panel.addView(top);panel.addView(holder,new LinearLayout.LayoutParams(-1,0,1));
+        sheetQueue=box;sheetQueueScroll=holder;sheetQueueDrawn="";sheetQueueDrawn=drawQueue(box,holder,"",TEXT);
+        sheet.setContentView(root);
+        sheet.setOnKeyListener((d,code,event)->{if(code==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)root.close();return true;}return false;});
+        sheet.setOnDismissListener(d->{sheetQueue=null;sheetQueueScroll=null;sheetQueueDrawn="";});
+        Window w=sheet.getWindow();if(w!=null)w.setFormat(PixelFormat.TRANSLUCENT);sheet.show();
+        if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-1);w.setWindowAnimations(0);w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            if(Build.VERSION.SDK_INT>=30)w.setDecorFitsSystemWindows(false);w.setStatusBarColor(Color.TRANSPARENT);w.setNavigationBarColor(Color.TRANSPARENT);
+            if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=w.getInsetsController();if(bars!=null){int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;bars.setSystemBarsAppearance(lightTheme?flags:0,flags);}}}
+        root.open();
     }
+    private LinearLayout sheetQueue;private ScrollView sheetQueueScroll;private String sheetQueueDrawn="";
     /** The full screen player over the upright window: the same player as sideways, stacked to fit. */
     private void openNowPlaying(){
         Track track=PlaybackService.current;if(track==null||wide!=null)return;
@@ -1534,7 +1558,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TextView title=text(track.title,14,current?highlight:TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);if(current)title.setTypeface(interBold);names.addView(title);
         TextView artist=text(track.artist,12,MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);names.addView(artist);
         row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        row.setClickable(true);row.setFocusable(true);row.setBackground(current&&box==sideQueue?round(ROW_ACTIVE,6):selectable());row.setContentDescription(track.title+"，"+track.artist);
+        row.setClickable(true);row.setFocusable(true);row.setBackground(current&&(box==sideQueue||box==sheetQueue)?round(ROW_ACTIVE,6):selectable());row.setContentDescription(track.title+"，"+track.artist);
         row.setOnClickListener(v->{if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}PlaybackService.play(this,queue,index);});
         box.addView(row,new LinearLayout.LayoutParams(-1,-2));return row;
     }
