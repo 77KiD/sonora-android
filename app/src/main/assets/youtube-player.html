@@ -26,6 +26,8 @@ function sonoraCue(id){want=false;whenReady(function(){quiet(1-cur);player.cueVi
 // A video paused while it was still loading starts anyway once loaded; Sonora's pause is held against that.
 var held=0;
 function sonoraPause(){want=false;later=null;held=Date.now();if(ready[0]&&ready[1]){quiet(1-cur);stopFade(cur);player.pauseVideo();player.setVolume(100);}}
+// Both players stop, which closes the audio output a paused video keeps open; Sonora keeps the place itself.
+function sonoraPark(){want=false;later=null;held=Date.now();for(var i=0;i<2;i++){stopFade(i);try{if(ready[i]){players[i].stopVideo();players[i].setVolume(100);}}catch(e){}}}
 // This song fades out while the next, from another source, starts.
 function sonoraFadeOut(ms){want=false;var i=cur;if(ready[i])fade(i,100,0,ms,function(){quiet(i);});}
 // Crossfade to the next YouTube song on the other player.
@@ -38,7 +40,13 @@ function changed(i,state){
  if(i!==cur){if(state===1&&!fades[i])quiet(i);return;}
  if(state===1&&!want&&held&&Date.now()-held<15000){player.pauseVideo();return;}
  var hidden=away||document.hidden;
- if((state===2||state===5)&&want&&hidden){setTimeout(function(){if(want&&player)player.playVideo();},250);return;}
+ // A pause Sonora did not ask for: another app took the sound, or the system paused a hidden page. Sonora gives
+ // way to another app's sound and takes the song up again once it ends; a hidden page's pause is undone.
+ if((state===2||state===5)&&want){setTimeout(function(){
+   if(!want||!player||player.getPlayerState()===1)return;
+   if(Sonora.othersPlaying()){want=false;report(2);sonoraPark();Sonora.interrupted();return;}
+   if(away||document.hidden)player.playVideo();else{want=false;report(2);}
+  },600);return;}
  if(state===1)want=true;else if(state===2||state===0)want=false;
  report(state);
 }

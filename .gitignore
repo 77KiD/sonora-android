@@ -7,3 +7,4 @@ native/target/
 *.apk
 *.apk.sha256
 app/src/main/jniLibs/
+*.idsig

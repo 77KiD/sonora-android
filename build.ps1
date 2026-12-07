@@ -36,5 +36,26 @@ if (-not $SkipNative) {
 & .\gradlew.bat assembleDebug lintDebug
 if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
 $destination = Join-Path $PSScriptRoot 'Sonora-Personal-0.4.1.apk'
-Copy-Item -LiteralPath 'app/build/outputs/apk/debug/app-debug.apk' -Destination $destination
+# Signed with Sonora's own release key (scripts/new-signing-key.ps1). The rotation record carries the old debug
+# key's consent, so the APK installs over a debug-signed one; Android 8.0-8.1 still check the old key.
+$signing = Join-Path $env:USERPROFILE '.sonora-signing'
+if (Test-Path -LiteralPath (Join-Path $signing 'sonora-release.jks')) {
+    $apksigner = Get-ChildItem -LiteralPath (Join-Path $sdk 'build-tools') -Directory | Where-Object { $_.Name -notmatch '-rc' } |
+        Sort-Object { [version]$_.Name } -Descending | ForEach-Object { Join-Path $_.FullName 'apksigner.bat' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $apksigner) { throw 'apksigner was not found in the Android SDK build-tools.' }
+    $secure = (Get-Content -LiteralPath (Join-Path $signing 'password.dpapi') -Raw).Trim() | ConvertTo-SecureString
+    $env:SONORA_SIGN_PASS = [Runtime.InteropServices.Marshal]::PtrToStringUni([Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($secure))
+    try {
+        & $apksigner sign --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --rotation-min-sdk-version 28 `
+            --ks (Join-Path $signing 'old-debug.keystore') --ks-key-alias androiddebugkey --ks-pass pass:android `
+            --next-signer --ks (Join-Path $signing 'sonora-release.jks') --ks-key-alias sonora --ks-pass env:SONORA_SIGN_PASS `
+            --lineage (Join-Path $signing 'lineage.bin') --out $destination 'app/build/outputs/apk/debug/app-debug.apk'
+        if ($LASTEXITCODE -ne 0) { throw 'Signing with the release key failed.' }
+    } finally { Remove-Item Env:SONORA_SIGN_PASS -ErrorAction SilentlyContinue }
+    & $apksigner verify $destination
+    if ($LASTEXITCODE -ne 0) { throw 'The signed APK does not verify.' }
+} else {
+    Write-Warning 'No release key in %USERPROFILE%\.sonora-signing: the APK keeps the debug key. Run scripts/new-signing-key.ps1 once.'
+    Copy-Item -LiteralPath 'app/build/outputs/apk/debug/app-debug.apk' -Destination $destination
+}
 Write-Output "APK: $destination"

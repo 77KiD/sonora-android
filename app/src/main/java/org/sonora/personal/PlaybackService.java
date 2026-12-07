@@ -33,13 +33,19 @@ public final class PlaybackService extends Service {
     static void playerAway(boolean away){PlaybackService service=active;if(service!=null&&service.player!=null)service.player.away(away);}
     static void videoState(int generation,int state,long position,long duration){
         PlaybackService service=active;if(service==null||generation!=service.generation||current==null||!current.source.equals("youtube"))return;
+        if(service.parked>=0)return; // A stopped video reports its start, not the place Sonora keeps.
         if(state==0){android.util.Log.i("Sonora","ended youtube "+current.id);service.ended();return;}
         // A video YouTube will not play here is passed over, as long as songs after it still play.
         if(state==-2){android.util.Log.w("Sonora","unplayable "+service.unplayable);if(service.unplayable++<3&&service.queue.size()>1){service.index=service.upcoming();service.playCurrent();}else service.fail("youtube_embed");return;}
         if(state<0)return; // YouTube's -1 is a normal unstarted state, not a playback error.
-        if(state==1)service.unplayable=0;
+        if(state==1){service.unplayable=0;if(service.seekOnStart>0){position=service.seekOnStart;service.seekOnStart=0;PlaybackService.position=position;service.video("seek");}}
         PlaybackService.position=Math.max(0,position);PlaybackService.duration=Math.max(0,duration);
         playing=state==1;loading=state==3;service.updateMetadata();service.publish(0);
+    }
+    /** Another app's sound paused the YouTube song: Sonora waits for it to end, then goes on. */
+    static void videoInterrupted(int generation){
+        PlaybackService service=active;if(service==null||generation!=service.generation||current==null||!current.source.equals("youtube"))return;
+        playing=false;loading=false;service.savePlace();service.park();service.interrupted();service.publish(0);
     }
     static void enqueue(Context context,Track track){
         if(active==null){play(context,java.util.Collections.singletonList(track),0);return;}
@@ -72,6 +78,21 @@ public final class PlaybackService extends Service {
     private int index=0,generation=0;
     private boolean resumeOnFocus=false,foreground=false,statusPending=false,queuePending=false;
     private int upcoming=-1,queuedNext=-1,unplayable=0;
+    /** Songs played before this one, latest first, so previous goes back the way playback came, shuffled or not. */
+    private final java.util.ArrayDeque<Integer> back=new java.util.ArrayDeque<>();
+    /** Where the next song played starts: a song taken up again where it was left. */
+    private long startAt;private long savedAt;private long seekOnStart;
+    private void remember(){back.push(index);while(back.size()>200)back.removeLast();}
+    /** The song played before this one; with none, the one before it in the list, or this one again when shuffled. */
+    private int previous(){
+        while(!back.isEmpty()){int i=back.pop();if(i>=0&&i<queue.size()&&i!=index)return i;}
+        return shuffle?index:(index-1+queue.size())%queue.size();
+    }
+    /** The song playing and how far it got, so play after Sonora was closed carries on from there. */
+    private void savePlace(){
+        if(current==null)return;savedAt=SystemClock.elapsedRealtime();
+        getSharedPreferences("playback",0).edit().putString("key",current.key()).putLong("position",position).apply();
+    }
     private long readyChecked;private boolean readyPending;
     private final BroadcastReceiver unplugged=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pause();}};
 
@@ -91,6 +112,14 @@ public final class PlaybackService extends Service {
         // Play with nothing loaded starts the songs played last, as the widget does.
         else if("toggle".equals(action))context.startForegroundService(new Intent(context,PlaybackService.class).setAction("toggle"));
     }
+    /** When the sleep timer pauses the song, in elapsed real time, or 0 with no timer set. */
+    static long sleepAt;
+    private final Runnable sleeper=()->{sleepAt=0;if(playing||loading)pause();publish(0);};
+    /** Pauses the song after this many minutes; 0 clears the timer. */
+    static void sleep(int minutes){
+        PlaybackService service=active;if(service==null)return;
+        service.main.post(()->{service.main.removeCallbacks(service.sleeper);sleepAt=minutes>0?SystemClock.elapsedRealtime()+minutes*60000L:0;if(minutes>0)service.main.postDelayed(service.sleeper,minutes*60000L);});
+    }
     static List<Track> queue(){return active==null?new ArrayList<>():new ArrayList<>(active.queue);}
     static void seek(long value){if(active!=null)active.main.post(()->active.seekTo(value));}
     @Override public void onCreate(){
@@ -98,7 +127,7 @@ public final class PlaybackService extends Service {
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
-            if(change==AudioManager.AUDIOFOCUS_LOSS){resumeOnFocus=false;pause();}
+            if(change==AudioManager.AUDIOFOCUS_LOSS){boolean was=playing||loading;resumeOnFocus=false;pause();if(was)interrupted();}
             else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){boolean resume=playing||loading;pause();resumeOnFocus=resume;}
             else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){if(media!=null)media.setVolume(0.2f,0.2f);NativeBridge.INSTANCE.duck(true);}
             else if(change==AudioManager.AUDIOFOCUS_GAIN){if(media!=null)media.setVolume(1,1);NativeBridge.INSTANCE.duck(false);if(resumeOnFocus){resumeOnFocus=false;resume();}}
@@ -126,7 +155,7 @@ public final class PlaybackService extends Service {
         if("queue".equals(action)){
             try{
                 List<Track> handed;synchronized(PlaybackService.class){handed=pending;pending=null;}
-                if(handed==null){stopSelf();return START_NOT_STICKY;}queue.clear();queue.addAll(handed);
+                if(handed==null){stopSelf();return START_NOT_STICKY;}queue.clear();queue.addAll(handed);back.clear();
                 if(queue.isEmpty()){stopSelf();return START_NOT_STICKY;}
                 index=Math.max(0,Math.min(intent.getIntExtra("index",0),queue.size()-1));
                 List<Track> fallback;synchronized(PlaybackService.class){fallback=radioFallback;radioFallback=null;}
@@ -168,7 +197,11 @@ public final class PlaybackService extends Service {
         }else if(current==null||queue.isEmpty()){start=new Library(this).history("all");if(start.isEmpty())start=new Library(this).all();}
         if(start!=null){
             if(start.isEmpty()){stopSelf();return;}
-            endRadio();queue.clear();queue.addAll(start);index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);playCurrent();return;
+            endRadio();queue.clear();queue.addAll(start);back.clear();index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);
+            // Play with nothing loaded takes up the last song where it was left.
+            if(!"widget_recent".equals(action)){var place=getSharedPreferences("playback",0);long at2=place.getLong("position",0);
+                if(current.key().equals(place.getString("key",""))&&at2>5000&&(current.duration<=0||at2<current.duration-5000))startAt=at2;}
+            playCurrent();return;
         }
         if("widget_toggle".equals(action)){if(playing||loading)pause();else resume();}
         else if("widget_play".equals(action)){if(!playing&&!loading)resume();}
@@ -179,12 +212,13 @@ public final class PlaybackService extends Service {
     private void ensureForeground(){startForeground(NOTIFICATION,notification());foreground=true;}
     private void releaseMedia(){if(media!=null){media.release();media=null;}}
     private void playCurrent(){
-        main.removeCallbacks(settle);skipping=false;
+        main.removeCallbacks(settle);main.removeCallbacks(parkLater);parked=-1;skipping=false;
         if(queue.isEmpty())return;
         int token=++generation;
         android.util.Log.i("Sonora","play "+index+"/"+queue.size()+" "+queue.get(index).key()+" "+queue.get(index).title);
         releaseMedia();
         current=queue.get(index);position=0;duration=current.duration;playing=false;loading=true;upcoming=-1;queuedNext=-1;readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+5000;
+        long from=startAt;startAt=0;seekOnStart=from;
         // A YouTube song after another plays in the same player.
         if(!current.source.equals("youtube"))video("close");
         stopNative();
@@ -196,7 +230,7 @@ public final class PlaybackService extends Service {
         if(current.source.equals("spotify")){
             // The Spotify app takes audio focus itself; holding it here would pause the app.
             audio.abandonAudioFocusRequest(focus);acquireWake();updateMetadata();publish(0);
-            asked=SystemClock.elapsedRealtime();connectPlay(current.id,current.title,token,0);
+            seekOnStart=0;position=from;asked=SystemClock.elapsedRealtime();connectPlay(current.id,current.title,token,0,from);
         }else{
             if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
             acquireWake();updateMetadata();publish(0);
@@ -214,10 +248,10 @@ public final class PlaybackService extends Service {
         main.postDelayed(()->{if(token==generation&&loading)fail("load_timeout");},45000);
     }
     /** Asks the Spotify app to play; an app gone to sleep is woken in the background and asked again while it starts up. */
-    private void connectPlay(String id,String title,int token,int attempt){
+    private void connectPlay(String id,String title,int token,int attempt,long at){
         asking=true;
         nativeWorker.execute(()->{
-            try{NativeBridge.INSTANCE.call("connect_play",spotify().put("id",id).put("title",title));main.post(()->{asking=false;sent=token;android.util.Log.i("Sonora","spotify accepted after "+(SystemClock.elapsedRealtime()-asked)+"ms, attempt "+attempt);});}
+            try{NativeBridge.INSTANCE.call("connect_play",spotify().put("id",id).put("title",title).put("position",at));main.post(()->{asking=false;sent=token;android.util.Log.i("Sonora","spotify accepted after "+(SystemClock.elapsedRealtime()-asked)+"ms, attempt "+attempt);});}
             catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{
                 asking=false;
                 if(token!=generation)return;
@@ -229,7 +263,7 @@ public final class PlaybackService extends Service {
                 // Asked again often, so the song starts as soon as the woken app is back on Spotify Connect;
                 // an app the phone closed can take half a minute to start again.
                 boolean retry=attempt==0?offline&&startSpotify(token):attempt<20;
-                if(retry){main.postDelayed(()->{if(token==generation)connectPlay(id,title,token,attempt+1);},attempt==0?2000:1500);return;}
+                if(retry){main.postDelayed(()->{if(token==generation)connectPlay(id,title,token,attempt+1,at);},attempt==0?2000:1500);return;}
                 fail("spotify_play:"+code);
             });}
         });
@@ -256,9 +290,9 @@ public final class PlaybackService extends Service {
     private void releaseWake(){if(wake.isHeld())wake.release();}
     private void ended(){
         if(repeat==2){playCurrent();return;}
-        if(index+1<queue.size()||shuffle||repeat==1){index=upcoming();playCurrent();return;}
+        if(index+1<queue.size()||shuffle||repeat==1){remember();index=upcoming();playCurrent();return;}
         // A station whose next stretch has not come yet goes on once it does.
-        if(radioSeed!=null&&radioFails<3){extendRadio(null,()->{if(index+1<queue.size()){index=upcoming();playCurrent();}else finish();});return;}
+        if(radioSeed!=null&&radioFails<3){extendRadio(null,()->{if(index+1<queue.size()){remember();index=upcoming();playCurrent();}else finish();});return;}
         finish();
     }
     private void finish(){
@@ -277,7 +311,7 @@ public final class PlaybackService extends Service {
         if(direction<0&&position>3000&&!skipping){seekTo(0);return;}
         if(!skipping)silence();
         skipping=true;generation++;
-        index=direction>0?upcoming():step(direction);
+        if(direction>0){remember();index=upcoming();}else index=previous();
         current=queue.get(index);position=0;duration=current.duration;playing=false;loading=true;
         updateMetadata();publish(0);
         main.removeCallbacks(settle);main.postDelayed(settle,SKIP_SETTLE);
@@ -394,7 +428,7 @@ public final class PlaybackService extends Service {
     }
     /** The Spotify app moved on to the song Sonora set next: follow it without sending a play. */
     private void advanced(){
-        index=queuedNext;queuedNext=-1;upcoming=-1;generation++;
+        remember();index=queuedNext;queuedNext=-1;upcoming=-1;generation++;
         current=queue.get(index);position=0;duration=current.duration;playing=true;loading=false;
         new Library(this).record(current);
         updateMetadata();publish(0);
@@ -412,26 +446,20 @@ public final class PlaybackService extends Service {
         if(duration<FADE*2||duration-position>FADE||duration-position<800)return;
         if(index+1>=queue.size()&&!shuffle&&repeat!=1)return;
         int next=upcoming();Track to=queue.get(next);
-        boolean toYouTube=to.source.equals("youtube");
-        if(!toYouTube&&!to.source.equals("spotify"))return;
-        long rest=duration-position;
+        // Only YouTube fades into YouTube. A Spotify song waits for the YouTube song to end: starting the Spotify
+        // app takes a few seconds, and fading out over them cut the YouTube song short.
+        if(!to.source.equals("youtube"))return;
+        remember();
         int token=++generation;index=next;current=to;position=0;duration=to.duration;upcoming=-1;readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+5000;
         new Library(this).record(current);
-        if(toYouTube){
-            playing=true;loading=false;audio.abandonAudioFocusRequest(focus);
-            video("crossfade",FADE);
-        }else{
-            video("fadeout",rest);
-            playing=false;loading=true;acquireWake();
-            connectPlay(to.id,to.title,token,0);
-            main.postDelayed(()->{if(token==generation&&loading)fail("load_timeout");},45000);
-        }
+        playing=true;loading=false;audio.abandonAudioFocusRequest(focus);
+        video("crossfade",FADE);
         updateMetadata();publish(0);
     }
     private void pause(){
-        resumeOnFocus=false;
+        resumeOnFocus=false;interruptedAt=0;savePlace();
         if(skipping){main.removeCallbacks(settle);skipping=false;playing=false;loading=false;releaseWake();publish(0);return;}
-        if(current!=null&&current.source.equals("youtube")){video("pause");playing=false;loading=false;releaseWake();publish(0);return;}
+        if(current!=null&&current.source.equals("youtube")){video("pause");main.removeCallbacks(parkLater);main.postDelayed(parkLater,PARK_AFTER);playing=false;loading=false;releaseWake();publish(0);return;}
         if(loading){generation++;releaseMedia();}
         if(media!=null)try{media.pause();}catch(IllegalStateException ignored){}
         // The pause key reaches the app on this phone even when Spotify refuses the Connect command (a 403 was seen).
@@ -441,9 +469,14 @@ public final class PlaybackService extends Service {
         if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private void resume(){
+        interruptedAt=0;main.removeCallbacks(parkLater);
         if(current==null)return;
         if(skipping){playCurrent();return;}
-        if(current.source.equals("youtube")){video("resume");return;}
+        if(current.source.equals("youtube")){
+            // A stopped video starts again at the place it was stopped.
+            if(parked>=0){startAt=parked;parked=-1;playCurrent();}else video("resume");
+            return;
+        }
         ensureForeground();
         if(current.source.equals("spotify")){
             acquireWake();
@@ -452,7 +485,8 @@ public final class PlaybackService extends Service {
             else{
                 // An app that has let our song go (it was closed, or played something else) gets it again from the start.
                 int token=generation;loading=true;
-                nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("connect_resume",spotify().put("position",0));}catch(Exception e){main.post(()->{if(token==generation)playCurrent();});}});
+                long at=position;
+                nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("connect_resume",spotify());}catch(Exception e){main.post(()->{if(token==generation){startAt=at;playCurrent();}});}});
             }
             publish(0);return;
         }
@@ -466,7 +500,7 @@ public final class PlaybackService extends Service {
         if(current==null||loading)return;
         long p=Math.max(0,value);
         if(duration>0)p=Math.min(duration,p);position=p;
-        if(current.source.equals("youtube")){video("seek");publish(0);return;}
+        if(current.source.equals("youtube")){if(parked>=0)parked=p;else video("seek");publish(0);return;}
         if(current.source.equals("spotify"))spotify("connect_seek",p);
         else if(media!=null)try{media.seekTo(p,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
         publish(0);
@@ -484,7 +518,11 @@ public final class PlaybackService extends Service {
         // A station keeps a few songs ahead of the one playing.
         if(radioSeed!=null&&!radioPending&&radioFails<3&&queue.size()-index<=3)extendRadio(null,null);
         if(media!=null&&playing)try{position=media.getCurrentPosition();}catch(IllegalStateException ignored){}
-        if(current!=null&&current.source.equals("spotify")&&(playing||loading)&&!statusPending&&!skipping){
+        long tickNow=SystemClock.elapsedRealtime();
+        if((playing||loading)&&tickNow-savedAt>10000)savePlace();
+        // Spotify's state is asked every 1.5 s, and every tick only while a song starts or ends.
+        boolean statusDue=loading||duration-position<15000||tickNow-statusAsked>=1500;
+        if(current!=null&&current.source.equals("spotify")&&(playing||loading)&&!statusPending&&!skipping&&statusDue){statusAsked=tickNow;
             statusPending=true;int token=generation;
             nativeWorker.execute(()->{
                 try{JSONObject state=NativeBridge.INSTANCE.call("connect_status");main.post(()->{
@@ -498,6 +536,8 @@ public final class PlaybackService extends Service {
                         current=new Track(current.id,title,state.optString("artist"),current.album,"spotify",duration,state.optString("artwork"));
                         queue.set(index,current);updateMetadata();
                     }
+                    // The Spotify app stops for another app's sound by itself; Sonora takes the song up again after it.
+                    if(playing&&!now&&!loading&&audio.isMusicActive()){playing=false;savePlace();interrupted();}
                     boolean changed=playing!=now;playing=now;if(now)loading=false;if(changed)publish(0);
                 });}catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{statusPending=false;if(token==generation)fail("spotify_status:"+code);});}
             });
@@ -505,7 +545,42 @@ public final class PlaybackService extends Service {
         maybeQueue();
         maybeWake();
         maybeFade();
-        updateSession();sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.update(PlaybackService.this);main.postDelayed(this,500);
+        // While nothing plays, every change goes out through publish(), so the tick tells no one anything and slows
+        // down. While a song plays, the system's media controls run the clock themselves and hear of it now and then.
+        if(playing||loading||skipping){
+            if(tickNow-sessionAt>=5000){sessionAt=tickNow;updateSession();}
+            sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.update(PlaybackService.this);
+        }
+        main.postDelayed(this,playing||loading||skipping?500:3000);
+    }};
+    private long statusAsked,sessionAt;
+    // ---- A paused YouTube song lets the sound go -------------------------------------------------
+    /** Where a stopped YouTube song was, or -1. A paused video keeps the phone's audio output running (and the
+     *  battery with it), and other apps' sound cannot be told apart from it, so a while into a pause it stops. */
+    private long parked=-1;
+    private static final long PARK_AFTER=20000;
+    private void park(){
+        if(current==null||!current.source.equals("youtube")||playing||parked>=0)return;
+        parked=Math.max(0,position);video("park");android.util.Log.i("Sonora","parked at "+parked);
+    }
+    private final Runnable parkLater=this::park;
+    // ---- Another app's sound ----------------------------------------------------------------------
+    /** When another app's sound stopped Sonora's song; 0 when Sonora was not stopped that way. */
+    private long interruptedAt,quietSince;
+    private static final long INTERRUPT_WINDOW=30*60*1000L,QUIET=2500;
+    /** Another app took the sound: once it has been quiet a moment, the song goes on where it stopped. */
+    private void interrupted(){
+        android.util.Log.i("Sonora","interrupted by another app");
+        interruptedAt=SystemClock.elapsedRealtime();quietSince=0;main.removeCallbacks(watchQuiet);main.postDelayed(watchQuiet,2000);
+    }
+    private final Runnable watchQuiet=new Runnable(){@Override public void run(){
+        if(interruptedAt==0||current==null||playing||loading)return;
+        long now=SystemClock.elapsedRealtime();
+        if(now-interruptedAt>INTERRUPT_WINDOW){interruptedAt=0;return;}
+        if(audio.isMusicActive()||audio.getMode()!=AudioManager.MODE_NORMAL)quietSince=0;
+        else if(quietSince==0)quietSince=now;
+        else if(now-quietSince>=QUIET){android.util.Log.i("Sonora","other app quiet, resuming");resume();return;}
+        main.postDelayed(this,1000);
     }};
     private void updateMetadata(){
         if(current==null)return;
@@ -534,7 +609,8 @@ public final class PlaybackService extends Service {
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();
     }
     @Override public void onDestroy(){
-        video("destroy");generation++;main.removeCallbacksAndMessages(null);releaseMedia();
+        sleepAt=0;main.removeCallbacks(sleeper);
+        savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);releaseMedia();
         nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}try{NativeBridge.INSTANCE.call("connect_stop");}catch(Exception ignored){}NativeBridge.INSTANCE.releaseAudio();});nativeWorker.shutdown();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);

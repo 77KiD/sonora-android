@@ -67,6 +67,9 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
         final WebView owner=web;
         web.addJavascriptInterface(new Object(){
             @JavascriptInterface public void error(int code){android.util.Log.w("Sonora","youtube error "+code+" "+videoId);main.post(()->{if(web==owner&&videoId!=null){Toast.makeText(context,R.string.youtube_error,Toast.LENGTH_LONG).show();PlaybackService.videoState(videoGeneration,-2,0,0);}});}
+            /** Whether another app makes sound now; this page's own video is paused when it asks. */
+            @JavascriptInterface public boolean othersPlaying(){return ((android.media.AudioManager)context.getSystemService(Context.AUDIO_SERVICE)).isMusicActive();}
+            @JavascriptInterface public void interrupted(){main.post(()->{if(web==owner&&videoId!=null)PlaybackService.videoInterrupted(videoGeneration);});}
             @JavascriptInterface public void state(int state,double position,double duration){main.post(()->{
                 if(web==owner&&videoId!=null)PlaybackService.videoState(videoGeneration,state,(long)(position*1000),(long)(duration*1000));
             });}
@@ -101,7 +104,7 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
         }
         if(action.equals("resume")&&(web==null||!track.id.equals(videoId))){videoGeneration=generation;videoId=track.id;script("sonoraLoad('"+id+"')");return;}
         if(web==null||!track.id.equals(videoId))return;
-        String run=switch(action){case "pause"->"sonoraPause()";case "resume"->"sonoraPlay()";case "seek"->"if(player)player.seekTo("+(position/1000.0)+",true)";default->"";};
+        String run=switch(action){case "pause"->"sonoraPause()";case "park"->"sonoraPark()";case "resume"->"sonoraPlay()";case "seek"->"if(player)player.seekTo("+(position/1000.0)+",true)";default->"";};
         if(!run.isEmpty())script(run);
     }
 }

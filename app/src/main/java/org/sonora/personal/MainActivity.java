@@ -23,7 +23,10 @@ import java.util.concurrent.*;
  * headers, track tables and cover grids, and the player bar stays docked at the bottom.
  */
 public final class MainActivity extends Activity implements SpotifyAccount.Listener {
-    private int BG,CARD,TEXT,MUTED,PRIMARY,ON_PRIMARY,BORDER,ACTIVE,SIDEBAR,ROW_ACTIVE,ROW_BORDER,MUTED_BG;
+    private int BG,CARD,TEXT,MUTED,PRIMARY,ON_PRIMARY,BORDER,ACTIVE,SIDEBAR,ROW_ACTIVE,ROW_BORDER,MUTED_BG,PROGRESS;
+    /** Whether the chosen theme has a light background, which decides the system bars and the dialogs. */
+    private boolean lightTheme;
+    private Map<String,Integer> palette=new HashMap<>();
     private Typeface inter,interBold;
     private static final int IMPORT=10,PERMISSION=11;
     private final ExecutorService io=Executors.newFixedThreadPool(3);
@@ -46,23 +49,21 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private int spotifyRevision=0,youtubeRevision=0;
     private String searchNotice="";
     private JSONArray playlists=new JSONArray();
+    private FrameLayout frame;
     private LinearLayout root,rows,videoPanel,playerPanel,searchBox;
     private ScrollView scroll;
     private EditText search;
     private TextView subtitle,nowTitle,nowArtist,timeLeft,timeRight,videoTitle,providerLabel;
     private ImageView nowCover;
     private Glyph back,nowHeart;
+    /** The full screen player opened over the upright window, or null. */
     private Dialog nowPlaying;
-    private SeekBar fullProgress;
-    private TextView fullTime,fullTitle,fullArtist;
-    private Glyph fullToggle;
     // Now playing: the cover, or the song's lyrics in its place.
-    private ImageView fullCover;private ScrollView lyricScroll;private LinearLayout lyricBox;private TextView lyricChip;
-    private static boolean lyricsShown=false;
-    private String lyricKey="",coverKey="";private long[] lyricStarts=new long[0];private boolean lyricSynced;private int lyricAt=-1;
+    private ScrollView lyricScroll;private LinearLayout lyricBox;
+    private String lyricKey="";private long[] lyricStarts=new long[0];private boolean lyricSynced;private int lyricAt=-1;
     private long lastPosition=-1,lastPositionAt;
     private final Runnable lyricTick=new Runnable(){@Override public void run(){
-        if(nowPlaying==null||!nowPlaying.isShowing())return;followLyrics();main.postDelayed(this,250);
+        if(wide==null)return;followLyrics();main.postDelayed(this,250);
     }};
     private SeekBar progress;
     private Glyph toggle,shuffle,repeat;
@@ -82,12 +83,37 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        BG=getColor(R.color.up_background);CARD=getColor(R.color.up_secondary);TEXT=getColor(R.color.up_foreground);MUTED=getColor(R.color.up_muted_foreground);
-        PRIMARY=getColor(R.color.up_primary);ON_PRIMARY=getColor(R.color.up_primary_foreground);BORDER=getColor(R.color.up_title_bar_border);ACTIVE=getColor(R.color.up_sidebar_accent);
-        SIDEBAR=getColor(R.color.up_sidebar);ROW_ACTIVE=getColor(R.color.up_table_active);ROW_BORDER=getColor(R.color.up_table_row_border);MUTED_BG=getColor(R.color.up_muted);
+        applyPalette();
         inter=getResources().getFont(R.font.inter_regular);interBold=getResources().getFont(R.font.inter_semibold);
         library=new Library(this);account=SpotifyAccount.get(this);youtube=new YouTubeAccount(this);
-        root=vertical();root.setBackgroundColor(BG);setContentView(root);
+        // The window holds the library layout, with the full screen player laid over it sideways; the layout stays
+        // attached underneath, so the YouTube page in it keeps playing.
+        frame=new FrameLayout(this);setContentView(frame);
+        // The page to open on: home, or where Sonora was left, as the desktop's start setting chooses.
+        if(getSharedPreferences("view",0).getString("start_page","home").equals("last"))page=getSharedPreferences("view",0).getString("last_page","home");
+        buildLayout();
+        selectSource(source);account.attach(this);account.restore();
+        registerUpdates();
+        handleIntent(getIntent());
+        restoreYouTube();
+        if(landscape)systemBars(false);
+    }
+    /** Whether the window is laid out sideways, as the desktop's library: sidebar, page, queue and a bar below. */
+    private boolean landscape;
+    private ScrollView sideScroll,sideQueueScroll;
+    private LinearLayout sideMenu,sideQueue,queuePanel,pageColumn;
+    private Glyph barQueue;
+    private String sideDrawn="",sideQueueDrawn="";
+    private static final int SIDE_WIDTH=190,QUEUE_WIDTH=250;
+    private boolean sideOpen(){return getSharedPreferences("view",0).getBoolean("side_open",true);}
+    private boolean queueOpen(){return getSharedPreferences("view",0).getBoolean("queue_open",true);}
+    /** Builds the window for the way the phone is held; the search text carries over. */
+    private void buildLayout(){
+        landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        String typed=search==null?"":search.getText().toString();
+        releaseVideo();videoTitle=null;sideDrawn="";sideQueueDrawn="";sideMenu=null;sideQueue=null;queuePanel=null;barQueue=null;
+        if(root!=null)frame.removeView(root);
+        root=vertical();root.setBackgroundColor(BG);frame.addView(root,0,new FrameLayout.LayoutParams(-1,-1));
         root.setOnApplyWindowInsetsListener((view,insets)->{
             if(Build.VERSION.SDK_INT>=30){
                 var bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
@@ -97,24 +123,100 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
         // Title bar: sidebar toggle and back on the left, the source filter, account and queue on the right.
         LinearLayout header=horizontal();header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(6),0,dp(6),0);
-        header.addView(icon("sidebar",R.string.open_sidebar,this::navigation));
+        // Sideways the sidebar and queue buttons fold their panels away, as on the desktop; upright they open a drawer and a list.
+        header.addView(icon("sidebar",R.string.open_sidebar,()->{if(landscape)toggleSide();else navigation();}));
         back=icon("back",R.string.back,this::goBack);header.addView(back);
         View stretch=new View(this);header.addView(stretch,new LinearLayout.LayoutParams(0,1,1));
         providerLabel=text("",13,MUTED);providerLabel.setPadding(dp(10),0,dp(10),0);providerLabel.setBackground(round(CARD,14));providerLabel.setOnClickListener(this::providers);providerLabel.setClickable(true);providerLabel.setFocusable(true);
         LinearLayout.LayoutParams chip=new LinearLayout.LayoutParams(-2,dp(30));chip.rightMargin=dp(4);header.addView(providerLabel,chip);
-        header.addView(icon("user",R.string.accounts,this::accounts));
-        header.addView(icon("queue",R.string.queue,this::showQueue));root.addView(header,new LinearLayout.LayoutParams(-1,dp(52)));
+        if(landscape)header.addView(icon("search",R.string.search,this::openSearch));
+        Glyph user=icon("user",R.string.accounts,()->{});user.setOnClickListener(this::accountMenu);header.addView(user);
+        header.addView(icon("queue",R.string.queue,()->{if(landscape)toggleQueue();else showQueue();}));root.addView(header,new LinearLayout.LayoutParams(-1,dp(landscape?44:52)));
         root.addView(rule(BORDER));
-        subtitle=text("",12,MUTED);subtitle.setPadding(dp(18),dp(8),dp(18),dp(8));subtitle.setBackgroundColor(CARD);subtitle.setVisibility(View.GONE);root.addView(subtitle);
-        videoPanel=vertical();videoPanel.setVisibility(View.GONE);videoPanel.setPadding(dp(16),dp(8),dp(16),dp(8));root.addView(videoPanel);
+        subtitle=text("",12,MUTED);subtitle.setPadding(dp(18),dp(8),dp(18),dp(8));subtitle.setBackgroundColor(CARD);subtitle.setVisibility(View.GONE);
+        videoPanel=vertical();videoPanel.setVisibility(View.GONE);videoPanel.setPadding(dp(16),dp(8),dp(16),dp(8));
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         rows=vertical();rows.setPadding(dp(16),dp(4),dp(16),dp(24));scroll.addView(rows);
-        createSearchBox();
-        createPlayer();selectSource(source);account.attach(this);account.restore();
-        registerUpdates();
-        handleIntent(getIntent());
-        restoreYouTube();
+        if(!landscape){
+            root.addView(subtitle);root.addView(videoPanel);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            createSearchBox();createPlayer();
+        }else{
+            LinearLayout body=horizontal();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+            sideMenu=vertical();sideMenu.setPadding(dp(8),dp(8),dp(8),dp(12));
+            sideScroll=new ScrollView(this);sideScroll.setFillViewport(true);sideScroll.setBackgroundColor(SIDEBAR);sideScroll.setVerticalScrollBarEnabled(false);sideScroll.addView(sideMenu);
+            body.addView(sideScroll,new LinearLayout.LayoutParams(dp(SIDE_WIDTH),-1));
+            pageColumn=vertical();pageColumn.addView(subtitle);pageColumn.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            body.addView(pageColumn,new LinearLayout.LayoutParams(0,-1,1));
+            // The queue panel: what plays now and next, with the YouTube picture on top while a video plays.
+            queuePanel=vertical();queuePanel.setBackgroundColor(BG);
+            View edge=new View(this);edge.setBackgroundColor(BORDER);
+            LinearLayout queueBox=horizontal();queueBox.addView(edge,new LinearLayout.LayoutParams(Math.max(1,dp(0.7f)),-1));queueBox.addView(queuePanel,new LinearLayout.LayoutParams(0,-1,1));
+            TextView heading=text(getString(R.string.queue),15,TEXT);heading.setTypeface(interBold);heading.setPadding(dp(16),dp(12),dp(16),dp(4));queuePanel.addView(heading);
+            videoPanel.setPadding(dp(12),0,dp(12),dp(4));
+            sideQueue=vertical();sideQueue.setPadding(dp(4),0,dp(4),dp(16));
+            sideQueueScroll=new ScrollView(this);sideQueueScroll.setVerticalScrollBarEnabled(false);sideQueueScroll.addView(sideQueue);
+            queuePanel.addView(sideQueueScroll,new LinearLayout.LayoutParams(-1,0,1));
+            body.addView(queueBox,new LinearLayout.LayoutParams(dp(QUEUE_WIDTH),-1));
+            sideScroll.setVisibility(sideOpen()?View.VISIBLE:View.GONE);queueBox.setVisibility(queueOpen()?View.VISIBLE:View.GONE);
+            placeVideo();
+            createSearchBox();createBar();
+        }
+        search.setText(typed);
+    }
+    private void toggleSide(){getSharedPreferences("view",0).edit().putBoolean("side_open",!sideOpen()).apply();if(sideScroll!=null)sideScroll.setVisibility(sideOpen()?View.VISIBLE:View.GONE);showRows();}
+    private void toggleQueue(){
+        getSharedPreferences("view",0).edit().putBoolean("queue_open",!queueOpen()).apply();
+        if(queuePanel!=null){((View)queuePanel.getParent()).setVisibility(queueOpen()?View.VISIBLE:View.GONE);placeVideo();showRows();updatePlayer();}
+    }
+    /** Sideways the YouTube picture sits atop the queue panel, or atop the page while that panel is folded away. */
+    private void placeVideo(){
+        if(queuePanel==null)return;ViewGroup target=queueOpen()?queuePanel:pageColumn;
+        if(videoPanel.getParent()==target)return;
+        if(videoPanel.getParent() instanceof ViewGroup parent)parent.removeView(videoPanel);
+        target.addView(videoPanel,1);
+        if(videoPanel.getChildCount()>0){releaseVideo();showVideo();}
+    }
+    private void openSearch(){open("search");search.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(search,InputMethodManager.SHOW_IMPLICIT);}
+    /** The desktop's player bar: the song on the left, the controls and progress in the middle, then the lyrics,
+     *  the queue panel and the full screen player on the right. */
+    private void createBar(){
+        root.addView(rule(BORDER));
+        playerPanel=horizontal();playerPanel.setGravity(Gravity.CENTER_VERTICAL);playerPanel.setPadding(dp(12),dp(6),dp(10),dp(6));playerPanel.setBackgroundColor(BG);
+        root.addView(playerPanel,new LinearLayout.LayoutParams(-1,dp(70)));
+        LinearLayout info=horizontal();info.setGravity(Gravity.CENTER_VERTICAL);
+        nowCover=artwork(null);info.addView(nowCover,new LinearLayout.LayoutParams(dp(48),dp(48)));nowCover.setOnClickListener(v->openNowPlaying());
+        LinearLayout names=vertical();names.setPadding(dp(10),0,dp(4),0);names.setOnClickListener(v->openNowPlaying());
+        nowTitle=text(getString(R.string.nothing_playing),14,TEXT);nowTitle.setSingleLine(true);nowTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowTitle);
+        nowArtist=text("",12,MUTED);nowArtist.setPadding(0,dp(3),0,0);nowArtist.setSingleLine(true);nowArtist.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowArtist);
+        info.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        nowHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);info.addView(nowHeart,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        playerPanel.addView(info,new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout middle=vertical();middle.setGravity(Gravity.CENTER);
+        LinearLayout controls=horizontal();controls.setGravity(Gravity.CENTER);
+        shuffle=icon("shuffle",R.string.shuffle,()->PlaybackService.command(this,"shuffle"));controls.addView(shuffle,new LinearLayout.LayoutParams(dp(40),dp(32)));
+        controls.addView(icon("previous",R.string.previous,()->PlaybackService.command(this,"previous")),new LinearLayout.LayoutParams(dp(40),dp(32)));
+        toggle=icon("play",R.string.play,()->{requestNotificationPermission();PlaybackService.command(this,"toggle");});toggle.filled=true;
+        LinearLayout.LayoutParams big=new LinearLayout.LayoutParams(dp(34),dp(34));big.leftMargin=dp(6);big.rightMargin=dp(6);controls.addView(toggle,big);
+        controls.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")),new LinearLayout.LayoutParams(dp(40),dp(32)));
+        repeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));controls.addView(repeat,new LinearLayout.LayoutParams(dp(40),dp(32)));
+        middle.addView(controls);
+        LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER_VERTICAL);
+        timeLeft=text("0:00",11,MUTED);timeLeft.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(timeLeft,new LinearLayout.LayoutParams(dp(36),-2));
+        progress=seekBar(timeLeft);seekRow.addView(progress,new LinearLayout.LayoutParams(0,dp(22),1));
+        timeRight=text("0:00",11,MUTED);seekRow.addView(timeRight,new LinearLayout.LayoutParams(dp(36),-2));
+        middle.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
+        playerPanel.addView(middle,new LinearLayout.LayoutParams(dp(330),-1));
+        LinearLayout tools=horizontal();tools.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        tools.addView(icon("lyrics",R.string.lyrics,()->{getSharedPreferences("view",0).edit().putString("wide_mode","lyrics").apply();openNowPlaying();}),new LinearLayout.LayoutParams(dp(38),dp(38)));
+        barQueue=icon("queue",R.string.queue,this::toggleQueue);tools.addView(barQueue,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        tools.addView(icon("maximize",R.string.full_screen,this::openNowPlaying),new LinearLayout.LayoutParams(dp(38),dp(38)));
+        playerPanel.addView(tools,new LinearLayout.LayoutParams(0,-1,1));
+    }
+    private SeekBar seekBar(TextView elapsed){
+        SeekBar bar=new SeekBar(this);bar.setMax(1000);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PROGRESS));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));bar.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
+        bar.setContentDescription(getString(R.string.seek));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)elapsed.setText(clock(PlaybackService.duration*p/1000));}});
+        return bar;
     }
     private void selectSource(String next){source=next;drawTabs();showRows();updatePlayer();}
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -125,7 +227,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void drawTabs(){
         providerLabel.setText(getString(sourceLabel(source))+"  ▾");
-        back.setVisibility(page.equals("detail")?View.VISIBLE:View.GONE);
+        back.setVisibility(page.equals("detail")||page.equals("accounts")?View.VISIBLE:View.GONE);
     }
     /** The status line under the title bar: sync progress and search notices, hidden when idle. */
     private void drawActions(){notice(searchNotice);}
@@ -173,7 +275,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
 
     // ---- Pages ---------------------------------------------------------------------------------
     private void showRows(){
-        if(rows==null)return;rows.removeAllViews();visible.clear();
+        if(rows==null)return;rows.removeAllViews();visible.clear();drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         switch(page){
             case "home"->homePage();
@@ -184,6 +286,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "albums"->albumsPage();
             case "artists"->artistsPage();
             case "playlists"->playlistsPage();
+            case "settings"->settingsPage();
+            case "accounts"->accountsPage();
             case "detail"->{List<Track> t=filtered(results);collectionHeader(detailCover,detailArtwork,detailKind,detailTitle,results.isEmpty()&&!detailMeta.isEmpty()?detailMeta:meta(t,detailMeta),t,"music");if(!t.isEmpty())table(t);}
             default->{page="home";homePage();}
         }
@@ -226,7 +330,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TextView button=text(getString(R.string.sort_by,getString(label))+"  ▾",13,TEXT);button.setGravity(Gravity.CENTER);button.setPadding(dp(14),0,dp(14),0);
         GradientDrawable ring=round(BG,19);ring.setStroke(dp(1),BORDER);button.setBackground(ring);
         button.setOnClickListener(v->{
-            PopupMenu popup=new PopupMenu(this,v);for(int i=0;i<SORTS.length;i++)popup.getMenu().add(0,i,i,SORT_LABELS[i]).setCheckable(true).setChecked(SORTS[i].equals(sort));
+            PopupMenu popup=new PopupMenu(themed(),v);for(int i=0;i<SORTS.length;i++)popup.getMenu().add(0,i,i,SORT_LABELS[i]).setCheckable(true).setChecked(SORTS[i].equals(sort));
             popup.setOnMenuItemClickListener(item->{getSharedPreferences("view",0).edit().putString("song_sort",SORTS[item.getItemId()]).apply();showRows();scroll.scrollTo(0,0);return true;});popup.show();
         });
         return button;
@@ -244,29 +348,32 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(cover!=null)art=artwork(cover);
         else if(!address.isEmpty()){art=placeholder("music");Artwork.url(this,art,address,io);}
         else art=placeholder(glyph);
-        head.addView(art,new LinearLayout.LayoutParams(dp(112),dp(112)));
+        int size=dp(landscape?96:112);head.addView(art,new LinearLayout.LayoutParams(size,size));
         LinearLayout info=vertical();info.setPadding(dp(16),0,0,0);
         if(!kind.isEmpty())info.addView(text(kind,11,MUTED));
         TextView name=text(title,24,TEXT);name.setTypeface(interBold);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);name.setPadding(0,dp(2),0,dp(4));info.addView(name);
         info.addView(text(metaLine,12,MUTED));
         head.addView(info,new LinearLayout.LayoutParams(0,-2,1));rows.addView(head);
-        LinearLayout buttons=horizontal();buttons.setGravity(Gravity.CENTER_VERTICAL);buttons.setPadding(0,0,0,dp(10));
+        // Sideways the buttons sit beside the cover, under the title, as on the desktop.
+        LinearLayout buttons=horizontal();buttons.setGravity(Gravity.CENTER_VERTICAL);buttons.setPadding(0,landscape?dp(10):0,0,landscape?0:dp(10));
         TextView play=pill(R.string.play,true,()->playAll(tracks,false));play.setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(R.drawable.up_play,ON_PRIMARY,16),null,null,null);play.setCompoundDrawablePadding(dp(6));
         buttons.addView(play,new LinearLayout.LayoutParams(-2,dp(38)));
         Glyph mix=icon("shuffle",R.string.shuffle,()->playAll(tracks,true));GradientDrawable ring=round(BG,19);ring.setStroke(dp(1),BORDER);mix.setBackground(ring);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(38),dp(38));lp.leftMargin=dp(10);buttons.addView(mix,lp);
         play.setEnabled(!tracks.isEmpty());play.setAlpha(tracks.isEmpty()?0.4f:1);mix.setEnabled(!tracks.isEmpty());mix.setAlpha(tracks.isEmpty()?0.4f:1);
         if(extra!=null){buttons.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));buttons.addView(extra,new LinearLayout.LayoutParams(-2,dp(38)));}
-        rows.addView(buttons);
+        if(landscape)info.addView(buttons);else rows.addView(buttons);
     }
     private void playAll(List<Track> tracks,boolean shuffled){
         if(tracks.isEmpty())return;List<Track> queue=new ArrayList<>(tracks);visible.clear();visible.addAll(queue);
         PlaybackService.shuffle=shuffled;play(shuffled?new Random().nextInt(queue.size()):0);
     }
     /** Track table: number, cover, title and artist, then length; the playing row is highlighted. */
-    private void table(List<Track> tracks){
+    private void table(List<Track> tracks){table(tracks,tracks.size());}
+    /** total is how many songs the list stands for, when it shows only the first of them. */
+    private void table(List<Track> tracks,int total){
         visible.addAll(tracks);
-        TextView count=text(getString(R.string.song_count,tracks.size()),11,MUTED);count.setPadding(dp(4),dp(6),0,dp(6));rows.addView(count);
+        TextView count=text(getString(R.string.song_count,total),11,MUTED);count.setPadding(dp(4),dp(6),0,dp(6));rows.addView(count);
         rows.addView(rule(ROW_BORDER));
         Track playing=PlaybackService.current;
         int limit=Math.min(tracks.size(),600);
@@ -295,11 +402,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<JSONObject> lists=playlistObjects();
         if(!lists.isEmpty()){sectionTitle(getString(R.string.your_playlists),()->open("playlists"));
             LinearLayout strip=strip();for(JSONObject p:lists.subList(0,Math.min(12,lists.size())))strip.addView(playlistCard(p,dp(140)),cardParams(dp(140)));}
+        // A recent song plays with its station after it, so playing from here does not go round the same few songs.
         if(!recent.isEmpty()){sectionTitle(getString(R.string.history),()->open("history"));
             LinearLayout strip=strip();List<Track> shown=recent.subList(0,Math.min(12,recent.size()));
-            for(int i=0;i<shown.size();i++){int index=i;strip.addView(card(artwork(shown.get(i)),shown.get(i).title,shown.get(i).artist,false,()->{visible.clear();visible.addAll(shown);play(index);}),cardParams(dp(140)));}}
+            for(int i=0;i<shown.size();i++){int index=i;strip.addView(card(artwork(shown.get(i)),shown.get(i).title,shown.get(i).artist,false,()->radio(shown.get(index),all)),cardParams(dp(140)));}}
         if(!all.isEmpty()){sectionTitle(getString(R.string.songs),()->open("songs"));
-            List<Track> first=all.subList(0,Math.min(5,all.size()));table(first);}
+            // Five songs show here, in the songs page's order; a pick plays on through the whole library from there.
+            List<Track> sorted=sortSongs(all);table(sorted.subList(0,Math.min(5,sorted.size())),sorted.size());
+            if(sorted.size()>5)visible.addAll(sorted.subList(5,sorted.size()));}
     }
     /** Two compact columns of songs, like the desktop's Quick picks card; a pick plays its station, as there. */
     private void quickPicks(List<Track> picks,List<Track> library){
@@ -321,7 +431,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             ImageView art=placeholder(id.equals("local")?"music":id.equals("all")?"home":"queue");tile.addView(art,new LinearLayout.LayoutParams(dp(36),dp(36)));
             TextView name=text(getString(sourceLabel(id)),13,TEXT);name.setTypeface(interBold);name.setPadding(dp(10),0,0,0);tile.addView(name);
             tile.setClickable(true);tile.setOnClickListener(v->{source=id;page="songs";drawTabs();showRows();});cards.add(tile);}
-        grid(cards,2,dp(56));
+        grid(cards,columns(2,170),dp(56));
     }
     private void albumsPage(){
         pageTitle(R.string.albums);
@@ -330,8 +440,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(groups.isEmpty()){empty(R.string.albums_empty);return;}
         List<View> cards=new ArrayList<>();
         for(var entry:groups.entrySet()){List<Track> tracks=entry.getValue();Track first=tracks.get(0);
-            cards.add(card(artwork(first),first.album,firstArtist(first),false,()->openDetail(getString(R.string.album_label),first.album,firstArtist(first),first,"",tracks)));}
-        grid(cards,2,0);
+            View c=card(artwork(first),first.album,firstArtist(first),false,()->openDetail(getString(R.string.album_label),first.album,firstArtist(first),first,"",tracks));
+            JSONObject pin=pinFor("album",entry.getKey(),first.album,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});cards.add(c);}
+        grid(cards,columns(2,150),0);
     }
     private void artistsPage(){
         pageTitle(R.string.artists);
@@ -340,8 +451,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(groups.isEmpty()){empty(R.string.artists_empty);return;}
         List<View> cards=new ArrayList<>();
         for(var entry:groups.entrySet()){List<Track> tracks=entry.getValue();String name=entry.getKey();
-            cards.add(card(artwork(tracks.get(0)),name,getString(R.string.song_count,tracks.size()),true,()->openDetail(getString(R.string.artist_label),name,"",tracks.get(0),"",tracks)));}
-        grid(cards,3,0);
+            View c=card(artwork(tracks.get(0)),name,getString(R.string.song_count,tracks.size()),true,()->openDetail(getString(R.string.artist_label),name,"",tracks.get(0),"",tracks));
+            JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});cards.add(c);}
+        grid(cards,columns(3,115),0);
     }
     private void playlistsPage(){
         pageTitle(R.string.playlists);
@@ -349,7 +461,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(lists.isEmpty()){String detail=youtube.ready?getSharedPreferences("youtube_library",0).getString("sync_status",getString(R.string.youtube_empty_playlists)):getString(R.string.playlists_empty);
             TextView t=text(detail,13,MUTED);t.setPadding(dp(2),dp(20),dp(2),dp(12));rows.addView(t);
             LinearLayout b=horizontal();b.addView(pill(R.string.accounts,true,this::accounts),new LinearLayout.LayoutParams(-2,dp(38)));rows.addView(b);return;}
-        List<View> cards=new ArrayList<>();for(JSONObject p:lists)cards.add(playlistCard(p,0));grid(cards,2,0);
+        List<View> cards=new ArrayList<>();cards.add(favoritesCard());for(JSONObject p:lists)cards.add(playlistCard(p,0));grid(cards,columns(2,150),0);
+    }
+    private View favoritesCard(){
+        View c=card(placeholder("heart"),getString(R.string.favorites),getString(R.string.song_count,library.favorites("all").size()),false,()->open("favorites"));
+        JSONObject pin=pinFor("favorites","favorites","",null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});return c;
     }
     private List<JSONObject> playlistObjects(){
         List<JSONObject> out=new ArrayList<>();
@@ -359,15 +475,24 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private View playlistCard(JSONObject p,int width){
         ImageView art=placeholder("queue");String address=p.optString("artwork");if(!address.isEmpty())Artwork.url(this,art,address,io);
         String owner=p.optString("owner");String sub=(owner.isEmpty()?"":owner+" · ")+getString(sourceLabel(p.optString("source")));
-        return card(art,p.optString("title"),sub,false,()->loadPlaylist(p));
+        View c=card(art,p.optString("title"),sub,false,()->loadPlaylist(p));
+        JSONObject pin=pinFor("playlist",p.optString("source")+":"+p.optString("id"),p.optString("title"),p);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});
+        return c;
     }
     private static String firstArtist(Track t){String a=t.artist.trim();int comma=a.indexOf(", ");return comma>0?a.substring(0,comma):a;}
     private void openDetail(String kind,String title,String metaPrefix,Track cover,String address,List<Track> tracks){
         if(!page.equals("detail"))returnPage=page;request++;page="detail";detailKind=kind;detailTitle=title;detailMeta=metaPrefix;detailCover=cover;detailArtwork=address;results=new ArrayList<>(tracks);
         searchNotice="";drawTabs();drawActions();showRows();scroll.scrollTo(0,0);
     }
-    private void open(String next){request++;page=next;searchNotice="";drawTabs();drawActions();showRows();scroll.scrollTo(0,0);}
-    private void goBack(){if(page.equals("detail"))open(returnPage);}
+    private static final List<String> REMEMBERED=Arrays.asList("home","history","songs","favorites","albums","artists","playlists");
+    private String accountsReturn="home";
+    private void open(String next){
+        if(next.equals("accounts")&&!page.equals("accounts"))accountsReturn=page.equals("detail")?returnPage:page;
+        if(REMEMBERED.contains(next))getSharedPreferences("view",0).edit().putString("last_page",next).apply();
+        request++;page=next;searchNotice="";drawTabs();drawActions();showRows();toTop();}
+    /** Back to the top of the page, once the new page has been laid out. */
+    private void toTop(){scroll.scrollTo(0,0);scroll.post(()->scroll.scrollTo(0,0));}
+    private void goBack(){if(page.equals("detail"))open(returnPage);else if(page.equals("accounts"))open(accountsReturn);}
 
     // ---- Building blocks -----------------------------------------------------------------------
     private LinearLayout strip(){HorizontalScrollView h=new HorizontalScrollView(this);h.setHorizontalScrollBarEnabled(false);LinearLayout s=horizontal();h.addView(s);rows.addView(h);return s;}
@@ -381,6 +506,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TextView line=text(sub,11,MUTED);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);line.setPadding(0,dp(2),0,0);if(round)line.setGravity(Gravity.CENTER);box.addView(line);
         box.setClickable(true);box.setFocusable(true);box.setBackground(selectable());box.setContentDescription(title);box.setOnClickListener(v->action.run());return box;
     }
+    /** Upright the grid keeps its columns; sideways as many cards fit as the page has room for. */
+    private int columns(int upright,int cardWidth){
+        if(!landscape)return upright;
+        float width=getResources().getConfiguration().screenWidthDp-(sideOpen()?SIDE_WIDTH:0)-(queueOpen()?QUEUE_WIDTH:0)-32;
+        return Math.max(upright,(int)(width/cardWidth));
+    }
+    /** How wide the page column is, sideways. */
+    private int pageWidth(){return getResources().getDisplayMetrics().widthPixels-(sideOpen()?dp(SIDE_WIDTH):0)-(queueOpen()?dp(QUEUE_WIDTH):0);}
     private void grid(List<View> cards,int columns,int height){
         for(int i=0;i<cards.size();i+=columns){
             LinearLayout line=horizontal();line.setPadding(0,dp(4),0,dp(4));
@@ -393,7 +526,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private ImageView placeholder(String glyph){
         ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);image.setBackground(round(MUTED_BG,8));image.setClipToOutline(true);
-        int resource=switch(glyph){case "heart"->R.drawable.up_heart_filled;case "queue"->R.drawable.up_queue;case "home"->R.drawable.up_home;default->R.drawable.up_music;};
+        int resource=switch(glyph){case "heart"->R.drawable.up_heart_filled;case "queue"->R.drawable.up_queue;case "user"->R.drawable.up_user;case "home"->R.drawable.up_home;default->R.drawable.up_music;};
         image.setImageDrawable(tinted(resource,MUTED,28));return image;
     }
     private android.graphics.drawable.Drawable tinted(int resource,int color,int size){var d=getDrawable(resource).mutate();d.setTint(color);d.setBounds(0,0,dp(size),dp(size));return new android.graphics.drawable.InsetDrawable(d,0){@Override public int getIntrinsicWidth(){return dp(size);}@Override public int getIntrinsicHeight(){return dp(size);}};}
@@ -405,10 +538,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void trackMenu(Track track){
         List<String> options=new ArrayList<>();options.add(getString(library.favorite(track)?R.string.unfavorite:R.string.favorite));options.add(getString(R.string.add_queue));if(track.source.equals("local"))options.add(getString(R.string.remove));
-        new AlertDialog.Builder(this).setTitle(track.title).setItems(options.toArray(new String[0]),(dialog,which)->{
+        dialog().setTitle(track.title).setItems(options.toArray(new String[0]),(dialog,which)->{
             if(which==0){library.toggleFavorite(track);showRows();updatePlayer();}
             else if(which==1){requestNotificationPermission();PlaybackService.enqueue(this,track);toast(R.string.added_queue);}
-            else new AlertDialog.Builder(this).setTitle(R.string.remove).setMessage(R.string.remove_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.remove,(d,w)->{
+            else dialog().setTitle(R.string.remove).setMessage(R.string.remove_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.remove,(d,w)->{
                 List<Track> all=library.read();all.removeIf(t->t.id.equals(track.id));library.save(all);showRows();
             }).show();
         }).show();
@@ -441,7 +574,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         nowHeart=icon("heart",R.string.favorite,()->{if(PlaybackService.current!=null){library.toggleFavorite(PlaybackService.current);showRows();updatePlayer();}});info.addView(nowHeart);playerPanel.addView(info);
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER_VERTICAL);seekRow.setPadding(0,dp(4),0,0);
         timeLeft=text("0:00",11,MUTED);seekRow.addView(timeLeft,new LinearLayout.LayoutParams(dp(40),-2));
-        progress=new SeekBar(this);progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.up_progress_bar)));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));progress.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
+        progress=new SeekBar(this);progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(PROGRESS));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));progress.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
         progress.setContentDescription(getString(R.string.seek));seekRow.addView(progress,new LinearLayout.LayoutParams(0,dp(28),1));
         timeRight=text("0:00",11,MUTED);timeRight.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(timeRight,new LinearLayout.LayoutParams(dp(40),-2));playerPanel.addView(seekRow);
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar bar){seeking=true;}public void onStopTrackingTouch(SeekBar bar){PlaybackService.seek(PlaybackService.duration*bar.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar bar,int p,boolean user){if(user)timeLeft.setText(clock(PlaybackService.duration*p/1000));}});
@@ -468,13 +601,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         shuffle.active=PlaybackService.shuffle;shuffle.invalidate();repeat.active=PlaybackService.repeat>0;repeat.single=PlaybackService.repeat==2;repeat.invalidate();
         progress.setEnabled(has&&PlaybackService.duration>0&&!PlaybackService.loading);
         if(!seeking){long duration=PlaybackService.duration;progress.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);timeLeft.setText(clock(PlaybackService.position));timeRight.setText(clock(duration));}
-        if(nowPlaying!=null&&nowPlaying.isShowing()&&has){
-            fullTitle.setText(track.title);fullArtist.setText(track.artist);
-            if(!track.key().equals(coverKey)){coverKey=track.key();Artwork.load(this,fullCover,track,io);}
-            loadLyrics(track);fullToggle.kind=toggle.kind;fullToggle.setContentDescription(toggle.getContentDescription());fullToggle.invalidate();
-            fullProgress.setEnabled(PlaybackService.duration>0&&!PlaybackService.loading);
-            if(!seeking){fullProgress.setProgress(PlaybackService.duration>0?(int)(PlaybackService.position*1000/PlaybackService.duration):0);fullTime.setText(getString(R.string.times,clock(PlaybackService.position),clock(PlaybackService.duration)));}
-        }
+        if(barQueue!=null&&barQueue.active!=queueOpen()){barQueue.active=queueOpen();barQueue.invalidate();}
+        if(sideQueue!=null&&queueOpen())sideQueueDrawn=drawQueue(sideQueue,sideQueueScroll,sideQueueDrawn,TEXT);
+        if(wide!=null)updateWide();
     }
     private ImageView artwork(Track track){
         ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);image.setBackground(round(MUTED_BG,6));image.setClipToOutline(true);
@@ -483,37 +612,436 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(track!=null)Artwork.load(this,image,track,io);return image;
     }
     private void providers(View anchor){
-        PopupMenu popup=new PopupMenu(this,anchor);String[] ids={"all","spotify","youtube","local"};int[] labels={R.string.all_sources,R.string.spotify,R.string.youtube,R.string.local};
+        PopupMenu popup=new PopupMenu(themed(),anchor);String[] ids={"all","spotify","youtube","local"};int[] labels={R.string.all_sources,R.string.spotify,R.string.youtube,R.string.local};
         for(int i=0;i<ids.length;i++)popup.getMenu().add(0,i,i,labels[i]).setCheckable(true).setChecked(source.equals(ids[i]));
         popup.setOnMenuItemClickListener(item->{selectSource(ids[item.getItemId()]);return true;});popup.show();
     }
     private int sourceLabel(String provider){return switch(provider){case "spotify"->R.string.spotify;case "youtube"->R.string.youtube;case "local"->R.string.local;default->R.string.all_sources;};}
 
     // ---- Accounts and sync (unchanged behaviour) -------------------------------------------------
-    private void accounts(){
-        LinearLayout panel=vertical();panel.setPadding(dp(20),dp(12),dp(20),dp(20));ScrollView box=new ScrollView(this);box.addView(panel);
-        TextView info=text(getString(R.string.spotify)+" · "+getString(account.status),14,TEXT);panel.addView(info);
-        String spotifyStatus=getSharedPreferences("spotify_library",0).getString("sync_status","");if(!spotifyStatus.isEmpty())panel.addView(text(spotifyStatus,12,MUTED));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.accounts).setView(box).setNegativeButton(R.string.done,null).create();
-        if(account.ready){
-            button(panel,R.string.sync_library,()->{dialog.dismiss();syncSpotify();},true).setEnabled(!spotifyBusy&&!account.busy);
-            button(panel,R.string.spotify_relogin,()->{dialog.dismiss();loginSpotify();},false).setEnabled(!spotifyBusy&&!account.busy);
-            button(panel,R.string.logout,()->{spotifyRevision++;if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();dialog.dismiss();showRows();},false);
+    private void accounts(){open("accounts");}
+    /** The desktop's account menu: which service's music shows, then the accounts and the settings. */
+    private void accountMenu(View anchor){
+        PopupMenu popup=new PopupMenu(themed(),anchor);Menu menu=popup.getMenu();
+        String[] ids={"youtube","spotify","local"};int[] labels={R.string.youtube,R.string.spotify,R.string.local};
+        for(int i=0;i<ids.length;i++)menu.add(1,i,i,labels[i]).setCheckable(true).setChecked(source.equals(ids[i]));
+        menu.add(2,10,10,R.string.manage_accounts);menu.add(2,11,11,R.string.settings);
+        if(Build.VERSION.SDK_INT>=28)menu.setGroupDividerEnabled(true);
+        popup.setOnMenuItemClickListener(item->{int id=item.getItemId();
+            // Picking the service already shown goes back to all of them.
+            if(id<ids.length)selectSource(source.equals(ids[id])?"all":ids[id]);else open(id==10?"accounts":"settings");return true;});
+        popup.show();
+    }
+    /** The desktop's streaming services page: who is signed in, then a card for each service Sonora plays from. */
+    private void accountsPage(){
+        TextView crumb=text("‹  "+getString(R.string.settings),12,MUTED);crumb.setPadding(dp(2),dp(14),0,0);crumb.setOnClickListener(v->open("settings"));rows.addView(crumb);
+        pageTitle(R.string.streaming_services);
+        String name=youtube.ready?youtube.name():null;
+        if(name!=null&&!name.isEmpty()){
+            LinearLayout who=horizontal();who.setGravity(Gravity.CENTER_VERTICAL);who.setPadding(0,dp(8),0,dp(16));
+            ImageView face=placeholder("user");face.setBackground(round(MUTED_BG,999));who.addView(face,new LinearLayout.LayoutParams(dp(52),dp(52)));
+            LinearLayout names=vertical();names.setPadding(dp(14),0,0,0);
+            TextView title=text(name,18,TEXT);title.setTypeface(interBold);names.addView(title);
+            TextView line=text(getString(R.string.youtube),12,MUTED);line.setPadding(0,dp(4),0,0);names.addView(line);
+            who.addView(names);rows.addView(who);
         }
-        else if(account.awaitingAuth)button(panel,R.string.cancel,()->{account.cancelAuthorization(this);dialog.dismiss();},false);
-        else button(panel,account.canRetry?R.string.spotify_retry_connect:R.string.spotify_web_login,()->{dialog.dismiss();if(account.canRetry)account.restore();else loginSpotify();},true).setEnabled(!account.busy);
-        if(account.canRetry&&!account.busy&&!account.ready)button(panel,R.string.spotify_web_login,()->{dialog.dismiss();loginSpotify();},false);
-        TextView yt=text(youtube.ready?getString(R.string.youtube_connected)+" · "+youtube.name():getString(R.string.youtube_disconnected),14,TEXT);yt.setPadding(0,dp(20),0,dp(10));panel.addView(yt);
-        String syncStatus=getSharedPreferences("youtube_library",0).getString("sync_status","");if(!syncStatus.isEmpty())panel.addView(text(syncStatus,12,MUTED));
-        if(youtube.ready){
-            button(panel,R.string.sync_library,()->{dialog.dismiss();syncYouTube();},true).setEnabled(!youtubeBusy);
-            button(panel,R.string.youtube_select_account,()->{dialog.dismiss();selectYouTubeAccount();},false).setEnabled(!youtubeBusy);
-            button(panel,R.string.youtube_logout,()->{youtubeRevision++;youtube.logout();library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();CookieManager.getInstance().removeAllCookies(null);dialog.dismiss();showRows();},false);
-        }else button(panel,R.string.youtube_login,()->{dialog.dismiss();startActivityForResult(new Intent(this,YouTubeLoginActivity.class),992);},true);
-        TextView limitation=text(getString(R.string.youtube_login_limit),12,MUTED);limitation.setPadding(0,dp(10),0,dp(15));panel.addView(limitation);
-        button(panel,R.string.copy_sync_diagnostics,()->SyncDiagnostics.copy(this),false);
-        button(panel,R.string.import_music,()->{dialog.dismiss();importMusic();},false);
-        button(panel,R.string.scan_music,()->{dialog.dismiss();scan();},false);dialog.show();
+        List<View> cards=new ArrayList<>();
+        cards.add(serviceCard(R.string.youtube,"youtube",youtube.ready,youtube.ready?getString(source.equals("youtube")?R.string.in_use:R.string.signed_in):getString(R.string.sign_in),this::youtubeActions));
+        boolean spotify=account.ready;String spotifyState=spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):account.busy||account.awaitingAuth?getString(account.status):getString(R.string.sign_in);
+        cards.add(serviceCard(R.string.spotify,"spotify",spotify,spotifyState,this::spotifyActions));
+        int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
+        cards.add(serviceCard(R.string.local,"local",true,getString(R.string.song_count,local),this::localActions));
+        // The desktop's other services, shown greyed until this app can play them.
+        for(String other:new String[]{"Apple Music","TIDAL","Deezer","Jellyfin","Plex","Subsonic"})cards.add(unsupportedCard(other));
+        grid(cards,columns(2,220),0);
+        for(String provider:new String[]{"spotify","youtube"}){
+            String status=getSharedPreferences(provider+"_library",0).getString("sync_status","");
+            if(!status.isEmpty()){TextView t=text(getString(sourceLabel(provider))+"\n"+status,12,MUTED);t.setLineSpacing(0,1.2f);t.setPadding(dp(2),dp(14),0,0);rows.addView(t);}
+        }
+        TextView limitation=text(getString(R.string.youtube_login_limit),12,MUTED);limitation.setLineSpacing(0,1.2f);limitation.setPadding(dp(2),dp(16),0,dp(4));rows.addView(limitation);
+        LinearLayout tools=horizontal();button(tools,R.string.copy_sync_diagnostics,()->SyncDiagnostics.copy(this),false);rows.addView(tools);
+    }
+    /** A service as a card: solid once signed in, dashed while it waits for a sign in, as on the desktop. */
+    private View serviceCard(int label,String kind,boolean on,String state,Runnable action){
+        LinearLayout card=horizontal();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(14),dp(12),dp(12),dp(12));card.setMinimumHeight(dp(64));
+        GradientDrawable shape=round(on?CARD:BG,10);if(on)shape.setStroke(dp(1),BORDER);else shape.setStroke(dp(1),BORDER,dp(4),dp(3));card.setBackground(shape);
+        ImageView mark=new ImageView(this);mark.setImageDrawable(tinted(kind.equals("local")?R.drawable.up_music:kind.equals("youtube")?R.drawable.up_play:R.drawable.up_queue,on?TEXT:MUTED,18));card.addView(mark,new LinearLayout.LayoutParams(dp(22),dp(22)));
+        LinearLayout names=vertical();names.setPadding(dp(12),0,dp(6),0);
+        TextView title=text(getString(label),14,on?TEXT:MUTED);title.setTypeface(interBold);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);names.addView(title);
+        TextView line=text(state,11,MUTED);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);line.setPadding(0,dp(3),0,0);names.addView(line);
+        card.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView more=new ImageView(this);more.setImageDrawable(tinted(R.drawable.up_forward,MUTED,14));card.addView(more,new LinearLayout.LayoutParams(dp(14),dp(14)));
+        card.setClickable(true);card.setFocusable(true);card.setForeground(selectable());card.setContentDescription(getString(label)+"，"+state);card.setOnClickListener(v->action.run());
+        return card;
+    }
+    /** A service the desktop plays and this app cannot yet: a grey card with no action. */
+    private View unsupportedCard(String name){
+        LinearLayout card=horizontal();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(14),dp(12),dp(12),dp(12));card.setMinimumHeight(dp(64));
+        GradientDrawable shape=round(MUTED_BG,10);shape.setStroke(dp(1),BORDER);card.setBackground(shape);card.setAlpha(0.5f);
+        ImageView mark=new ImageView(this);mark.setImageDrawable(tinted(R.drawable.up_music,MUTED,18));card.addView(mark,new LinearLayout.LayoutParams(dp(22),dp(22)));
+        LinearLayout names=vertical();names.setPadding(dp(12),0,dp(6),0);
+        TextView title=text(name,14,MUTED);title.setTypeface(interBold);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);names.addView(title);
+        TextView line=text(getString(R.string.not_supported_yet),11,MUTED);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);line.setPadding(0,dp(3),0,0);names.addView(line);
+        card.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        card.setContentDescription(name+"，"+getString(R.string.not_supported_yet));
+        return card;
+    }
+    /** Runs what was picked from a short list, each item with its action. */
+    private void choose(int title,List<Integer> labels,List<Runnable> actions){
+        String[] names=new String[labels.size()];for(int i=0;i<names.length;i++)names[i]=getString(labels.get(i));
+        dialog().setTitle(title).setItems(names,(d,which)->actions.get(which).run()).setNegativeButton(R.string.cancel,null).show();
+    }
+    private void spotifyActions(){
+        List<Integer> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+        if(account.ready){
+            if(!spotifyBusy&&!account.busy){labels.add(R.string.sync_library);actions.add(this::syncSpotify);labels.add(R.string.spotify_relogin);actions.add(this::loginSpotify);}
+            labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();showRows();}));
+        }else if(account.awaitingAuth){labels.add(R.string.cancel);actions.add(()->{account.cancelAuthorization(this);showRows();});}
+        else if(!account.busy){
+            if(account.canRetry){labels.add(R.string.spotify_retry_connect);actions.add(account::restore);}
+            labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);
+        }
+        if(labels.isEmpty()){toast(account.status);return;}
+        choose(R.string.spotify,labels,actions);
+    }
+    private void youtubeActions(){
+        if(!youtube.ready){startActivityForResult(new Intent(this,YouTubeLoginActivity.class),992);return;}
+        List<Integer> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+        if(!youtubeBusy){labels.add(R.string.sync_library);actions.add(this::syncYouTube);labels.add(R.string.youtube_select_account);actions.add(this::selectYouTubeAccount);}
+        labels.add(R.string.youtube_logout);actions.add(()->confirmSignOut(R.string.youtube_logout,()->{youtubeRevision++;youtube.logout();library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();CookieManager.getInstance().removeAllCookies(null);showRows();}));
+        choose(R.string.youtube,labels,actions);
+    }
+    private void localActions(){choose(R.string.local,Arrays.asList(R.string.scan_music,R.string.import_music),Arrays.asList(this::scan,this::importMusic));}
+    private void confirmSignOut(int label,Runnable action){dialog().setTitle(label).setMessage(R.string.sign_out_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(label,(d,w)->action.run()).show();}
+
+    // ---- Settings ------------------------------------------------------------------------------------
+    private static final String[] SETTING_TABS={"general","appearance","lyrics","playback"};
+    private static final int[] SETTING_TAB_LABELS={R.string.settings_general,R.string.settings_appearance,R.string.lyrics,R.string.settings_playback};
+    private static final String[] SETTING_TAB_GLYPHS={"settings","album","lyrics","play"};
+    private String settingsTab="general";
+    private SharedPreferences view(){return getSharedPreferences("view",0);}
+    /** The desktop's settings: a tab for each part, with groups of rows, a name on the left and a control on the right. */
+    private void settingsPage(){
+        pageTitle(R.string.settings);
+        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout tabs=horizontal();tabs.setPadding(dp(3),dp(3),dp(3),dp(3));GradientDrawable ring=round(BG,10);ring.setStroke(dp(1),BORDER);tabs.setBackground(ring);
+        for(int i=0;i<SETTING_TABS.length;i++){String tab=SETTING_TABS[i];boolean on=tab.equals(settingsTab);
+            TextView t=text(getString(SETTING_TAB_LABELS[i]),13,on?TEXT:MUTED);t.setGravity(Gravity.CENTER);t.setPadding(dp(10),0,dp(12),0);
+            t.setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(glyphResource(SETTING_TAB_GLYPHS[i]),on?TEXT:MUTED,14),null,null,null);t.setCompoundDrawablePadding(dp(6));
+            t.setBackground(on?round(ACTIVE,8):selectable());t.setClickable(true);t.setOnClickListener(v->{settingsTab=tab;showRows();toTop();});
+            tabs.addView(t,new LinearLayout.LayoutParams(-2,dp(34)));}
+        strip.addView(tabs);LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,-2);at.topMargin=dp(4);at.bottomMargin=dp(6);rows.addView(strip,at);
+        switch(settingsTab){
+            case "appearance"->appearanceSettings();
+            case "lyrics"->lyricSettings();
+            case "playback"->playbackSettings();
+            default->generalSettings();
+        }
+    }
+    private void generalSettings(){
+        settingSection(R.string.service_providers);
+        settingGroup(R.string.library);
+        List<String> signed=new ArrayList<>();if(youtube.ready)signed.add(getString(R.string.youtube));if(account.ready)signed.add(getString(R.string.spotify));
+        settingRow(getString(R.string.streaming_services),null,valueChevron(signed.isEmpty()?getString(R.string.signed_out):String.join("、",signed)),()->open("accounts"));
+        int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
+        settingRow(getString(R.string.music_folder),getString(R.string.music_folder_detail),valueChevron(getString(R.string.song_count,local)),this::localActions);
+        settingSection(R.string.settings_general);
+        settingGroup(R.string.startup);
+        settingRow(getString(R.string.open_on_start),null,segmented(new int[]{R.string.home,R.string.start_last},view().getString("start_page","home").equals("last")?1:0,
+            pick->view().edit().putString("start_page",pick==1?"last":"home").apply()),null);
+        settingGroup(R.string.now_playing);
+        settingRow(getString(R.string.wave_live),getString(R.string.wave_live_detail),toggleSwitch(waveLive(),this::setWaveLive),null);
+        settingSection(R.string.about_title);
+        LinearLayout brand=horizontal();brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(0,dp(6),0,dp(10));
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_sonora);mark.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF111111));mark.setPadding(dp(12),dp(12),dp(12),dp(12));mark.setBackground(round(Color.WHITE,14));mark.setElevation(dp(1));
+        brand.addView(mark,new LinearLayout.LayoutParams(dp(60),dp(60)));
+        TextView name=text("Sonora",22,TEXT);name.setTypeface(interBold);name.setPadding(dp(16),0,0,0);brand.addView(name);rows.addView(brand);
+        String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+        settingGroup(R.string.updates);
+        settingRow("Sonora "+version,getString(R.string.updates_personal),null,null);
+        settingGroup(R.string.project);
+        settingRow(getString(R.string.license),null,valueLink(getString(R.string.license_value)),()->openUrl(LICENSE_URL));
+        settingRow(getString(R.string.source_code),null,valueIcon(R.drawable.up_external),()->openUrl(SOURCE_URL));
+        settingRow(getString(R.string.copy_sync_diagnostics),null,valueChevron(""),()->SyncDiagnostics.copy(this));
+        settingGroup(R.string.team);
+        LinearLayout team=horizontal();team.setPadding(0,dp(10),0,dp(6));
+        for(String login:TEAM){
+            LinearLayout member=vertical();member.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView face=new ImageView(this);face.setScaleType(ImageView.ScaleType.CENTER_CROP);face.setBackground(round(MUTED_BG,999));face.setClipToOutline(true);
+            Artwork.url(this,face,"https://avatars.githubusercontent.com/"+login+"?s=128",io);member.addView(face,new LinearLayout.LayoutParams(dp(44),dp(44)));
+            TextView who=text(login,11,TEXT);who.setSingleLine(true);who.setEllipsize(TextUtils.TruncateAt.END);who.setGravity(Gravity.CENTER);who.setPadding(0,dp(6),0,0);member.addView(who,new LinearLayout.LayoutParams(-1,-2));
+            member.setClickable(true);member.setBackground(selectable());member.setContentDescription(login);member.setOnClickListener(v->openUrl("https://github.com/"+login));
+            team.addView(member,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        rows.addView(team);
+        TextView others=text(getString(R.string.other_contributors),12,MUTED);others.setGravity(Gravity.CENTER);others.setPadding(0,dp(10),0,dp(4));others.setOnClickListener(v->openUrl(CONTRIBUTORS_URL));rows.addView(others,new LinearLayout.LayoutParams(-1,-2));
+        TextView ai=text(getString(R.string.ai_notice),12,MUTED);ai.setGravity(Gravity.CENTER);ai.setPadding(0,dp(8),0,dp(12));ai.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_external,MUTED,13),null);ai.setCompoundDrawablePadding(dp(6));ai.setOnClickListener(v->openUrl(AI_URL));
+        LinearLayout aiLine=horizontal();aiLine.setGravity(Gravity.CENTER);aiLine.addView(ai);rows.addView(aiLine,new LinearLayout.LayoutParams(-1,-2));
+        rows.addView(rule(ROW_BORDER));
+        TextView copyright=text(getString(R.string.copyright),11,MUTED);copyright.setLineSpacing(0,1.3f);copyright.setPadding(dp(2),dp(12),dp(2),dp(12));rows.addView(copyright);
+    }
+    private static final String LICENSE_URL="https://www.gnu.org/licenses/gpl-3.0.html",SOURCE_URL="https://github.com/sonorahq/sonora",
+        CONTRIBUTORS_URL="https://github.com/sonorahq/sonora/graphs/contributors",AI_URL="https://sonorahq.org/docs/ai",THEMES_URL="https://sonorahq.org/themes";
+    private static final String[] TEAM={"nolight132","zxsleebu","fx-got","Makakashan","imizgun"};
+    private void openUrl(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){toast(R.string.open_link_failed);}}
+    private TextView valueIcon(int icon){TextView t=valueText("");t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(icon,MUTED,16),null);return t;}
+    private TextView valueLink(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_external,MUTED,16),null);t.setCompoundDrawablePadding(dp(8));return t;}
+
+    // ---- Themes ---------------------------------------------------------------------------------------
+    private String themeId(){return view().getString("theme",Themes.SYSTEM);}
+    /** Reads the chosen theme's colours into the fields every view is drawn with, and paints the window and its bars. */
+    private void applyPalette(){
+        palette=Themes.palette(this,themeId());
+        BG=themeColor("background");CARD=themeColor("secondary");TEXT=themeColor("foreground");MUTED=themeColor("muted_foreground");PRIMARY=themeColor("primary");ON_PRIMARY=themeColor("primary_foreground");
+        BORDER=themeColor("title_bar_border");ACTIVE=themeColor("sidebar_accent");SIDEBAR=themeColor("sidebar");ROW_ACTIVE=themeColor("table_active");ROW_BORDER=themeColor("table_row_border");MUTED_BG=themeColor("muted");PROGRESS=themeColor("progress_bar");
+        lightTheme=Themes.light(BG);
+        Window w=getWindow();w.getDecorView();w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));w.setStatusBarColor(BG);w.setNavigationBarColor(BG);
+        if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=w.getInsetsController();if(bars!=null){int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;bars.setSystemBarsAppearance(lightTheme?flags:0,flags);}}
+        else{int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;View decor=w.getDecorView();decor.setSystemUiVisibility(lightTheme?decor.getSystemUiVisibility()|flags:decor.getSystemUiVisibility()&~flags);}
+    }
+    private int themeColor(String key){Integer v=palette.get(key);return v==null?Color.GRAY:v;}
+    private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,lightTheme?android.R.style.Theme_DeviceDefault_Light_Dialog_Alert:android.R.style.Theme_DeviceDefault_Dialog_Alert);}
+    private Context themed(){return new ContextThemeWrapper(this,lightTheme?android.R.style.Theme_DeviceDefault_Light:android.R.style.Theme_DeviceDefault);}
+    /** Builds the window again, as for a turn of the phone, keeping the page and where it was scrolled to. */
+    private void rebuild(){
+        int y=scroll==null?0:scroll.getScrollY();
+        highlighted="";buildLayout();systemBars(!landscape);root.requestApplyInsets();
+        drawTabs();drawActions();showRows();updatePlayer();scroll.post(()->scroll.scrollTo(0,y));
+    }
+    /** Switches to a theme, the way choosing its card does, and paints everything again with it. */
+    private void chooseTheme(String id){
+        if(nowPlaying!=null){Dialog upright=nowPlaying;nowPlaying=null;clearPlayer();upright.dismiss();}
+        else if(wide!=null){frame.removeView(wide);clearPlayer();}
+        view().edit().putString("theme",id).apply();applyPalette();rebuild();
+    }
+    /** The variant of a family to choose: the one in use, else the one matching the phone's light or dark look. */
+    private Themes.Variant preferred(Themes.Family family){
+        Themes.Variant current=family.variant(themeId());if(current!=null)return current;
+        boolean dark=Themes.systemDark(this);
+        for(Themes.Variant v:family.variants)if(v.light(this)!=dark)return v;
+        return family.variants.get(0);
+    }
+    /** The desktop's theme cards: System, Dark and Light, the bundled themes, the installed ones, then a way to more. */
+    private void themeStrip(){
+        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);strip.setClipToPadding(false);
+        LinearLayout line=horizontal();line.setPadding(0,dp(8),dp(8),dp(4));strip.addView(line);
+        String current=themeId();View[] chosen={null};
+        Map<String,Integer> dark=Themes.base(this,true),light=Themes.base(this,false);
+        boolean systemDark=Themes.systemDark(this);
+        chosen[0]=themeCard(line,getString(R.string.theme_system),systemDark?Arrays.asList(dark,light):Arrays.asList(light,dark),current.equals(Themes.SYSTEM),()->chooseTheme(Themes.SYSTEM),null,null,chosen[0]);
+        chosen[0]=themeCard(line,getString(R.string.theme_dark),Collections.singletonList(dark),current.equals(Themes.DARK),()->chooseTheme(Themes.DARK),null,null,chosen[0]);
+        chosen[0]=themeCard(line,getString(R.string.theme_light),Collections.singletonList(light),current.equals(Themes.LIGHT),()->chooseTheme(Themes.LIGHT),null,null,chosen[0]);
+        for(Themes.Family family:Themes.catalog(Themes.all(this))){
+            List<Map<String,Integer>> palettes=new ArrayList<>();for(Themes.Variant v:family.variants.subList(0,Math.min(4,family.variants.size())))palettes.add(Themes.palette(this,v));
+            Themes.Variant shown=preferred(family);boolean selected=family.variant(current)!=null;
+            Runnable pickVariant=family.variants.size()>1?()->chooseVariant(family,line):null;
+            Runnable remove=family.bundled?null:()->deleteTheme(family);
+            String label=shown.title+(family.variants.size()>1?"  ⌄":"");
+            chosen[0]=themeCard(line,label,palettes,selected,()->{if(selected&&pickVariant!=null)pickVariant.run();else chooseTheme(shown.id);},pickVariant,remove,chosen[0]);
+        }
+        // The last card opens the community themes, where the desktop's opens its themes folder.
+        LinearLayout more=vertical();more.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView plus=text("+",26,MUTED);plus.setGravity(Gravity.CENTER);GradientDrawable dashed=round(CARD,10);dashed.setStroke(dp(1),BORDER,dp(4),dp(3));plus.setBackground(dashed);
+        more.addView(plus,new LinearLayout.LayoutParams(dp(132),dp(84)));
+        TextView label=text(getString(R.string.explore_themes),12,MUTED);label.setGravity(Gravity.CENTER);label.setPadding(0,dp(8),0,0);more.addView(label,new LinearLayout.LayoutParams(dp(132),-2));
+        more.setClickable(true);more.setOnClickListener(v->exploreThemes());line.addView(more);
+        rows.addView(strip,new LinearLayout.LayoutParams(-1,-2));
+        View target=chosen[0];if(target!=null)strip.post(()->strip.scrollTo(Math.max(0,target.getLeft()-dp(40)),0));
+    }
+    /** Adds one card and returns it when it is the chosen theme, else what was chosen before. */
+    private View themeCard(LinearLayout line,String label,List<Map<String,Integer>> palettes,boolean selected,Runnable pick,Runnable variants,Runnable remove,View chosen){
+        LinearLayout card=vertical();card.setGravity(Gravity.CENTER_HORIZONTAL);
+        ThemeMini mini=new ThemeMini(palettes,selected);card.addView(mini,new LinearLayout.LayoutParams(dp(132),dp(84)));
+        TextView name=text(label,12,selected?TEXT:MUTED);name.setGravity(Gravity.CENTER);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);name.setPadding(0,dp(8),0,0);if(selected)name.setTypeface(interBold);
+        card.addView(name,new LinearLayout.LayoutParams(dp(132),-2));
+        card.setClickable(true);card.setFocusable(true);card.setContentDescription(label);card.setOnClickListener(v->pick.run());
+        if(variants!=null)name.setOnClickListener(v->variants.run());
+        if(remove!=null)card.setOnLongClickListener(v->{remove.run();return true;});
+        LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,-2);at.rightMargin=dp(12);line.addView(card,at);
+        return selected?card:chosen;
+    }
+    /** A family's variants in a menu under its card, as the desktop's arrow opens them. */
+    private void chooseVariant(Themes.Family family,View anchor){
+        View card=null;for(int i=0;i<((ViewGroup)anchor).getChildCount();i++){View c=((ViewGroup)anchor).getChildAt(i);if(family.variants.get(0).title.length()>0&&c.getContentDescription()!=null&&c.getContentDescription().toString().startsWith(preferred(family).title))card=c;}
+        PopupMenu popup=new PopupMenu(themed(),card==null?anchor:card);
+        for(int i=0;i<family.variants.size();i++)popup.getMenu().add(0,i,i,family.variants.get(i).title).setCheckable(true).setChecked(family.variants.get(i).id.equals(themeId()));
+        popup.setOnMenuItemClickListener(item->{chooseTheme(family.variants.get(item.getItemId()).id);return true;});popup.show();
+    }
+    private void deleteTheme(Themes.Family family){
+        dialog().setTitle(R.string.theme_delete).setMessage(getString(R.string.theme_delete_detail,family.name)).setNegativeButton(R.string.cancel,null)
+            .setPositiveButton(R.string.theme_delete,(d,w)->{boolean inUse=family.variant(themeId())!=null;Themes.remove(this,family);if(inUse)chooseTheme(Themes.SYSTEM);else showRows();}).show();
+    }
+    /** A miniature of the app in a theme's colours: sidebar, title, covers and the player bar. A family shows one slice per variant. */
+    private final class ThemeMini extends View{
+        final List<Map<String,Integer>> palettes;final boolean selected;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final Path clip=new Path();final RectF box=new RectF();
+        ThemeMini(List<Map<String,Integer>> palettes,boolean selected){super(MainActivity.this);this.palettes=palettes;this.selected=selected;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(Canvas c){
+            float w=getWidth(),h=getHeight(),radius=dp(10);clip.reset();clip.addRoundRect(0,0,w,h,radius,radius,Path.Direction.CW);
+            c.save();c.clipPath(clip);int n=palettes.size();
+            for(int i=0;i<n;i++){c.save();c.clipRect(w*i/n,0,w*(i+1)/n,h);mock(c,palettes.get(i),w,h);c.restore();}
+            c.restore();
+            paint.setStyle(Paint.Style.STROKE);float stroke=selected?dp(2):dp(1);paint.setStrokeWidth(stroke);paint.setColor(selected?TEXT:BORDER);
+            box.set(stroke/2,stroke/2,w-stroke/2,h-stroke/2);c.drawRoundRect(box,radius,radius,paint);paint.setStyle(Paint.Style.FILL);
+        }
+        private int get(Map<String,Integer> m,String key){Integer v=m.get(key);return v==null?Color.GRAY:v;}
+        private void bar(Canvas c,float x,float y,float width,float height,int color){paint.setColor(color);box.set(x,y,x+width,y+height);c.drawRoundRect(box,height/2,height/2,paint);}
+        private void mock(Canvas c,Map<String,Integer> m,float w,float h){
+            c.drawColor(get(m,"background"));
+            paint.setColor(get(m,"sidebar"));c.drawRect(0,0,w*0.26f,h,paint);
+            int lines=(get(m,"muted_foreground")&0xFFFFFF)|0x99000000;
+            bar(c,w*0.05f,h*0.14f,w*0.14f,dp(3),lines);bar(c,w*0.05f,h*0.25f,w*0.1f,dp(3),lines);bar(c,w*0.05f,h*0.36f,w*0.1f,dp(3),lines);
+            float x=w*0.32f;bar(c,x,h*0.14f,w*0.22f,dp(3),get(m,"muted_foreground"));
+            float size=h*0.3f,gap=dp(5);int[] tiles={get(m,"primary"),get(m,"muted"),get(m,"muted")};
+            for(int i=0;i<3;i++){paint.setColor(tiles[i]);box.set(x+i*(size+gap),h*0.3f,x+i*(size+gap)+size,h*0.3f+size);c.drawRoundRect(box,dp(3),dp(3),paint);}
+            float pill=h*0.14f;bar(c,x,h*0.72f,w-x-w*0.05f,pill,get(m,"secondary"));
+            paint.setColor(get(m,"primary"));c.drawCircle(x+pill/2+dp(3),h*0.72f+pill/2,pill*0.22f,paint);
+        }
+    }
+    /** The community themes page inside Sonora; its install buttons are theme links, which Sonora takes itself. */
+    private Dialog themeBrowser;
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private void exploreThemes(){
+        if(themeBrowser!=null)return;
+        Dialog browser=new Dialog(this,lightTheme?android.R.style.Theme_DeviceDefault_Light_NoActionBar:android.R.style.Theme_DeviceDefault_NoActionBar);themeBrowser=browser;
+        LinearLayout box=vertical();box.setBackgroundColor(BG);
+        box.setOnApplyWindowInsetsListener((v,insets)->{
+            if(Build.VERSION.SDK_INT>=30){var bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);}
+            else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets;});
+        LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(6),0,dp(6),0);
+        top.addView(icon("close",R.string.close_video,browser::dismiss));
+        TextView title=text(getString(R.string.community_themes),15,TEXT);title.setTypeface(interBold);title.setPadding(dp(6),0,0,0);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Glyph outside=icon("external",R.string.open_in_browser,()->openUrl(THEMES_URL));top.addView(outside);
+        box.addView(top,new LinearLayout.LayoutParams(-1,dp(52)));box.addView(rule(BORDER));
+        ProgressBar loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setIndeterminate(true);loading.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
+        box.addView(loading,new LinearLayout.LayoutParams(-1,dp(3)));
+        WebView web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.setBackgroundColor(BG);
+        web.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return route(request.getUrl());}
+            @Override public void onPageFinished(WebView view,String url){loading.setVisibility(View.GONE);}
+        });
+        box.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+        browser.setContentView(box);
+        browser.setOnDismissListener(d->{web.stopLoading();web.destroy();if(themeBrowser==browser)themeBrowser=null;});
+        browser.show();Window w=browser.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(BG);w.setNavigationBarColor(BG);if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=w.getInsetsController();if(bars!=null){int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;bars.setSystemBarsAppearance(lightTheme?flags:0,flags);}}}
+        web.loadUrl(THEMES_URL);
+    }
+    /** Theme links install here; the site's own pages stay in the panel; anything else opens in the browser. */
+    private boolean route(Uri address){
+        String text=address.toString();
+        if(Themes.isLink(text)){offerTheme(text);return true;}
+        String host=address.getHost()==null?"":address.getHost().toLowerCase(Locale.ROOT);
+        if("https".equals(address.getScheme())&&(host.equals("sonorahq.org")||host.endsWith(".sonorahq.org")))return false;
+        openUrl(text);return true;
+    }
+    /** Shows what a theme link carries, with a preview, and installs and applies it on a yes, as the desktop asks. */
+    private void offerTheme(String link){
+        Themes.Offer offer;
+        try{offer=Themes.readLink(link);}catch(Exception e){android.util.Log.w("Sonora","theme link refused: "+e.getMessage());toast(R.string.theme_link_invalid);return;}
+        LinearLayout panel=vertical();panel.setPadding(dp(22),dp(12),dp(22),dp(4));
+        List<Map<String,Integer>> palettes=new ArrayList<>();for(Themes.Variant v:offer.family.variants.subList(0,Math.min(4,offer.family.variants.size())))palettes.add(Themes.palette(this,v));
+        panel.addView(new ThemeMini(palettes,false),new LinearLayout.LayoutParams(-1,dp(120)));
+        TextView by=text(getString(R.string.theme_by,offer.family.variants.get(0).author),13,MUTED);by.setPadding(0,dp(12),0,0);panel.addView(by);
+        if(offer.family.variants.size()>1){List<String> names=new ArrayList<>();for(Themes.Variant v:offer.family.variants)names.add(v.name);
+            TextView kinds=text(getString(R.string.theme_variants,offer.family.variants.size(),String.join("、",names)),13,MUTED);kinds.setPadding(0,dp(6),0,0);panel.addView(kinds);}
+        String name=offer.family.variants.size()>1?offer.family.name:offer.family.variants.get(0).title;
+        dialog().setTitle(getString(R.string.theme_install_title,name)).setView(panel).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.theme_install,(d,w)->{
+            try{String id=Themes.install(this,offer,!Themes.systemDark(this));if(themeBrowser!=null)themeBrowser.dismiss();chooseTheme(id);
+                Toast.makeText(this,getString(R.string.theme_installed,name),Toast.LENGTH_SHORT).show();}
+            catch(Exception e){android.util.Log.w("Sonora","theme install failed: "+e.getMessage());toast(R.string.theme_install_failed);}
+        }).show();
+    }
+    private void appearanceSettings(){
+        settingSection(R.string.settings_appearance);
+        settingGroup(R.string.theme);
+        themeStrip();
+        settingRow(getString(R.string.explore_themes),getString(R.string.explore_themes_detail),valueIcon(R.drawable.up_external),this::exploreThemes);
+        settingGroup(R.string.landscape_layout);
+        settingRow(getString(R.string.show_sidebar),getString(R.string.landscape_only),toggleSwitch(sideOpen(),on->{view().edit().putBoolean("side_open",on).apply();if(sideScroll!=null)sideScroll.setVisibility(on?View.VISIBLE:View.GONE);}),null);
+        settingRow(getString(R.string.show_queue_panel),getString(R.string.landscape_only),toggleSwitch(queueOpen(),on->{if(on!=queueOpen())main.post(this::toggleQueue);}),null);
+        settingSection(R.string.now_playing);
+        settingGroup(R.string.backdrop);
+        settingRow(getString(R.string.backdrop_ambient),getString(R.string.backdrop_detail),toggleSwitch(backdropOn(),on->view().edit().putBoolean("backdrop",on).apply()),null);
+        settingRow(getString(R.string.visualizer),null,segmented(new int[]{R.string.wave,R.string.off},waveOn()?0:1,pick->{view().edit().putBoolean("wave",pick==0).apply();main.post(this::showRows);}),null);
+        settingGroup(R.string.controls);
+        settingRow(getString(R.string.hide_controls),getString(R.string.hide_controls_detail),segmented(new int[]{R.string.hide_auto,R.string.hide_never},idleHide()?0:1,pick->view().edit().putBoolean("idle_hide",pick==0).apply()),null);
+        settingRow(getString(R.string.default_view),null,segmented(new int[]{R.string.cover_view,R.string.lyrics,R.string.queue},Arrays.asList(WIDE_MODES).indexOf(wideMode()),pick->view().edit().putString("wide_mode",WIDE_MODES[pick]).apply()),null);
+    }
+    private void lyricSettings(){
+        settingSection(R.string.lyrics);
+        settingGroup(R.string.display);
+        settingRow(getString(R.string.lyric_follow),null,toggleSwitch(view().getBoolean("lyric_follow",true),on->view().edit().putBoolean("lyric_follow",on).apply()),null);
+        settingRow(getString(R.string.lyric_tap),null,toggleSwitch(view().getBoolean("lyric_tap",true),on->view().edit().putBoolean("lyric_tap",on).apply()),null);
+        int scale=lyricScale();
+        settingRow(getString(R.string.lyric_size),null,stepper(scale+"%",()->setLyricScale(scale-10),()->setLyricScale(scale+10)),null);
+        settingGroup(R.string.source_label);
+        settingRow(getString(R.string.lyric_source),getString(R.string.lyric_source_detail),valueText(getString(R.string.spotify)),null);
+    }
+    private void playbackSettings(){
+        settingSection(R.string.settings_playback);
+        settingGroup(R.string.settings_playback);
+        long left=PlaybackService.sleepAt==0?0:Math.max(1,(PlaybackService.sleepAt-SystemClock.elapsedRealtime()+59_999)/60_000);
+        settingRow(getString(R.string.sleep_timer),getString(R.string.sleep_timer_detail),valueChevron(left==0?getString(R.string.off):getString(R.string.sleep_left,(int)left)),this::chooseSleep);
+        settingRow(getString(R.string.keep_awake),getString(R.string.keep_awake_detail),toggleSwitch(keepAwake(),on->view().edit().putBoolean("keep_awake",on).apply()),null);
+    }
+    private void chooseSleep(){
+        int[] minutes={0,15,30,45,60,90};String[] names=new String[minutes.length];
+        for(int i=0;i<minutes.length;i++)names[i]=minutes[i]==0?getString(R.string.off):getString(R.string.minutes_n,minutes[i]);
+        dialog().setTitle(R.string.sleep_timer).setItems(names,(d,which)->{
+            if(minutes[which]>0&&PlaybackService.current==null){toast(R.string.sleep_nothing);return;}
+            PlaybackService.sleep(minutes[which]);main.postDelayed(()->{if(alive&&page.equals("settings"))showRows();},200);
+        }).setNegativeButton(R.string.cancel,null).show();
+    }
+    private boolean backdropOn(){return view().getBoolean("backdrop",true);}
+    private boolean waveOn(){return view().getBoolean("wave",true);}
+    private boolean idleHide(){return view().getBoolean("idle_hide",true);}
+    private boolean keepAwake(){return view().getBoolean("keep_awake",false);}
+    private int lyricScale(){return Math.max(70,Math.min(150,view().getInt("lyric_scale",100)));}
+    private void setLyricScale(int value){view().edit().putInt("lyric_scale",Math.max(70,Math.min(150,value))).apply();showRows();}
+    private void setWaveLive(boolean on){
+        if(on&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MICROPHONE);return;}
+        view().edit().putBoolean("wave_live",on).apply();waveFailedShown=false;applyWaveLive();
+    }
+    private void settingSection(int title){TextView t=text(getString(title),20,TEXT);t.setTypeface(interBold);t.setPadding(dp(2),dp(22),0,dp(4));rows.addView(t);}
+    private void settingGroup(int label){TextView t=text(getString(label),11,MUTED);t.setTypeface(interBold);t.setPadding(dp(2),dp(14),0,dp(2));rows.addView(t);}
+    /** A row: the name, and a line about it, on the left; the control on the right. A tap runs `tap`, if any. */
+    private void settingRow(String title,String detail,View control,Runnable tap){
+        LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(10),dp(2),dp(10));row.setMinimumHeight(dp(52));
+        LinearLayout names=vertical();
+        TextView name=text(title,14,TEXT);names.addView(name);
+        if(detail!=null&&!detail.isEmpty()){TextView d=text(detail,12,MUTED);d.setLineSpacing(0,1.2f);d.setPadding(0,dp(4),dp(10),0);names.addView(d);}
+        row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        if(control!=null)row.addView(control);
+        if(tap!=null){row.setClickable(true);row.setFocusable(true);row.setBackground(selectable());row.setOnClickListener(v->tap.run());}
+        rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        rows.addView(rule(ROW_BORDER));
+    }
+    private TextView valueText(String value){TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);return t;}
+    private TextView valueChevron(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_forward,MUTED,14),null);t.setCompoundDrawablePadding(dp(6));return t;}
+    private Switch toggleSwitch(boolean on,java.util.function.Consumer<Boolean> change){
+        Switch toggle=new Switch(this);toggle.setChecked(on);
+        int[][] states={{android.R.attr.state_checked},{}};
+        toggle.setThumbTintList(new android.content.res.ColorStateList(states,new int[]{PRIMARY,MUTED}));
+        toggle.setTrackTintList(new android.content.res.ColorStateList(states,new int[]{(PRIMARY&0xFFFFFF)|0x66000000,MUTED_BG}));
+        toggle.setOnCheckedChangeListener((b,value)->change.accept(value));return toggle;
+    }
+    /** The desktop's segmented choice: a few words side by side, the chosen one lit. */
+    private View segmented(int[] labels,int selected,java.util.function.IntConsumer pick){
+        LinearLayout box=horizontal();box.setPadding(dp(2),dp(2),dp(2),dp(2));GradientDrawable ring=round(BG,8);ring.setStroke(dp(1),BORDER);box.setBackground(ring);
+        TextView[] parts=new TextView[labels.length];
+        for(int i=0;i<labels.length;i++){int index=i;
+            TextView t=text(getString(labels[i]),12,i==selected?TEXT:MUTED);t.setGravity(Gravity.CENTER);t.setPadding(dp(9),0,dp(9),0);t.setBackground(i==selected?round(ACTIVE,6):null);t.setClickable(true);
+            t.setOnClickListener(v->{for(int k=0;k<parts.length;k++){parts[k].setTextColor(k==index?TEXT:MUTED);parts[k].setBackground(k==index?round(ACTIVE,6):null);}pick.accept(index);});
+            parts[i]=t;box.addView(t,new LinearLayout.LayoutParams(-2,dp(28)));}
+        return box;
+    }
+    private View stepper(String value,Runnable less,Runnable more){
+        LinearLayout box=horizontal();box.setGravity(Gravity.CENTER_VERTICAL);
+        for(int i=0;i<3;i++){
+            if(i==1){TextView t=text(value,13,TEXT);t.setGravity(Gravity.CENTER);box.addView(t,new LinearLayout.LayoutParams(dp(52),-2));continue;}
+            Runnable action=i==0?less:more;TextView b=text(i==0?"−":"+",14,TEXT);b.setGravity(Gravity.CENTER);GradientDrawable ring=round(BG,999);ring.setStroke(dp(1),BORDER);b.setBackground(ring);b.setClickable(true);b.setOnClickListener(v->action.run());
+            box.addView(b,new LinearLayout.LayoutParams(dp(28),dp(28)));}
+        return box;
     }
     private void restoreYouTube(){
         if(youtubeBusy)return;youtubeBusy=true;
@@ -558,7 +1086,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(youtubeBusy)return;youtubeBusy=true;notice(getString(R.string.loading));
         io.execute(()->{try{JSONArray identities=youtube.identities();main.post(()->{youtubeBusy=false;if(!alive)return;drawActions();
             String[] labels=new String[identities.length()];for(int i=0;i<labels.length;i++)labels[i]=identities.optJSONObject(i).optString("name");
-            new AlertDialog.Builder(this).setTitle(R.string.youtube_select_account).setItems(labels,(dialog,which)->{
+            dialog().setTitle(R.string.youtube_select_account).setItems(labels,(dialog,which)->{
                 youtubeBusy=true;youtubeRevision++;io.execute(()->{try{youtube.selectPage(identities.optJSONObject(which).optString("page_id"));main.post(()->{
                     youtubeBusy=false;if(!alive)return;library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();syncYouTube();
                 });}catch(Exception e){SyncDiagnostics.record(this,"youtube","select_channel",SyncDiagnostics.code(e),-1,e instanceof NativeBridge.RequestException r?r.stage:"android");main.post(()->{youtubeBusy=false;if(alive)toast(R.string.youtube_login_failed);});}});
@@ -577,27 +1105,138 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
 
     // ---- Sidebar ---------------------------------------------------------------------------------
     private void navigation(){
-        Dialog drawer=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);LinearLayout menu=vertical();menu.setPadding(dp(12),dp(18),dp(12),dp(18));menu.setBackgroundColor(SIDEBAR);
-        LinearLayout logo=horizontal();logo.setGravity(Gravity.CENTER_VERTICAL);logo.setPadding(dp(8),0,0,dp(14));ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_sonora);logo.addView(mark,new LinearLayout.LayoutParams(dp(26),dp(26)));
-        TextView title=text("Sonora",17,TEXT);title.setTypeface(interBold);title.setPadding(dp(10),0,0,0);logo.addView(title);menu.addView(logo);
-        navItem(menu,"home",R.string.home,"home",drawer);
-        navItem(menu,"search",R.string.search,"search",drawer);
-        navItem(menu,"history",R.string.history,"history",drawer);
+        Dialog drawer=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar_TranslucentDecor);
+        int width=Math.min(dp(300),Math.round(getResources().getDisplayMetrics().widthPixels*0.82f));
+        LinearLayout menu=vertical();menu.setPadding(dp(12),dp(18),dp(12),dp(18));menu.setBackgroundColor(SIDEBAR);
+        ScrollView holder=new ScrollView(this);holder.setFillViewport(true);holder.setBackgroundColor(SIDEBAR);holder.addView(menu);holder.setClickable(true);
+        holder.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){var bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(bars.left,bars.top,0,bars.bottom);}return insets;});
+        SlideDrawer root=new SlideDrawer(holder,width,drawer::dismiss);
+        fillMenu(menu,root::close);
+        drawer.setContentView(root);
+        drawer.setOnKeyListener((d,code,event)->{if(code==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)root.close();return true;}return false;});
+        Window w=drawer.getWindow();if(w!=null)w.setFormat(PixelFormat.TRANSLUCENT);drawer.show();
+        if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-1);w.setWindowAnimations(0);w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            if(Build.VERSION.SDK_INT>=30)w.setDecorFitsSystemWindows(false);w.setStatusBarColor(Color.TRANSPARENT);w.setNavigationBarColor(Color.TRANSPARENT);}
+        root.open();
+    }
+    /** The upright sidebar: it slides in from the left over a dimmed page; a tap on the page or a swipe to the left puts it away. */
+    private final class SlideDrawer extends FrameLayout{
+        final View panel;final int width;final Runnable gone;final int slop;float downX,downY,startShift;boolean dragging,closing;
+        android.view.VelocityTracker velocity;
+        SlideDrawer(View panel,int width,Runnable gone){
+            super(MainActivity.this);this.panel=panel;this.width=width;this.gone=gone;slop=android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
+            setBackgroundColor(0x80000000);getBackground().setAlpha(0);
+            addView(panel,new LayoutParams(width,-1,Gravity.START));panel.setTranslationX(-width);panel.setElevation(dp(12));
+            setOnClickListener(v->close());
+        }
+        void shift(float x){x=Math.max(-width,Math.min(0,x));panel.setTranslationX(x);getBackground().setAlpha(Math.round(255*(1+x/width)));}
+        void settle(float to,Runnable after){
+            android.animation.ValueAnimator a=android.animation.ValueAnimator.ofFloat(panel.getTranslationX(),to);
+            a.setDuration(Math.max(90,Math.round(240*Math.abs(to-panel.getTranslationX())/width)));
+            a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+            a.addUpdateListener(v->shift((float)v.getAnimatedValue()));
+            if(after!=null)a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator x){after.run();}});
+            a.start();
+        }
+        void open(){post(()->settle(0,null));}
+        void close(){if(closing)return;closing=true;settle(-width,gone);}
+        @Override public boolean onInterceptTouchEvent(MotionEvent e){
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN->{downX=e.getRawX();downY=e.getRawY();startShift=panel.getTranslationX();dragging=false;
+                    if(velocity!=null)velocity.recycle();velocity=android.view.VelocityTracker.obtain();velocity.addMovement(e);}
+                case MotionEvent.ACTION_MOVE->{if(velocity!=null)velocity.addMovement(e);float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
+                    if(dx<-slop&&Math.abs(dx)>Math.abs(dy)*1.2f){dragging=true;downX=e.getRawX();return true;}}
+                default->{}
+            }
+            return false;
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){
+            if(velocity!=null)velocity.addMovement(e);
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN->{downX=e.getRawX();downY=e.getRawY();startShift=panel.getTranslationX();dragging=false;if(velocity!=null)velocity.recycle();velocity=android.view.VelocityTracker.obtain();velocity.addMovement(e);return true;}
+                case MotionEvent.ACTION_MOVE->{float dx=e.getRawX()-downX;if(!dragging&&dx<-slop){dragging=true;downX=e.getRawX();startShift=panel.getTranslationX();dx=0;}
+                    if(dragging)shift(startShift+Math.min(0,dx));return true;}
+                case MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                    if(dragging){float speed=0;if(velocity!=null){velocity.computeCurrentVelocity(1000);speed=velocity.getXVelocity();}
+                        if(panel.getTranslationX()<-width/3f||speed<-dp(600))close();else settle(0,null);dragging=false;return true;}
+                    if(e.getActionMasked()==MotionEvent.ACTION_UP&&e.getX()>panel.getTranslationX()+width)performClick();
+                    return true;}
+                default->{return true;}
+            }
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
+    }
+    /** Sideways the sidebar stays open beside the page; it is drawn again when the page or the playlists change. */
+    private void drawSide(){
+        if(sideMenu==null)return;
+        StringBuilder drawn=new StringBuilder(page);drawn.append('|').append(view().getString("pins",""));
+        if(drawn.toString().equals(sideDrawn))return;sideDrawn=drawn.toString();
+        sideMenu.removeAllViews();fillMenu(sideMenu,()->{});
+    }
+    /** The desktop's sidebar: the pages, the library, then what the listener pinned. Accounts and settings live in the account menu. */
+    private void fillMenu(LinearLayout menu,Runnable close){
+        if(!landscape){
+            LinearLayout logo=horizontal();logo.setGravity(Gravity.CENTER_VERTICAL);logo.setPadding(dp(8),0,0,dp(14));ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_sonora);logo.addView(mark,new LinearLayout.LayoutParams(dp(26),dp(26)));
+            TextView title=text("Sonora",17,TEXT);title.setTypeface(interBold);title.setPadding(dp(10),0,0,0);logo.addView(title);menu.addView(logo);
+        }
+        navItem(menu,"home",R.string.home,"home",close);
+        navItem(menu,"search",R.string.search,"search",close);
+        navItem(menu,"history",R.string.history,"history",close);
         navLabel(menu,R.string.library);
-        navItem(menu,"music",R.string.songs,"songs",drawer);
-        navItem(menu,"album",R.string.albums,"albums",drawer);
-        navItem(menu,"artist",R.string.artists,"artists",drawer);
-        navItem(menu,"queue",R.string.playlists,"playlists",drawer);
+        navItem(menu,"music",R.string.songs,"songs",close);
+        navItem(menu,"album",R.string.albums,"albums",close);
+        navItem(menu,"artist",R.string.artists,"artists",close);
+        navItem(menu,"queue",R.string.playlists,"playlists",close);
         navLabel(menu,R.string.pinned);
-        navItem(menu,"heart",R.string.favorites,"favorites",drawer);
-        for(JSONObject p:playlistObjects().subList(0,Math.min(6,playlistObjects().size()))){
-            LinearLayout row=navRow(menu,p.optString("title"),"queue");row.setOnClickListener(v->{drawer.dismiss();loadPlaylist(p);});}
-        View stretch=new View(this);menu.addView(stretch,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout accountsRow=navRow(menu,getString(R.string.accounts),"user");accountsRow.setOnClickListener(v->{drawer.dismiss();accounts();});
-        LinearLayout settingsRow=navRow(menu,getString(R.string.settings),"settings");settingsRow.setOnClickListener(v->{drawer.dismiss();new AlertDialog.Builder(this).setTitle(R.string.app_name).setMessage(R.string.about).setPositiveButton(R.string.done,null).show();});
-        ScrollView holder=new ScrollView(this);holder.setFillViewport(true);holder.setBackgroundColor(SIDEBAR);holder.addView(menu);
-        drawer.setContentView(holder);drawer.show();Window w=drawer.getWindow();w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.START);w.setLayout(dp(270),-1);
-        w.setWindowAnimations(android.R.style.Animation_Translucent);
+        List<JSONObject> pins=pins();
+        if(pins.isEmpty()){TextView hint=text(getString(R.string.pin_hint),12,MUTED);hint.setLineSpacing(0,1.2f);hint.setPadding(dp(10),dp(2),dp(10),dp(6));menu.addView(hint);}
+        for(JSONObject pin:pins){String kind=pin.optString("kind");
+            LinearLayout row=navRow(menu,pinTitle(pin),kind.equals("favorites")?"heart":kind.equals("album")?"album":kind.equals("artist")?"artist":"queue");
+            if(kind.equals("favorites")&&page.equals("favorites"))row.setBackground(round(ACTIVE,7));
+            row.setOnClickListener(v->{close.run();openPin(pin);});
+            row.setOnLongClickListener(v->{pinMenu(v,pin);return true;});}
+    }
+    // ---- Pins ------------------------------------------------------------------------------------
+    /** What the listener pinned to the sidebar, in the order pinned. Liked songs start pinned, as on the desktop. */
+    private List<JSONObject> pins(){
+        List<JSONObject> out=new ArrayList<>();
+        String stored=view().getString("pins",null);
+        if(stored==null){try{out.add(new JSONObject().put("kind","favorites").put("key","favorites"));}catch(JSONException ignored){}return out;}
+        try{JSONArray a=new JSONArray(stored);for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null)out.add(o);}}catch(JSONException ignored){}
+        return out;
+    }
+    private boolean pinned(String kind,String key){for(JSONObject p:pins())if(p.optString("kind").equals(kind)&&p.optString("key").equals(key))return true;return false;}
+    private void togglePin(JSONObject pin){
+        String kind=pin.optString("kind"),key=pin.optString("key");List<JSONObject> pins=pins();boolean removed=pins.removeIf(p->p.optString("kind").equals(kind)&&p.optString("key").equals(key));
+        if(!removed)pins.add(pin);JSONArray a=new JSONArray();for(JSONObject p:pins)a.put(p);view().edit().putString("pins",a.toString()).apply();
+        Toast.makeText(this,getString(removed?R.string.unpinned_toast:R.string.pinned_toast,pinTitle(pin)),Toast.LENGTH_SHORT).show();
+        sideDrawn=null;drawSide();
+    }
+    private String pinTitle(JSONObject pin){return pin.optString("kind").equals("favorites")?getString(R.string.favorites):pin.optString("title");}
+    /** A pin for a card: a playlist by its provider id, an album by its title and artist, an artist by name. */
+    private JSONObject pinFor(String kind,String key,String title,JSONObject playlist){
+        JSONObject pin=new JSONObject();
+        try{pin.put("kind",kind).put("key",key).put("title",title);if(playlist!=null)pin.put("playlist",playlist);}catch(JSONException ignored){}
+        return pin;
+    }
+    private void pinMenu(View anchor,JSONObject pin){
+        PopupMenu popup=new PopupMenu(themed(),anchor);
+        popup.getMenu().add(pinned(pin.optString("kind"),pin.optString("key"))?R.string.unpin:R.string.pin);
+        popup.setOnMenuItemClickListener(item->{togglePin(pin);return true;});popup.show();
+    }
+    private void openPin(JSONObject pin){
+        String kind=pin.optString("kind"),key=pin.optString("key");
+        switch(kind){
+            case "favorites"->open("favorites");
+            case "playlist"->{JSONObject found=pin.optJSONObject("playlist");
+                for(int i=0;i<playlists.length();i++){JSONObject p=playlists.optJSONObject(i);if(p!=null&&(p.optString("source")+":"+p.optString("id")).equals(key)){found=p;break;}}
+                if(found!=null)loadPlaylist(found);}
+            case "album"->{List<Track> tracks=new ArrayList<>();for(Track t:library.all())if((t.album.trim()+"\u0000"+firstArtist(t)).equals(key))tracks.add(t);
+                if(tracks.isEmpty()){toast(R.string.pin_missing);return;}Track first=tracks.get(0);openDetail(getString(R.string.album_label),first.album,firstArtist(first),first,"",tracks);}
+            case "artist"->{List<Track> tracks=new ArrayList<>();for(Track t:library.all())if(firstArtist(t).equalsIgnoreCase(key))tracks.add(t);
+                if(tracks.isEmpty()){toast(R.string.pin_missing);return;}openDetail(getString(R.string.artist_label),key,"",tracks.get(0),"",tracks);}
+            default->{}
+        }
     }
     private void navLabel(LinearLayout menu,int label){TextView t=text(getString(label),11,MUTED);t.setPadding(dp(10),dp(18),0,dp(6));menu.addView(t);}
     private LinearLayout navRow(LinearLayout menu,String label,String kind){
@@ -607,46 +1246,31 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         row.setClickable(true);row.setFocusable(true);row.setBackground(selectable());row.setContentDescription(label);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(40));lp.bottomMargin=dp(2);menu.addView(row,lp);return row;
     }
-    private void navItem(LinearLayout menu,String kind,int label,String target,Dialog drawer){
+    private void navItem(LinearLayout menu,String kind,int label,String target,Runnable close){
         LinearLayout row=navRow(menu,getString(label),kind);
         if(page.equals(target))row.setBackground(round(ACTIVE,7));
-        row.setOnClickListener(v->{drawer.dismiss();open(target);if(target.equals("search")){search.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(search,InputMethodManager.SHOW_IMPLICIT);}});
+        row.setOnClickListener(v->{close.run();if(target.equals("search"))openSearch();else open(target);});
     }
     private void showQueue(){
         List<Track> queue=PlaybackService.queue();if(queue.isEmpty()){toast(R.string.queue_empty);return;}
         String[] labels=new String[queue.size()];int selected=0;for(int i=0;i<queue.size();i++){labels[i]=queue.get(i).title+"\n"+getString(sourceLabel(queue.get(i).source))+" · "+queue.get(i).artist;if(PlaybackService.current!=null&&queue.get(i).key().equals(PlaybackService.current.key()))selected=i;}
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.queue).setSingleChoiceItems(labels,selected,(d,which)->{PlaybackService.play(this,queue,which);d.dismiss();}).setNegativeButton(R.string.done,null).create();dialog.show();
+        AlertDialog dialog=dialog().setTitle(R.string.queue).setSingleChoiceItems(labels,selected,(d,which)->{PlaybackService.play(this,queue,which);d.dismiss();}).setNegativeButton(R.string.done,null).create();dialog.show();
     }
+    /** The full screen player over the upright window: the same player as sideways, stacked to fit. */
     private void openNowPlaying(){
-        Track track=PlaybackService.current;if(track==null)return;
-        nowPlaying=new Dialog(this,android.R.style.Theme_Material_NoActionBar);ScrollView box=new ScrollView(this);LinearLayout panel=vertical();panel.setBackgroundColor(BG);panel.setPadding(dp(24),dp(30),dp(24),dp(30));box.addView(panel);box.setBackgroundColor(BG);
-        LinearLayout bar=horizontal();bar.setGravity(Gravity.CENTER_VERTICAL);bar.addView(icon("close",R.string.close_video,()->nowPlaying.dismiss()));TextView label=text(getString(R.string.now_playing),13,MUTED);label.setGravity(Gravity.CENTER);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
-        lyricChip=text(getString(R.string.lyrics),13,TEXT);lyricChip.setGravity(Gravity.CENTER);lyricChip.setPadding(dp(14),0,dp(14),0);lyricChip.setOnClickListener(v->{lyricsShown=!lyricsShown;showLyricsMode();});
-        bar.addView(lyricChip,new LinearLayout.LayoutParams(-2,dp(34)));bar.addView(icon("queue",R.string.queue,this::showQueue));panel.addView(bar);
-        int size=Math.min(dp(360),getResources().getDisplayMetrics().widthPixels-dp(48));
-        FrameLayout stage=new FrameLayout(this);fullCover=artwork(track);coverKey=track.key();fullCover.setOnClickListener(v->{lyricsShown=true;showLyricsMode();});stage.addView(fullCover,new FrameLayout.LayoutParams(-1,-1));
-        lyricScroll=new ScrollView(this);lyricScroll.setVerticalScrollBarEnabled(false);lyricScroll.setBackground(round(MUTED_BG,6));lyricBox=vertical();lyricBox.setPadding(dp(20),size/2-dp(20),dp(20),size/2);lyricScroll.addView(lyricBox);stage.addView(lyricScroll,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout.LayoutParams artParams=new LinearLayout.LayoutParams(size,size);artParams.gravity=Gravity.CENTER;artParams.setMargins(0,dp(28),0,dp(28));panel.addView(stage,artParams);
-        lyricKey="";loadLyrics(track);showLyricsMode();
-        fullTitle=text(track.title,24,TEXT);fullTitle.setTypeface(interBold);panel.addView(fullTitle);fullArtist=text(track.artist,15,MUTED);fullArtist.setPadding(0,dp(8),0,dp(20));panel.addView(fullArtist);
-        fullProgress=new SeekBar(this);fullProgress.setMax(1000);fullProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.up_progress_bar)));fullProgress.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));fullProgress.setContentDescription(getString(R.string.seek));panel.addView(fullProgress,new LinearLayout.LayoutParams(-1,dp(48)));
-        fullProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int value,boolean user){}});
-        fullTime=text("",12,MUTED);fullTime.setGravity(Gravity.CENTER);panel.addView(fullTime);
-        LinearLayout controls=horizontal();controls.setGravity(Gravity.CENTER);controls.setPadding(0,dp(14),0,0);controls.addView(icon("shuffle",R.string.shuffle,()->PlaybackService.command(this,"shuffle")));controls.addView(icon("previous",R.string.previous,()->PlaybackService.command(this,"previous")));
-        fullToggle=icon("play",R.string.play,()->PlaybackService.command(this,"toggle"));fullToggle.filled=true;LinearLayout.LayoutParams big=new LinearLayout.LayoutParams(dp(60),dp(60));big.leftMargin=dp(12);big.rightMargin=dp(12);controls.addView(fullToggle,big);
-        controls.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")));controls.addView(icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat")));panel.addView(controls);
-        nowPlaying.setContentView(box);nowPlaying.show();nowPlaying.getWindow().setLayout(-1,-1);nowPlaying.getWindow().setStatusBarColor(BG);nowPlaying.getWindow().setNavigationBarColor(BG);updatePlayer();
-        main.removeCallbacks(lyricTick);main.post(lyricTick);
-    }
-    private void showLyricsMode(){
-        if(fullCover==null)return;
-        fullCover.setVisibility(lyricsShown?View.GONE:View.VISIBLE);lyricScroll.setVisibility(lyricsShown?View.VISIBLE:View.GONE);
-        lyricChip.setBackground(round(lyricsShown?PRIMARY:MUTED_BG,17));lyricChip.setTextColor(lyricsShown?ON_PRIMARY:TEXT);
-        if(lyricsShown){lyricAt=-1;followLyrics();}
+        Track track=PlaybackService.current;if(track==null||wide!=null)return;
+        if(landscape){showWide();return;}
+        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);nowPlaying=dialog;
+        buildPlayer(true);dialog.setContentView(wide);
+        Window w=dialog.getWindow();w.setLayout(-1,-1);w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.BLACK));
+        // The picture runs under the status and navigation bars; the player keeps clear of them.
+        if(Build.VERSION.SDK_INT>=30)w.setDecorFitsSystemWindows(false);w.setStatusBarColor(Color.TRANSPARENT);w.setNavigationBarColor(Color.TRANSPARENT);
+        dialog.setOnDismissListener(d->{if(nowPlaying==d){nowPlaying=null;clearPlayer();}});
+        dialog.show();startPlayer();
     }
     /** The desktop's Spotify lyrics; other sources have none yet. */
     private void loadLyrics(Track track){
-        String key=track.key();if(key.equals(lyricKey))return;lyricKey=key;lyricStarts=new long[0];lyricSynced=false;lyricAt=-1;
+        String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricSynced=false;lyricAt=-1;
         if(!track.source.equals("spotify")){lyricMessage(R.string.lyrics_spotify_only);return;}
         lyricMessage(R.string.lyrics_loading);
         String directory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath();
@@ -669,13 +1293,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         lyricBox.removeAllViews();lyricSynced=result.optBoolean("synced");lyricStarts=new long[lines.length()];lyricAt=-1;
         for(int i=0;i<lines.length();i++){
             JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
-            TextView row=text(line.optString("text"),20,lyricSynced?MUTED:TEXT);row.setTypeface(interBold);row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
+            TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():TEXT);row.setTypeface(interBold);row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
             // A timed line plays from its start when tapped, as on the desktop.
-            if(lyricSynced)row.setOnClickListener(v->{PlaybackService.seek(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
+            if(lyricSynced&&view().getBoolean("lyric_tap",true))row.setOnClickListener(v->{PlaybackService.seek(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
             lyricBox.addView(row,new LinearLayout.LayoutParams(-1,-2));
         }
         followLyrics();
     }
+    /** Lines not being sung; sideways they fade further back, as on the desktop. */
+    private int lyricDim(){return wide!=null?0x55FFFFFF:MUTED;}
     /** Lights the line being sung and keeps it in the middle; between status updates the time runs on. */
     private void followLyrics(){
         if(lyricBox==null||!lyricSynced||lyricStarts.length==0||lyricBox.getChildCount()!=lyricStarts.length)return;
@@ -684,10 +1310,233 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         long at=lastPosition+(PlaybackService.playing&&!PlaybackService.loading?Math.min(now-lastPositionAt,3000):0);
         int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+150)line=i;else break;}
         if(line==lyricAt)return;
-        if(lyricAt>=0&&lyricAt<lyricBox.getChildCount())((TextView)lyricBox.getChildAt(lyricAt)).setTextColor(MUTED);
+        if(lyricAt>=0&&lyricAt<lyricBox.getChildCount())((TextView)lyricBox.getChildAt(lyricAt)).setTextColor(lyricDim());
         lyricAt=line;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
         TextView row=(TextView)lyricBox.getChildAt(line);row.setTextColor(TEXT);
-        if(lyricsShown)lyricScroll.post(()->lyricScroll.smoothScrollTo(0,Math.max(0,row.getTop()+row.getHeight()/2-lyricScroll.getHeight()/2)));
+        if(wide!=null&&view().getBoolean("lyric_follow",true))lyricScroll.post(()->lyricScroll.smoothScrollTo(0,Math.max(0,row.getTop()+row.getHeight()/2-lyricScroll.getHeight()/2)));
+    }
+    // ---- Turned sideways: the desktop's full screen player ---------------------------------------------
+    /** Sideways, Sonora shows the desktop's full screen player: the cover and its controls on the left, the queue or
+     *  the lyrics on the right, or the cover alone. The portrait window waits underneath for the phone to turn back. */
+    private FrameLayout wide;
+    private ImageView wideBackdrop,wideCover;
+    private TextView wideTitle,wideArtist,wideFrom,wideTo;
+    private SeekBar wideSeek;
+    private Glyph wideHeart,wideToggle,wideShuffle,wideRepeat,wideShrink;
+    private LinearLayout wideControls,wideSwitch,wideQueue;
+    private FrameLayout wideRight;
+    private ScrollView wideQueueScroll;
+    private WaveView wideWave;
+    private LinearLayout wideGroup,head;
+    private ImageView headCover;
+    private TextView headTitle,headArtist;
+    private final Glyph[] wideModes=new Glyph[3];
+    private String wideKey="",wideQueueDrawn="";
+    /** A light colour taken from the cover, for the progress, the heart and what is switched on. */
+    private int accent;
+    private static final String[] WIDE_MODES={"cover","lyrics","queue"};
+    private final Runnable wideIdle=()->setWideIdle(true);
+    private static final float IDLE_GROW=1.12f;
+    /** Whether the cover view has put its controls away. */
+    private boolean wideHidden;
+    /** The cover view puts its controls away five seconds after they were last used. */
+    private void awaitIdle(){main.removeCallbacks(wideIdle);if(wide!=null&&wideMode().equals("cover")&&idleHide())main.postDelayed(wideIdle,5000);}
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        boolean sideways=config.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        if(sideways==landscape)return;
+        // The window is built again for the new shape; a full screen player that was open opens again in it.
+        boolean open=wide!=null;
+        if(nowPlaying!=null){Dialog upright=nowPlaying;nowPlaying=null;clearPlayer();upright.dismiss();}
+        else if(wide!=null){frame.removeView(wide);clearPlayer();}
+        rebuild();
+        if(open)openNowPlaying();
+    }
+    private String wideMode(){String v=getSharedPreferences("view",0).getString("wide_mode","queue");return Arrays.asList(WIDE_MODES).contains(v)?v:"queue";}
+    private void showWide(){
+        // The upright player closes first; its dismissal, which comes later, then leaves the new player alone.
+        if(nowPlaying!=null){Dialog upright=nowPlaying;nowPlaying=null;clearPlayer();upright.dismiss();}
+        buildPlayer(false);frame.addView(wide,new FrameLayout.LayoutParams(-1,-1));systemBars(false);startPlayer();
+    }
+    private void hideWide(){if(wide!=null)frame.removeView(wide);clearPlayer();systemBars(!landscape);root.requestApplyInsets();updatePlayer();}
+    private void clearPlayer(){main.removeCallbacks(wideIdle);wideHidden=false;wide=null;head=null;wideShrink=null;lyricBox=null;lyricScroll=null;lyricKey="";}
+    private void startPlayer(){drawWideMode();updatePlayer();main.removeCallbacks(lyricTick);main.post(lyricTick);}
+    /** Builds the full screen player into `wide`. Sideways the cover and controls sit left of the lyrics or queue;
+     *  upright they stack, and the lyrics or queue take the cover's place under a small heading. */
+    private void buildPlayer(boolean upright){
+        accent=Color.WHITE;wideKey="";wideQueueDrawn="";lyricKey="";
+        // Using the controls keeps them up; a tap on the cover view's picture shows or puts away the controls.
+        wide=new FrameLayout(this){@Override public boolean onInterceptTouchEvent(MotionEvent e){if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&!wideHidden)awaitIdle();return false;}};
+        wide.setOnClickListener(v->{if(wideMode().equals("cover"))setWideIdle(!wideHidden,true);});wide.setSoundEffectsEnabled(false);
+        wide.setBackgroundColor(Color.BLACK);
+        // The cover, blurred and darkened, fills the background as on the desktop.
+        wideBackdrop=new ImageView(this);wideBackdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        wide.addView(wideBackdrop,new FrameLayout.LayoutParams(-1,-1));
+        View shade=new View(this);shade.setBackground(new GradientDrawable(upright?GradientDrawable.Orientation.TOP_BOTTOM:GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0x99000000,0xC0000000}));wide.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        // The desktop's wave runs along the bottom, behind everything else.
+        wideWave=new WaveView(this);wideWave.setOnFailure(this::waveFailed);wideWave.setLive(waveLive());wide.addView(wideWave,new FrameLayout.LayoutParams(-1,dp(90),Gravity.BOTTOM));
+        LinearLayout body=upright?vertical():horizontal();body.setPadding(dp(20),dp(10),dp(20),dp(10));wide.addView(body,new FrameLayout.LayoutParams(-1,-1));
+        // The background runs under the bars and the camera; what is on it stays clear of them.
+        body.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){var bars=insets.getInsets(WindowInsets.Type.displayCutout()|(upright?WindowInsets.Type.systemBars():0));v.setPadding(dp(20)+bars.left,dp(10)+bars.top,dp(20)+bars.right,dp(10)+bars.bottom);}return insets;});
+        var metrics=getResources().getDisplayMetrics();
+        int cover=upright?Math.min(metrics.widthPixels-dp(64),Math.round(metrics.heightPixels*0.42f)):Math.max(dp(110),Math.min(metrics.widthPixels,metrics.heightPixels)-dp(165));
+        // The cover with its title: the part that moves to the middle and grows when the controls step aside.
+        wideGroup=vertical();wideGroup.setGravity(Gravity.CENTER);
+        wideCover=artwork(null);wideCover.setBackground(round(MUTED_BG,14));wideGroup.addView(wideCover,new LinearLayout.LayoutParams(cover,cover));
+        LinearLayout titleRow=horizontal();titleRow.setGravity(Gravity.CENTER);titleRow.setPadding(dp(36),dp(12),0,0);
+        wideTitle=text("",upright?21:19,TEXT);wideTitle.setTypeface(interBold);wideTitle.setSingleLine(true);wideTitle.setEllipsize(TextUtils.TruncateAt.END);wideTitle.setMaxWidth(upright?cover-dp(48):cover);titleRow.addView(wideTitle);
+        wideHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);titleRow.addView(wideHeart,new LinearLayout.LayoutParams(dp(36),dp(36)));
+        wideGroup.addView(titleRow);
+        wideArtist=text("",13,MUTED);wideArtist.setSingleLine(true);wideArtist.setEllipsize(TextUtils.TruncateAt.END);wideArtist.setGravity(Gravity.CENTER);wideArtist.setMaxWidth(cover+dp(40));wideGroup.addView(wideArtist);
+        wideControls=vertical();wideControls.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER);seekRow.setPadding(0,dp(6),0,0);
+        wideFrom=text("0:00",11,MUTED);wideFrom.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(wideFrom,new LinearLayout.LayoutParams(dp(38),-2));
+        wideSeek=new SeekBar(this);wideSeek.setMax(1000);wideSeek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));wideSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));wideSeek.setContentDescription(getString(R.string.seek));
+        wideSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int value,boolean user){if(user)wideFrom.setText(clock(PlaybackService.duration*value/1000));}});
+        seekRow.addView(wideSeek,upright?new LinearLayout.LayoutParams(0,dp(28),1):new LinearLayout.LayoutParams(cover+dp(40),dp(28)));
+        wideTo=text("0:00",11,MUTED);seekRow.addView(wideTo,new LinearLayout.LayoutParams(dp(38),-2));wideControls.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout buttons=horizontal();buttons.setGravity(Gravity.CENTER);int size=upright?48:40;
+        wideShuffle=icon("shuffle",R.string.shuffle,()->PlaybackService.command(this,"shuffle"));buttons.addView(wideShuffle,new LinearLayout.LayoutParams(dp(48),dp(size)));
+        buttons.addView(icon("previous",R.string.previous,()->PlaybackService.command(this,"previous")),new LinearLayout.LayoutParams(dp(48),dp(size)));
+        wideToggle=icon("play",R.string.play,()->{requestNotificationPermission();PlaybackService.command(this,"toggle");});buttons.addView(wideToggle,new LinearLayout.LayoutParams(dp(56),dp(size)));
+        buttons.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")),new LinearLayout.LayoutParams(dp(48),dp(size)));
+        wideRepeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));buttons.addView(wideRepeat,new LinearLayout.LayoutParams(dp(48),dp(size)));
+        wideControls.addView(buttons);
+        wideRight=new FrameLayout(this);
+        wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(56));wideQueueScroll.addView(wideQueue);
+        wideRight.addView(wideQueueScroll,new FrameLayout.LayoutParams(-1,-1));
+        lyricScroll=new ScrollView(this);lyricScroll.setVerticalScrollBarEnabled(false);lyricBox=vertical();lyricScroll.addView(lyricBox);
+        // The line being sung sits in the middle, so the lyrics pad half their own height above and below.
+        lyricScroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int h=b-t;if(h!=ob-ot&&lyricBox!=null)lyricBox.setPadding(dp(4),h/2-dp(20),dp(12),h/2);});
+        wideRight.addView(lyricScroll,new FrameLayout.LayoutParams(-1,-1));
+        // The view switch: the cover alone, the lyrics or the queue.
+        wideSwitch=horizontal();wideSwitch.setPadding(dp(3),dp(3),dp(3),dp(3));GradientDrawable ring=round(0x40000000,12);ring.setStroke(dp(1),0x30FFFFFF);wideSwitch.setBackground(ring);
+        int[] labels={R.string.cover_view,R.string.lyrics,R.string.queue};String[] glyphs={"album","lyrics","queue"};
+        for(int i=0;i<3;i++){String mode=WIDE_MODES[i];wideModes[i]=icon(glyphs[i],labels[i],()->{getSharedPreferences("view",0).edit().putString("wide_mode",mode).apply();drawWideMode();});wideSwitch.addView(wideModes[i],new LinearLayout.LayoutParams(dp(42),dp(34)));}
+        if(upright){
+            LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(icon("close",R.string.close_video,()->{if(nowPlaying!=null)nowPlaying.dismiss();}));
+            TextView label=text(getString(R.string.now_playing),13,MUTED);label.setGravity(Gravity.CENTER);top.addView(label,new LinearLayout.LayoutParams(0,dp(44),1));
+            top.addView(new View(this),new LinearLayout.LayoutParams(dp(44),dp(44)));body.addView(top);
+            // With the lyrics or the queue up, the song shows as a small heading instead of the big cover.
+            head=horizontal();head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(0,dp(8),0,dp(8));
+            headCover=artwork(null);head.addView(headCover,new LinearLayout.LayoutParams(dp(52),dp(52)));
+            LinearLayout names=vertical();names.setPadding(dp(14),0,0,0);
+            headTitle=text("",16,TEXT);headTitle.setTypeface(interBold);headTitle.setSingleLine(true);headTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(headTitle);
+            headArtist=text("",13,MUTED);headArtist.setSingleLine(true);headArtist.setEllipsize(TextUtils.TruncateAt.END);headArtist.setPadding(0,dp(4),0,0);names.addView(headArtist);
+            head.addView(names,new LinearLayout.LayoutParams(0,-2,1));body.addView(head);
+            FrameLayout middle=new FrameLayout(this);middle.addView(wideGroup,new FrameLayout.LayoutParams(-1,-1));middle.addView(wideRight,new FrameLayout.LayoutParams(-1,-1));
+            body.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
+            body.addView(wideControls,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout.LayoutParams switchAt=new LinearLayout.LayoutParams(-2,-2);switchAt.gravity=Gravity.CENTER_HORIZONTAL;switchAt.topMargin=dp(10);body.addView(wideSwitch,switchAt);
+        }else{
+            LinearLayout left=vertical();left.setGravity(Gravity.CENTER);left.addView(wideGroup);left.addView(wideControls);
+            body.addView(left,new LinearLayout.LayoutParams(0,-1,1));
+            LinearLayout.LayoutParams rightParams=new LinearLayout.LayoutParams(0,-1,1);rightParams.leftMargin=dp(16);body.addView(wideRight,rightParams);
+            // The view switch, then the button back to the library, in the bottom right corner as on the desktop.
+            LinearLayout corner=horizontal();corner.setGravity(Gravity.CENTER_VERTICAL);corner.addView(wideSwitch);
+            wideShrink=icon("minimize",R.string.exit_full_screen,this::hideWide);wideShrink.tint=Color.WHITE;
+            LinearLayout.LayoutParams shrinkAt=new LinearLayout.LayoutParams(dp(40),dp(40));shrinkAt.leftMargin=dp(10);corner.addView(wideShrink,shrinkAt);
+            FrameLayout.LayoutParams cornerAt=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);cornerAt.setMargins(0,0,dp(14),dp(10));wide.addView(corner,cornerAt);
+        }
+    }
+    private void toggleFavoriteNow(){Track t=PlaybackService.current;if(t!=null){library.toggleFavorite(t);showRows();updatePlayer();}}
+    private void systemBars(boolean show){
+        if(Build.VERSION.SDK_INT<30)return;
+        // Sideways the picture reaches under the camera too, as it does with the phone upright.
+        WindowManager.LayoutParams attributes=getWindow().getAttributes();attributes.layoutInDisplayCutoutMode=show?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;getWindow().setAttributes(attributes);
+        WindowInsetsController bars=getWindow().getInsetsController();if(bars==null)return;
+        if(show)bars.show(WindowInsets.Type.systemBars());
+        else{bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);bars.hide(WindowInsets.Type.systemBars());}
+    }
+    private void drawWideMode(){
+        if(wide==null)return;String mode=wideMode();
+        for(int i=0;i<3;i++){boolean on=mode.equals(WIDE_MODES[i]);wideModes[i].active=on;wideModes[i].setBackground(on?round(0x33FFFFFF,9):selectable());wideModes[i].invalidate();}
+        wideRight.setVisibility(mode.equals("cover")?View.GONE:View.VISIBLE);
+        if(head!=null){head.setVisibility(mode.equals("cover")?View.GONE:View.VISIBLE);wideGroup.setVisibility(mode.equals("cover")?View.VISIBLE:View.GONE);}
+        wideQueueScroll.setVisibility(mode.equals("queue")?View.VISIBLE:View.GONE);lyricScroll.setVisibility(mode.equals("lyrics")?View.VISIBLE:View.GONE);
+        if(mode.equals("lyrics")){lyricAt=-1;followLyrics();}
+        wideWave.setPlaying(PlaybackService.playing&&mode.equals("cover")&&waveOn());
+        setWideIdle(false);
+    }
+    /** The cover view puts its controls away a few seconds into a song, leaving the cover alone, as the desktop does. */
+    private void setWideIdle(boolean idle){setWideIdle(idle,false);}
+    /** A tap puts the controls away (`asked`) even with the song paused; on their own they go only while it plays. */
+    private void setWideIdle(boolean idle,boolean asked){
+        if(wide==null)return;main.removeCallbacks(wideIdle);
+        boolean hide=idle&&wideMode().equals("cover")&&(asked||PlaybackService.playing);wideHidden=hide;
+        for(View v:wideShrink==null?new View[]{wideControls,wideSwitch}:new View[]{wideControls,wideSwitch,wideShrink}){
+            v.animate().cancel();
+            if(hide)v.animate().alpha(0).setDuration(400).withEndAction(()->v.setVisibility(View.INVISIBLE));
+            else{v.setVisibility(View.VISIBLE);v.animate().alpha(1).setDuration(200);}
+        }
+        // With the controls away the cover and its title move to the middle of the screen and grow a little, as on
+        // the desktop; they go back when the controls return.
+        wideGroup.animate().cancel();
+        if(hide){int[] at=new int[2],frame=new int[2];wideGroup.getLocationInWindow(at);wide.getLocationInWindow(frame);
+            float top=at[1]-frame[1]-wideGroup.getTranslationY()+wideGroup.getHeight()*(1-wideGroup.getScaleY())/2;
+            float shift=wide.getHeight()/2f-(top+wideGroup.getHeight()/2f);
+            wideGroup.animate().translationY(shift).scaleX(IDLE_GROW).scaleY(IDLE_GROW).setDuration(500);}
+        else wideGroup.animate().translationY(0).scaleX(1).scaleY(1).setDuration(250);
+        if(!hide)awaitIdle();
+    }
+    private void updateWide(){
+        Track track=PlaybackService.current;boolean has=track!=null;
+        wideTitle.setText(has?track.title:getString(R.string.nothing_playing));wideArtist.setText(has?track.artist:"");
+        String key=has?track.key():"";
+        if(!key.equals(wideKey)){wideKey=key;if(has){Artwork.load(this,wideCover,track,io);if(headCover!=null)Artwork.load(this,headCover,track,io);paintWide(track);loadLyrics(track);}}
+        if(head!=null){headTitle.setText(wideTitle.getText());headArtist.setText(wideArtist.getText());}
+        boolean liked=has&&library.favorite(track);wideHeart.kind=liked?"heart_filled":"heart";wideHeart.tint=liked?accent:0;wideHeart.setVisibility(has?View.VISIBLE:View.GONE);((View)wideHeart.getParent()).setPadding(has?dp(36):0,dp(10),0,0);wideHeart.invalidate();
+        wideToggle.kind=toggle.kind;wideToggle.setContentDescription(toggle.getContentDescription());wideToggle.invalidate();
+        wideShuffle.active=PlaybackService.shuffle;wideShuffle.tint=PlaybackService.shuffle?accent:0;wideShuffle.invalidate();
+        wideRepeat.active=PlaybackService.repeat>0;wideRepeat.single=PlaybackService.repeat==2;wideRepeat.tint=PlaybackService.repeat>0?accent:0;wideRepeat.invalidate();
+        long duration=PlaybackService.duration;wideSeek.setEnabled(has&&duration>0&&!PlaybackService.loading);
+        if(!seeking){wideSeek.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);wideFrom.setText(clock(PlaybackService.position));wideTo.setText(clock(duration));}
+        // The wave shows with the cover alone, as on the desktop, and only while a song plays.
+        wideWave.setColor(accent);wideWave.setPlaying(PlaybackService.playing&&wideMode().equals("cover")&&waveOn());
+        // With the setting on, the screen stays lit while a song plays in the full screen player.
+        boolean awake=keepAwake()&&PlaybackService.playing;if(wide.getKeepScreenOn()!=awake)wide.setKeepScreenOn(awake);
+        drawWideQueue();
+    }
+    /** Takes the background and the accent from the cover, as the desktop does. */
+    private void paintWide(Track track){
+        io.execute(()->{
+            Bitmap cover=Artwork.bitmap(this,track);if(cover==null)return;
+            int average=Bitmap.createScaledBitmap(cover,1,1,true).getPixel(0,0);
+            // Shrunk to a few pixels and stretched back, the cover blurs once per song instead of on every frame.
+            Bitmap blurred=Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(cover,10,10,true),40,40,true),320,320,true);float[] hsv=new float[3];Color.colorToHSV(average,hsv);
+            hsv[1]=hsv[1]<0.08f?0:Math.max(0.3f,Math.min(0.55f,hsv[1]));hsv[2]=0.92f;int color=Color.HSVToColor(hsv);
+            main.post(()->{if(wide==null||!track.key().equals(wideKey))return;accent=color;wideBackdrop.setImageBitmap(backdropOn()?blurred:null);
+                wideSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(color));wideQueueDrawn="";updatePlayer();});
+        });
+    }
+    private void drawWideQueue(){wideQueueDrawn=drawQueue(wideQueue,wideQueueScroll,wideQueueDrawn,accent);}
+    /** The desktop's queue: the song before, the one playing, then what comes next. Returns what it drew, so the
+     *  same queue is not drawn twice. */
+    private String drawQueue(LinearLayout box,ScrollView holder,String before,int highlight){
+        List<Track> queue=PlaybackService.queue();Track now=PlaybackService.current;int at=-1;
+        for(int i=0;i<queue.size();i++)if(now!=null&&queue.get(i).key().equals(now.key())){at=i;break;}
+        String drawn=queue.size()+"|"+at+"|"+(now==null?"":now.key())+"|"+PlaybackService.shuffle+"|"+highlight;
+        if(drawn.equals(before))return before;box.removeAllViews();
+        if(queue.isEmpty()){TextView t=text(getString(R.string.queue_empty),14,MUTED);t.setPadding(dp(12),dp(30),0,0);box.addView(t);return drawn;}
+        if(at>0)queueRow(box,queue,at-1,false,highlight).setAlpha(0.55f);
+        if(at>=0){queueLabel(box,R.string.now_playing);queueRow(box,queue,at,true,highlight);}
+        queueLabel(box,PlaybackService.shuffle?R.string.queue_shuffled:R.string.up_next);
+        for(int i=at+1;i<Math.min(queue.size(),at+81);i++)queueRow(box,queue,i,false,highlight);
+        holder.post(()->holder.scrollTo(0,0));return drawn;
+    }
+    private void queueLabel(LinearLayout box,int label){TextView t=text(getString(label),11,MUTED);t.setTypeface(interBold);t.setPadding(dp(8),dp(14),0,dp(6));box.addView(t);}
+    private View queueRow(LinearLayout box,List<Track> queue,int index,boolean current,int highlight){
+        Track track=queue.get(index);
+        LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(8),dp(5));
+        row.addView(artwork(track),new LinearLayout.LayoutParams(dp(38),dp(38)));
+        LinearLayout names=vertical();names.setPadding(dp(12),0,0,0);
+        TextView title=text(track.title,14,current?highlight:TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);if(current)title.setTypeface(interBold);names.addView(title);
+        TextView artist=text(track.artist,12,MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);names.addView(artist);
+        row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        row.setClickable(true);row.setFocusable(true);row.setBackground(current&&box==sideQueue?round(ROW_ACTIVE,6):selectable());row.setContentDescription(track.title+"，"+track.artist);
+        row.setOnClickListener(v->{if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}PlaybackService.play(this,queue,index);});
+        box.addView(row,new LinearLayout.LayoutParams(-1,-2));return row;
     }
     private void importMusic(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)
@@ -716,7 +1565,23 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void afterImport(){searchNotice="";source="all";drawActions();open("songs");}
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},12);}
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){super.onRequestPermissionsResult(code,permissions,grants);if(code==PERMISSION){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)scan();else toast(R.string.permission_denied);}}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){super.onRequestPermissionsResult(code,permissions,grants);
+        boolean granted=grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED;
+        if(code==PERMISSION){if(granted)scan();else toast(R.string.permission_denied);}
+        else if(code==MICROPHONE){
+            getSharedPreferences("view",0).edit().putBoolean("wave_live",granted).apply();
+            if(!granted)toast(R.string.wave_live_denied);
+            applyWaveLive();if(page.equals("settings"))showRows();
+        }
+    }
+    // ---- Settings ------------------------------------------------------------------------------------
+    private static final int MICROPHONE=13;
+    private boolean waveFailedShown;
+    /** Whether the wave follows the sound itself; that needs the microphone permission, which Android asks for to
+     *  read what the phone plays. Nothing is recorded or sent anywhere. */
+    private boolean waveLive(){return getSharedPreferences("view",0).getBoolean("wave_live",false)&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}
+    private void applyWaveLive(){if(wideWave!=null)wideWave.setLive(waveLive());}
+    private void waveFailed(){if(!waveFailedShown){waveFailedShown=true;toast(R.string.wave_live_failed);}}
     /** Shows the service's YouTube player page while a YouTube song plays; the page itself lives in the service. */
     private void showVideo(){
         if(videoPanel==null)return;
@@ -731,7 +1596,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(!track.title.contentEquals(videoTitle.getText()))videoTitle.setText(track.title);
         if(page.getParent()!=videoPanel){
             if(page.getParent() instanceof android.view.ViewGroup parent)parent.removeView(page);
-            int height=Math.round((getResources().getDisplayMetrics().widthPixels-dp(32))*9f/16f);
+            int width=!landscape?getResources().getDisplayMetrics().widthPixels-dp(32):queueOpen()?dp(QUEUE_WIDTH-24):pageWidth()-dp(32);
+            int height=Math.round(width*9f/16f);if(landscape&&!queueOpen())height=Math.min(height,dp(150));
             page.setBackground(round(Color.BLACK,8));page.setClipToOutline(true);
             videoPanel.addView(page,new LinearLayout.LayoutParams(-1,height));
         }
@@ -746,11 +1612,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
-    private void handleIntent(Intent intent){if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
+    private void handleIntent(Intent intent){if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
     @Override protected void onResume(){super.onResume();foreground=true;if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();}
     @Override protected void onPause(){foreground=false;PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
-    @Override public void onBackPressed(){if(page.equals("detail")){goBack();return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")){goBack();return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
     @Override protected void onDestroy(){PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
     private void toast(int message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -769,12 +1635,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private TextView button(LinearLayout parent,int label,Runnable action,boolean primary){TextView b=pill(label,primary,action);b.setTextSize(12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(40));lp.topMargin=dp(8);parent.addView(b,lp);return b;}
     private Glyph icon(String kind,int label,Runnable action){Glyph v=new Glyph(kind);v.setContentDescription(getString(label));v.setClickable(true);v.setFocusable(true);v.setBackground(selectable());v.setOnClickListener(w->action.run());v.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));return v;}
     private static String clock(long ms){long seconds=Math.max(0,ms/1000);return String.format(Locale.ROOT,"%d:%02d",seconds/60,seconds%60);}
-    private static int glyphResource(String key){return switch(key){case "play"->R.drawable.up_play;case "pause"->R.drawable.up_pause;case "previous"->R.drawable.up_previous;case "next"->R.drawable.up_next;case "shuffle"->R.drawable.up_shuffle;case "repeat"->R.drawable.up_repeat;case "repeat_one"->R.drawable.up_repeat_one;case "search"->R.drawable.up_search;case "close"->R.drawable.up_close;case "menu"->R.drawable.up_menu;case "queue"->R.drawable.up_queue;case "user"->R.drawable.up_user;case "heart"->R.drawable.up_heart;case "heart_filled"->R.drawable.up_heart_filled;case "home"->R.drawable.up_home;case "history"->R.drawable.up_history;case "music"->R.drawable.up_music;case "album"->R.drawable.up_album;case "artist"->R.drawable.up_artist;case "sidebar"->R.drawable.up_sidebar;case "back"->R.drawable.up_back;case "forward"->R.drawable.up_forward;case "more"->R.drawable.up_more;default->R.drawable.up_settings;};}
+    private static int glyphResource(String key){return switch(key){case "play"->R.drawable.up_play;case "pause"->R.drawable.up_pause;case "previous"->R.drawable.up_previous;case "next"->R.drawable.up_next;case "shuffle"->R.drawable.up_shuffle;case "repeat"->R.drawable.up_repeat;case "repeat_one"->R.drawable.up_repeat_one;case "search"->R.drawable.up_search;case "close"->R.drawable.up_close;case "menu"->R.drawable.up_menu;case "queue"->R.drawable.up_queue;case "user"->R.drawable.up_user;case "heart"->R.drawable.up_heart;case "heart_filled"->R.drawable.up_heart_filled;case "home"->R.drawable.up_home;case "history"->R.drawable.up_history;case "music"->R.drawable.up_music;case "album"->R.drawable.up_album;case "artist"->R.drawable.up_artist;case "sidebar"->R.drawable.up_sidebar;case "back"->R.drawable.up_back;case "forward"->R.drawable.up_forward;case "more"->R.drawable.up_more;case "lyrics"->R.drawable.up_lyrics;case "external"->R.drawable.up_external;case "maximize"->R.drawable.up_maximize;case "minimize"->R.drawable.up_minimize;default->R.drawable.up_settings;};}
     /** A frame as tall as it is wide, for cover cards. */
     private static final class Square extends FrameLayout{Square(Context c){super(c);}@Override protected void onMeasure(int w,int h){super.onMeasure(w,w);}}
     /** Consistent scalable vector controls, with touch targets and announced button names. */
     private final class Glyph extends View {
-        String kind;boolean active=false,single=false,filled=false;String rendered="";android.graphics.drawable.Drawable drawable;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        String kind;boolean active=false,single=false,filled=false;int tint=0;String rendered="";android.graphics.drawable.Drawable drawable;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         Glyph(String kind){super(MainActivity.this);this.kind=kind;}
         @Override public CharSequence getAccessibilityClassName(){return "android.widget.Button";}
         @Override protected void onDraw(Canvas c){
@@ -782,6 +1648,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(!rendered.equals(key)){drawable=getDrawable(glyphResource(key)).mutate();rendered=key;}
             int size=dp(filled?22:20),left=(getWidth()-size)/2,top=(getHeight()-size)/2;
             if(filled){paint.setColor(PRIMARY);float r=Math.min(getWidth(),getHeight())/2f;c.drawCircle(getWidth()/2f,getHeight()/2f,r,paint);drawable.setTint(ON_PRIMARY);}
+            else if(tint!=0)drawable.setTint(tint);
             else drawable.setTint(active||kind.equals("play")||kind.equals("pause")||kind.equals("sidebar")||kind.equals("back")||kind.equals("heart_filled")?TEXT:MUTED);
             drawable.setBounds(left,top,left+size,top+size);drawable.draw(c);
             if(active&&!filled&&(kind.equals("shuffle")||kind.equals("repeat"))){paint.setColor(TEXT);c.drawCircle(getWidth()/2f,top+size+dp(4),dp(2),paint);}

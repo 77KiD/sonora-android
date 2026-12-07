@@ -15,7 +15,7 @@ import java.util.concurrent.Executor;
 final class Artwork {
     private static final LruCache<String,Bitmap> CACHE=new LruCache<>(16384){@Override protected int sizeOf(String key,Bitmap b){return b.getByteCount()/1024;}};
     /** Image CDNs the synced Spotify and YouTube Music libraries point at; nothing else is fetched. */
-    private static final Set<String> HOSTS=Set.of("i.scdn.co","mosaic.scdn.co","image-cdn-fa.spotifycdn.com","image-cdn-ak.spotifycdn.com",
+    private static final Set<String> HOSTS=Set.of("avatars.githubusercontent.com","i.scdn.co","mosaic.scdn.co","image-cdn-fa.spotifycdn.com","image-cdn-ak.spotifycdn.com",
         "i.ytimg.com","lh3.googleusercontent.com","yt3.googleusercontent.com","yt3.ggpht.com");
     static void load(Context context,ImageView image,Track track,Executor worker){
         String key=track.source+":"+track.id;image.setTag(R.id.artwork_key,track.id+"|"+track.artwork);
