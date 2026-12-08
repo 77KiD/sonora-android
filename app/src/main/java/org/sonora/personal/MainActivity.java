@@ -1017,7 +1017,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         long left=PlaybackService.sleepAt==0?0:Math.max(1,(PlaybackService.sleepAt-SystemClock.elapsedRealtime()+59_999)/60_000);
         settingRow(getString(R.string.sleep_timer),getString(R.string.sleep_timer_detail),valueChevron(left==0?getString(R.string.off):getString(R.string.sleep_left,(int)left)),this::chooseSleep);
         settingRow(getString(R.string.keep_awake),getString(R.string.keep_awake_detail),toggleSwitch(keepAwake(),on->view().edit().putBoolean("keep_awake",on).apply()),null);
-        settingRow(getString(R.string.show_video),getString(R.string.show_video_detail),toggleSwitch(videoShown(),on->{view().edit().putBoolean("show_video",on).apply();showVideo();}),null);
+        settingRow(getString(R.string.show_video),getString(R.string.show_video_detail),toggleSwitch(videoShown(),on->{view().edit().putBoolean("show_video",on).apply();PlaybackService.videoMode();showVideo();}),null);
     }
     private void chooseSleep(){
         int[] minutes={0,15,30,45,60,90};String[] names=new String[minutes.length];
@@ -1602,6 +1602,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
         if(code==992){if(result==RESULT_OK)restoreYouTube();return;}
         if(code!=IMPORT||result!=RESULT_OK||data==null)return;
@@ -1683,7 +1684,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();}
+    @Override protected void onResume(){super.onResume();foreground=true;if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    private static boolean remoteAsked;
+    /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
+    private void askSpotifyRemote(){
+        if(remoteAsked||SpotifyRemote.authorized(this)||!new java.io.File(getNoBackupFilesDir(),"spotify").isDirectory())return;
+        main.postDelayed(()->{if(alive&&foreground&&!remoteAsked){remoteAsked=true;SpotifyRemote.authorize(this);}},1500);
+    }
     @Override protected void onPause(){foreground=false;PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
     @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")){goBack();return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}

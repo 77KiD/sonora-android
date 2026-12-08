@@ -228,6 +228,29 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
         .await??;
         return Ok(json!({"tracks":found.into_iter().filter_map(track).collect::<Vec<_>>()}));
     }
+    if command == "yt_stream" {
+        // The desktop's way to play a YouTube song: the audio stream itself, with no video and no player page.
+        let api = if data["session"].as_u64().is_some() {
+            youtube(data)?
+        } else {
+            Arc::new(YtMusic::anonymous())
+        };
+        let id = data["id"].as_str().context("video missing")?;
+        let format = tokio::time::timeout(Duration::from_secs(45), api.best_audio(id))
+            .await
+            .context("yt_stream_timeout")??;
+        return Ok(json!({
+            "url": format.url,
+            "itag": format.itag,
+            "mime": format.mime,
+            "codec": format.codec,
+            "bitrate": format.bitrate,
+            "length": format.content_length,
+            "loudness": format.loudness_db,
+            "duration": format.duration.map(|d| d.as_millis() as u64),
+            "user_agent": format.user_agent,
+        }));
+    }
     if command == "yt_radio" {
         // The desktop's track station: YouTube Music's automix after the seed, with the
         // continuation that keeps it going past the first panel.

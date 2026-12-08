@@ -1,0 +1,185 @@
+package org.sonora.personal;
+
+import android.content.Context;
+import android.media.MediaDataSource;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * A YouTube song as the desktop Sonora plays it: the audio stream itself, with no video and no player page.
+ * The native library (ytmusic) names the stream; this class downloads it the way the desktop's ranged download
+ * does. The stream host answers a range of a mebibyte at full speed, so the file is asked for a mebibyte at a
+ * time; a range that stalls is asked for again from the byte it stopped at, and a url the host refuses is
+ * renewed once. A song that has arrived whole is kept (the desktop's vault), so playing it again asks YouTube
+ * for nothing.
+ */
+final class YouTubeAudio extends MediaDataSource {
+    /** How much one request asks for. */
+    private static final int CHUNK=1024*1024;
+    /** How long a request or a read may go without a byte before the range is asked for again. */
+    private static final int STALL=8000;
+    /** How many times in a row the same byte may be asked for before the stream gives up. */
+    private static final int RETRIES=3;
+    /** How long a read waits for bytes that are on their way. */
+    private static final long PATIENCE=15000;
+    /** A song longer than this is not held in memory; it plays in the player page instead. */
+    private static final long LONGEST=64L*1024*1024;
+    /** How much the kept songs may take up before the oldest are dropped. */
+    private static final long VAULT_LIMIT=300L*1024*1024;
+
+    /** What plays: a kept file, or a stream arriving. */
+    static final class Song {
+        final File file;final YouTubeAudio stream;final float gain;final int bitrate;
+        Song(File file,YouTubeAudio stream,float gain,int bitrate){this.file=file;this.stream=stream;this.gain=gain;this.bitrate=bitrate;}
+        void close(){if(stream!=null)stream.close();}
+    }
+
+    private static File vault(Context context){File dir=new File(context.getCacheDir(),"youtube-audio");dir.mkdirs();return dir;}
+    private static String safe(String id){return id.replaceAll("[^A-Za-z0-9_-]","");}
+    /** A louder song is brought down to the reference level; a quieter one is never raised, as nothing says how far it can go. */
+    private static float gain(double loudnessDb){return loudnessDb>0?(float)Math.pow(10,-loudnessDb/20):1f;}
+
+    /** Opens a song: from the vault when it is kept there, else from the stream host. Not for the main thread. */
+    static Song open(Context context,String id)throws Exception{
+        File dir=vault(context),kept=new File(dir,safe(id)+".m4a"),facts=new File(dir,safe(id)+".json");
+        if(kept.isFile()&&kept.length()>0){
+            double loudness=0;int bitrate=0;
+            try{JSONObject f=new JSONObject(new String(java.nio.file.Files.readAllBytes(facts.toPath()),"UTF-8"));loudness=f.optDouble("loudness",0);bitrate=f.optInt("bitrate");}catch(Exception ignored){}
+            kept.setLastModified(System.currentTimeMillis());
+            Log.i("Sonora","youtube audio from the vault "+id);
+            return new Song(kept,null,gain(loudness),bitrate);
+        }
+        JSONObject format=resolve(id);
+        long length=format.optLong("length");
+        if(length<=0||length>LONGEST)throw new IOException("youtube_stream_length");
+        double loudness=format.isNull("loudness")?0:format.optDouble("loudness",0);
+        YouTubeAudio stream=new YouTubeAudio(id,format.getString("url"),format.optString("user_agent"),(int)length,kept,facts,
+            new JSONObject().put("loudness",loudness).put("bitrate",format.optInt("bitrate")).put("itag",format.optInt("itag")).toString());
+        Log.i("Sonora","youtube audio "+id+" itag "+format.optInt("itag")+" "+format.optString("codec")+" "+format.optInt("bitrate")+"bps "+length+" bytes");
+        return new Song(null,stream,gain(loudness),format.optInt("bitrate"));
+    }
+    private static JSONObject resolve(String id)throws Exception{
+        JSONObject data=new JSONObject().put("id",id);
+        // Signed in, the account's own stream is there for songs a guest is refused; a guest asks first, as it needs no token.
+        try{return NativeBridge.INSTANCE.call("yt_stream",data);}
+        catch(Exception refused){
+            long session=YouTubeAccount.live;if(session==0)throw refused;
+            return NativeBridge.INSTANCE.call("yt_stream",data.put("session",session));
+        }
+    }
+    /** Drops the oldest kept songs once the vault is over its size. */
+    private static void trim(File dir){
+        File[] files=dir.listFiles((d,name)->name.endsWith(".m4a"));if(files==null)return;
+        long total=0;for(File f:files)total+=f.length();
+        if(total<=VAULT_LIMIT)return;
+        java.util.Arrays.sort(files,(a,b)->Long.compare(a.lastModified(),b.lastModified()));
+        for(File f:files){if(total<=VAULT_LIMIT)break;total-=f.length();f.delete();new File(dir,f.getName().replace(".m4a",".json")).delete();}
+    }
+
+    private final String id,agent,factsText;private volatile String url;
+    private final int length,chunks;private final File kept,facts;
+    private final byte[] data;
+    /** How many bytes of each mebibyte have arrived. */
+    private final int[] filled;
+    private final Object lock=new Object();
+    /** The mebibyte the download goes on from: the start, or the one a read past the download waited for. */
+    private int cursor;
+    private volatile boolean closed;private volatile IOException failure;
+    private boolean renewed;
+
+    private YouTubeAudio(String id,String url,String agent,int length,File kept,File facts,String factsText){
+        this.id=id;this.url=url;this.agent=agent;this.length=length;this.kept=kept;this.facts=facts;this.factsText=factsText;
+        chunks=(length+CHUNK-1)/CHUNK;data=new byte[length];filled=new int[chunks];
+        Thread download=new Thread(this::download,"youtube-audio");download.setDaemon(true);download.start();
+    }
+    private int size(int chunk){return Math.min(CHUNK,length-chunk*CHUNK);}
+
+    /** The mebibyte to ask for next: the first that has not arrived from where the song is read, then the ones before it. */
+    private int next(){
+        synchronized(lock){
+            for(int i=0;i<chunks;i++){int c=(cursor+i)%chunks;if(filled[c]<size(c))return c;}
+            return -1;
+        }
+    }
+    private void download(){
+        int failures=0;
+        while(!closed){
+            int chunk=next();
+            if(chunk<0){keep();return;}
+            int have;synchronized(lock){have=filled[chunk];}
+            long start=(long)chunk*CHUNK+have,end=(long)chunk*CHUNK+size(chunk)-1;
+            HttpURLConnection connection=null;
+            try{
+                connection=(HttpURLConnection)new URL(url).openConnection();
+                connection.setConnectTimeout(STALL);connection.setReadTimeout(STALL);
+                connection.setRequestProperty("User-Agent",agent);connection.setRequestProperty("Accept-Encoding","identity");
+                connection.setRequestProperty("Origin","https://www.youtube.com");connection.setRequestProperty("Referer","https://www.youtube.com/");
+                connection.setRequestProperty("Range","bytes="+start+"-"+end);
+                int status=connection.getResponseCode();
+                if(status==403||status==404||status==410){
+                    // The host stopped serving this url: a fresh one of the same file is asked for, once.
+                    if(renewed)throw new Refused(status);
+                    renewed=true;JSONObject fresh=resolve(id);
+                    if(fresh.optLong("length")!=length)throw new Refused(status);
+                    url=fresh.getString("url");Log.i("Sonora","youtube audio url renewed for "+id);continue;
+                }
+                if(status!=206&&status!=200)throw new IOException("status "+status);
+                try(InputStream in=connection.getInputStream()){
+                    int at=(int)start,stop=(int)end+1,n;
+                    while(at<stop&&!closed&&(n=in.read(data,at,stop-at))>0){
+                        at+=n;
+                        synchronized(lock){filled[chunk]=at-chunk*CHUNK;lock.notifyAll();}
+                        failures=0;
+                    }
+                }
+            }catch(Refused refused){fail(new IOException("youtube_stream_refused"));return;}
+            catch(Exception e){
+                // The range is asked for again from the byte it stopped at.
+                if(++failures>=RETRIES){fail(new IOException("youtube_stream_stalled"));return;}
+                try{Thread.sleep(700);}catch(InterruptedException interrupted){return;}
+            }finally{if(connection!=null)connection.disconnect();}
+        }
+    }
+    private static final class Refused extends Exception{Refused(int status){super("refused "+status);}}
+    private void fail(IOException e){Log.w("Sonora","youtube audio failed: "+e.getMessage());failure=e;synchronized(lock){lock.notifyAll();}}
+    /** The whole song has arrived: it is kept, so playing it again asks YouTube for nothing. */
+    private void keep(){
+        if(closed)return;
+        try{
+            File part=new File(kept.getPath()+".part");
+            try(FileOutputStream out=new FileOutputStream(part)){out.write(data);}
+            try(FileOutputStream out=new FileOutputStream(facts)){out.write(factsText.getBytes("UTF-8"));}
+            if(part.renameTo(kept))trim(kept.getParentFile());
+        }catch(Exception e){Log.w("Sonora","youtube audio not kept: "+e);}
+    }
+
+    @Override public int readAt(long position,byte[] buffer,int offset,int size)throws IOException{
+        if(position>=length)return -1;
+        int at=(int)position,chunk=at/CHUNK,inside=at-chunk*CHUNK;
+        long deadline=System.currentTimeMillis()+PATIENCE;
+        synchronized(lock){
+            while(filled[chunk]<=inside){
+                if(closed)throw new IOException("closed");
+                if(failure!=null)throw failure;
+                // A seek past the download: the download goes on from here once the range in hand is in.
+                cursor=chunk;
+                long left=deadline-System.currentTimeMillis();
+                if(left<=0)throw new IOException("youtube_stream_timeout");
+                try{lock.wait(Math.min(left,500));}catch(InterruptedException e){throw new IOException("interrupted");}
+            }
+            int n=Math.min(size,filled[chunk]-inside);
+            System.arraycopy(data,at,buffer,offset,n);
+            return n;
+        }
+    }
+    @Override public long getSize(){return length;}
+    @Override public void close(){closed=true;synchronized(lock){lock.notifyAll();}}
+}

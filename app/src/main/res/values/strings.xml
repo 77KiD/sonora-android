@@ -178,7 +178,7 @@
     <string name="pinned">已固定</string>
     <string name="pin">固定</string>
     <string name="show_video">顯示 YouTube 影片畫面</string>
-    <string name="show_video_detail">關閉後 YouTube 歌曲只播放聲音，以最低畫質串流，較省流量和電量</string>
+    <string name="show_video_detail">關閉後 YouTube 歌曲只下載並播放聲音，不載入影片，較省流量和電量，聽過的歌再聽不需重新下載</string>
     <string name="previous_page">上一頁</string>
     <string name="next_page">下一頁</string>
     <string name="not_supported_yet">尚未支援</string>

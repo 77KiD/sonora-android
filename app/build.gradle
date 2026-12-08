@@ -12,3 +12,10 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes { release { minifyEnabled false } }
 }
+dependencies {
+    // Spotify's App Remote SDK (spotify/android-sdk v0.8.0) controls the official Spotify app on the phone.
+    implementation files('libs/spotify-app-remote-release-0.8.0.aar')
+    implementation 'com.google.code.gson:gson:2.11.0'
+    // Spotify's login library asks the user to let Sonora control the Spotify app, from Sonora's own window.
+    implementation 'com.spotify.android:auth:5.0.0'
+}
