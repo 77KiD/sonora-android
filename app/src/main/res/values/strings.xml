@@ -82,7 +82,7 @@
     <string name="lyrics_loading">正在載入歌詞…</string>
     <string name="no_lyrics">這首歌沒有歌詞</string>
     <string name="lyrics_failed">無法載入歌詞</string>
-    <string name="lyrics_spotify_only">目前只有 Spotify 歌曲能顯示歌詞</string>
+    <string name="lyrics_not_found">未找到歌詞</string>
     <string name="previous">上一首</string>
     <string name="next">下一首</string>
     <string name="widget_description">正在播放與最近播放</string>
@@ -98,6 +98,16 @@
     <string name="spotify_open_app">Spotify 歌曲由手機上的 Spotify App 播放。正在開啟 Spotify，返回 Sonora 後會自動開始播放。</string>
     <string name="spotify_app_offline">找不到手機上的 Spotify App。請開啟 Spotify 並登入同一個帳號，再回到 Sonora 播放。</string>
     <string name="spotify_app_missing">Spotify 歌曲需要官方 Spotify App 播放，請先安裝並登入 Spotify。</string>
+    <string name="play_devices">同步控制其他裝置</string>
+    <string name="this_phone">這支手機（不同步）</string>
+    <string name="device_playing">播放中：%1$s</string>
+    <string name="device_paused">已暫停：%1$s</string>
+    <string name="device_playing_now">播放中</string>
+    <string name="device_paused_now">已暫停</string>
+    <string name="sync_device_lost">已停止同步：該裝置已離線。</string>
+    <string name="sync_need_spotify">請先在「管理帳號」連結 Spotify 帳號。</string>
+    <string name="sync_no_devices">找不到其他裝置。請確認電腦上的 Sonora 已開啟並播放過 Spotify 歌曲。</string>
+    <string name="sync_devices_failed">無法讀取 Spotify 的裝置清單，請稍後再試。</string>
     <string name="playback_error">無法播放這首歌曲。請重試或選擇其他歌曲。</string>
     <string name="permission_denied">尚未取得音樂存取權限。你仍可使用「匯入音樂」選擇檔案。</string>
     <string name="import_failed">無法讀取所選檔案，請重新匯入。</string>
@@ -247,7 +257,7 @@
     <string name="lyric_size">正在播放文字大小</string>
     <string name="source_label">來源</string>
     <string name="lyric_source">歌詞來源</string>
-    <string name="lyric_source_detail">目前只有 Spotify 歌曲提供歌詞</string>
+    <string name="lyric_source_detail">Spotify 歌曲用 Spotify 的歌詞；其他歌曲用 LRCLIB 與 YouTube Music</string>
     <string name="sleep_timer">睡眠計時器</string>
     <string name="sleep_timer_detail">時間到就暫停播放</string>
     <string name="sleep_left">剩 %1$d 分鐘</string>

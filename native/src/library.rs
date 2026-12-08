@@ -15,6 +15,12 @@ pub async fn read(session: &Session, command: &str, data: &Value) -> Result<Valu
     if command == "spotify_lyrics" {
         return lyrics(session, data).await;
     }
+    if command == "spotify_home" {
+        return home(session, data).await;
+    }
+    if command == "playlist_page" && data["id"].as_str().is_some_and(|id| id.starts_with("spotify:album:")) {
+        return album(session, data["id"].as_str().unwrap_or_default()).await;
+    }
     if command == "spotify_radio" {
         // The desktop's track radio: Spotify's own station for the seed, in Spotify's order.
         let id = data["id"].as_str().context("track missing")?;
@@ -138,7 +144,151 @@ pub async fn read(session: &Session, command: &str, data: &Value) -> Result<Valu
         Ok(json!({"tracks":tracks,"next":next,"omitted":omitted}))
     }
 }
-async fn hydrate(session: &Session, ids: Vec<String>) -> Result<(Vec<Value>, usize)> {
+/// How many cards a shelf of the home page shows.
+const SHELF: usize = 12;
+
+fn picture(group: Option<&spotifyapis::proto::extended_metadata::ImageGroup>) -> String {
+    group
+        .and_then(|group| group.image.first())
+        .and_then(|image| image.file_id.as_ref())
+        .map(|bytes| format!("https://i.scdn.co/image/{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()))
+        .unwrap_or_default()
+}
+
+/// An album's songs, in the album's order, as a playlist's are read.
+async fn album(session: &Session, uri: &str) -> Result<Value> {
+    use spotifyapis::proto::extended_metadata::Album;
+    let data = tokio::time::timeout(
+        Duration::from_secs(30),
+        session.extended_metadata([(uri, ExtensionKind::AlbumV4)]),
+    )
+    .await.context("sync_stage_metadata")?.context("sync_stage_metadata")?;
+    let album = data
+        .get(&(ExtensionKind::AlbumV4, uri.to_owned()))
+        .context("album missing")?
+        .decode::<Album>()?;
+    let ids: Vec<String> = album
+        .disc
+        .iter()
+        .flat_map(|disc| &disc.track)
+        .filter_map(|track| track.gid.as_ref())
+        .filter_map(|gid| spotifyapis::id::base62(gid))
+        .map(|id| format!("spotify:track:{id}"))
+        .collect();
+    let (tracks, omitted) = hydrate(session, ids).await?;
+    Ok(json!({"tracks":tracks,"next":-1,"omitted":omitted}))
+}
+
+/// Spotify's own home page, as the desktop reads it: the shelves in Spotify's order, each card resolved to
+/// its name and picture in one catalogue batch.
+async fn home(session: &Session, data: &Value) -> Result<Value> {
+    use spotifyapis::proto::casita::{Heading, Shelf};
+    use spotifyapis::proto::extended_metadata::Album;
+    use spotifyapis::proto::list_read_service::Attributes;
+    fn uris(shelf: Shelf) -> Vec<String> {
+        shelf
+            .provided
+            .and_then(|provided| provided.items)
+            .into_iter()
+            .flat_map(|items| items.entries)
+            .map(|item| item.uri)
+            .filter(|uri| uri.starts_with("spotify:"))
+            .collect()
+    }
+    fn title(heading: Heading) -> String {
+        if let Some(text) = heading.text {
+            return text.text;
+        }
+        let Some(enriched) = heading.enriched else {
+            return heading
+                .with_description
+                .map(|heading| heading.title)
+                .or_else(|| heading.static_enriched.map(|heading| heading.text))
+                .unwrap_or_default();
+        };
+        enriched
+            .entities
+            .iter()
+            .enumerate()
+            .fold(enriched.template, |text, (index, entity)| text.replace(&format!("{{{index}}}"), &entity.name))
+    }
+    let zone = data["timezone"].as_str().filter(|zone| !zone.is_empty()).unwrap_or("UTC");
+    let response = tokio::time::timeout(Duration::from_secs(30), session.home(zone))
+        .await.context("spotify_home_timeout")?.context("spotify_home")?;
+    let feed = response.structure.context("spotify_home_empty")?;
+    let mut shelves: Vec<(String, Vec<String>)> = Vec::new();
+    for section in feed.sections {
+        if let Some(shelf) = section.shortcuts {
+            shelves.push((String::new(), uris(shelf)));
+        }
+        if let Some(mut shelf) = section.shelf {
+            let name = shelf.heading.take().map(title).unwrap_or_default();
+            shelves.push((name, uris(shelf)));
+        }
+    }
+    let kind = |uri: &str| match uri.strip_prefix("spotify:").and_then(|uri| uri.split_once(':')) {
+        Some(("playlist", _)) => Some(ExtensionKind::ListMetadataV2),
+        Some(("album", _)) => Some(ExtensionKind::AlbumV4),
+        Some(("track", _)) => Some(ExtensionKind::TrackV4),
+        _ => None,
+    };
+    let mut wanted: Vec<String> = Vec::new();
+    for (_, uris) in shelves.iter_mut() {
+        uris.retain(|uri| kind(uri).is_some());
+        uris.truncate(SHELF);
+        for uri in uris.iter() {
+            if !wanted.contains(uri) {
+                wanted.push(uri.clone());
+            }
+        }
+    }
+    let mut cards: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+    let songs: Vec<String> = wanted.iter().filter(|uri| uri.starts_with("spotify:track:")).cloned().collect();
+    if !songs.is_empty() {
+        for song in hydrate(session, songs).await?.0 {
+            if let Some(id) = song["id"].as_str().map(str::to_owned) {
+                cards.insert(id, json!({"kind":"track","track":song}));
+            }
+        }
+    }
+    let others: Vec<&String> = wanted.iter().filter(|uri| !uri.starts_with("spotify:track:")).collect();
+    for lot in others.chunks(80) {
+        let found = tokio::time::timeout(
+            Duration::from_secs(30),
+            session.extended_metadata(lot.iter().filter_map(|uri| Some((uri.as_str(), kind(uri)?)))),
+        )
+        .await.context("sync_stage_metadata")?.context("sync_stage_metadata")?;
+        for ((what, uri), raw) in found {
+            let card = match what {
+                ExtensionKind::ListMetadataV2 => raw.decode::<Attributes>().ok().filter(|list| !list.name.is_empty()).map(|list| {
+                    let owner = if list.owner_username == "spotify" { "Spotify".to_owned() } else { String::new() };
+                    json!({"kind":"playlist","id":uri,"title":list.name,"owner":owner,"source":"spotify","artwork":cover(&list).unwrap_or_default()})
+                }),
+                ExtensionKind::AlbumV4 => raw.decode::<Album>().ok().map(|album| {
+                    let artists = album.artist.iter().filter_map(|artist| artist.name.as_deref()).collect::<Vec<_>>().join(", ");
+                    json!({"kind":"album","id":uri,"title":album.name.clone().unwrap_or_default(),"owner":artists,"source":"spotify","artwork":picture(album.cover_group.as_ref())})
+                }),
+                _ => None,
+            };
+            if let Some(card) = card {
+                cards.insert(uri, card);
+            }
+        }
+    }
+    let sections: Vec<Value> = shelves
+        .into_iter()
+        .filter_map(|(name, uris)| {
+            let items: Vec<Value> = uris.iter().filter_map(|uri| cards.get(uri).cloned()).collect();
+            (!items.is_empty()).then(|| json!({"title":name,"items":items}))
+        })
+        .collect();
+    if sections.is_empty() {
+        bail!("spotify_home_empty");
+    }
+    Ok(json!({"sections":sections}))
+}
+
+pub(crate) async fn hydrate(session: &Session, ids: Vec<String>) -> Result<(Vec<Value>, usize)> {
     if ids.is_empty() {
         return Ok((Vec::new(), 0));
     }

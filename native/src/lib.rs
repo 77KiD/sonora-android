@@ -2,6 +2,7 @@
 mod library;
 mod connect;
 mod upstream;
+mod lyrics;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -195,12 +196,15 @@ fn dispatch(command: &str, data: Value) -> Result<Value> {
             log::warn!("connect: {command} failed: {text}");
         });
     }
+    if command == "lyrics" {
+        return runtime().block_on(lyrics::read(&data));
+    }
     if command.starts_with("yt_") || command.starts_with("spotify_oauth_") {
         return runtime().block_on(upstream::read(command, &data)).with_context(||match command{"yt_playlists"=>"sync_stage_playlists","yt_liked"=>"sync_stage_collection","yt_open"=>"sync_stage_session","yt_playlist"=>"sync_stage_playlist_items",_=>"sync_stage_request"});
     }
     if matches!(
         command,
-        "collection_page" | "playlists_page" | "playlist_page" | "spotify_radio" | "spotify_lyrics"
+        "collection_page" | "playlists_page" | "playlist_page" | "spotify_radio" | "spotify_lyrics" | "spotify_home"
     ) {
         return runtime().block_on(async {
             let session = upstream::spotify_session(&data).await.context("sync_stage_session")?;

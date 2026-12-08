@@ -35,6 +35,8 @@ final class YouTubeAccount {
     static String cookie(String header,String key){for(String part:header.split(";")){String[] pair=part.trim().split("=",2);if(pair.length==2&&pair[0].equals(key))return pair[1];}return "";}
     private JSONObject request(String command,JSONObject data)throws Exception{if(!ready)throw new java.io.IOException("Not signed in");return NativeBridge.INSTANCE.call(command,data.put("session",session));}
     List<Track> liked()throws Exception{return tracks(request("yt_liked",new JSONObject()).getJSONArray("tracks"));}
+    /** YouTube Music's own home page: its shelves, the account's when signed in. */
+    JSONObject home()throws Exception{JSONObject data=new JSONObject();if(ready)data.put("session",session);return NativeBridge.INSTANCE.call("yt_home",data);}
     List<Track> playlist(String id)throws Exception{return tracks(request("yt_playlist",new JSONObject().put("id",id)).getJSONArray("tracks"));}
     JSONArray playlists()throws Exception{
         JSONObject response=request("yt_playlists",new JSONObject());JSONArray lists=response.getJSONArray("playlists");

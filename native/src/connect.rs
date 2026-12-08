@@ -92,6 +92,9 @@ async fn send_play(link: &Link, connection: &str, target: &str, uri: &str, posit
 
 static LINK: Mutex<Option<Link>> = Mutex::const_new(None);
 static PLAYING: Plain<Option<Playing>> = Plain::new(None);
+/// The song a followed device plays, looked up once: a device steered by the desktop's Sonora names its song
+/// by id alone.
+static LOOKED: Plain<Option<(String, Value)>> = Plain::new(None);
 /// When `connect_status` last asked for the cluster itself.
 static PULLED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
@@ -517,6 +520,143 @@ pub async fn command(command: &str, data: &Value) -> Result<Value> {
                 "title": if ours { shot.title } else { String::new() },
                 "artist": if ours { shot.artist } else { String::new() },
                 "artwork": if ours { shot.artwork } else { String::new() },
+            }))
+        }
+        // ---- Another device of the account, followed and steered from this phone ----------------
+        // The account's devices on Spotify Connect, and which of them plays.
+        "connect_devices" => {
+            let directory = data["directory"].as_str().context("directory missing")?;
+            refresh(directory).await?;
+            let held = LINK.lock().await;
+            let link = held.as_ref().context("connect_closed")?;
+            let shot = link.latest.lock().map(|s| s.clone()).unwrap_or_default();
+            let phone = phone_app(&shot, data["model"].as_str().unwrap_or_default(), data["name"].as_str().unwrap_or_default());
+            let devices: Vec<Value> = shot
+                .devices
+                .iter()
+                .filter(|(id, _, kind, _, _)| *kind != DeviceType::Observer as i32 && *id != link.device)
+                .map(|(id, name, kind, _, _)| {
+                    json!({
+                        "id": id,
+                        "name": name,
+                        "kind": kind,
+                        "active": *id == shot.active,
+                        "phone": phone.as_deref() == Some(id.as_str()),
+                    })
+                })
+                .collect();
+            Ok(json!({
+                "devices": devices,
+                "title": shot.title,
+                "artist": shot.artist,
+                "playing": shot.playing,
+            }))
+        }
+        // Takes a device as the one the pause, resume, seek and skip commands go to, with the song it plays
+        // as its own; nothing is asked of the device itself.
+        "connect_follow" => {
+            let directory = data["directory"].as_str().context("directory missing")?;
+            let target = data["device"].as_str().context("device missing")?.to_owned();
+            refresh(directory).await?;
+            let held = LINK.lock().await;
+            let link = held.as_ref().context("connect_closed")?;
+            let shot = link.latest.lock().map(|s| s.clone()).unwrap_or_default();
+            if !shot.devices.iter().any(|(id, ..)| *id == target) {
+                bail!("spotify_device_offline");
+            }
+            if let Ok(mut playing) = PLAYING.lock() {
+                *playing = Some(Playing {
+                    target,
+                    uri: shot.track.clone(),
+                    seen: true,
+                    title: shot.title.clone(),
+                    position: 0,
+                    sent: now_ms(),
+                    resent: 0,
+                    queued: None,
+                });
+            }
+            Ok(json!({}))
+        }
+        // Lets the followed device go, without stopping it.
+        "connect_unfollow" => {
+            if let Ok(mut playing) = PLAYING.lock() {
+                playing.take();
+            }
+            Ok(json!({}))
+        }
+        "connect_skip" => {
+            if data["forward"].as_bool().unwrap_or(true) {
+                remote(async |device| device.next().await).await.map(|_| json!({}))
+            } else {
+                remote(async |device| device.previous().await).await.map(|_| json!({}))
+            }
+        }
+        // What the followed device plays now. The cluster is pushed as it changes; it is also asked for now
+        // and then, as a push can be lost while the phone sleeps.
+        "connect_watch" => {
+            let directory = data["directory"].as_str().context("directory missing")?;
+            let now = now_ms();
+            if now - PULLED.load(std::sync::atomic::Ordering::Relaxed) >= 10_000 {
+                PULLED.store(now, std::sync::atomic::Ordering::Relaxed);
+                if let Err(error) = refresh(directory).await {
+                    log::warn!("connect: cannot read the followed device's state: {error:#}");
+                }
+            }
+            let held = LINK.lock().await;
+            let link = held.as_ref().context("connect_closed")?;
+            let shot = link.latest.lock().map(|s| s.clone()).unwrap_or_default();
+            let target = PLAYING
+                .lock()
+                .ok()
+                .and_then(|playing| playing.as_ref().map(|playing| playing.target.clone()))
+                .context("connect_idle")?;
+            let online = shot.devices.iter().any(|(id, ..)| *id == target);
+            let active = shot.active == target;
+            let mut position = shot.position;
+            if shot.playing && shot.stamp > 0 {
+                position += (now_ms() - shot.stamp).max(0);
+            }
+            if shot.duration > 0 {
+                position = position.min(shot.duration);
+            }
+            let (mut title, mut artist, mut artwork) = (shot.title.clone(), shot.artist.clone(), shot.artwork.clone());
+            if active && !shot.track.is_empty() && title.is_empty() {
+                let known = LOOKED
+                    .lock()
+                    .ok()
+                    .and_then(|looked| looked.as_ref().filter(|(uri, _)| *uri == shot.track).map(|(_, song)| song.clone()));
+                let found = match known {
+                    Some(song) => Some(song),
+                    None => match crate::library::hydrate(&link.api, vec![shot.track.clone()]).await {
+                        Ok((songs, _)) => songs.into_iter().next(),
+                        Err(error) => {
+                            log::warn!("connect: cannot name the followed device's song: {error:#}");
+                            None
+                        }
+                    },
+                };
+                if let Some(song) = found {
+                    title = song["title"].as_str().unwrap_or_default().to_owned();
+                    artist = song["artist"].as_str().unwrap_or_default().to_owned();
+                    if artwork.is_empty() {
+                        artwork = song["artwork"].as_str().unwrap_or_default().to_owned();
+                    }
+                    if let Ok(mut looked) = LOOKED.lock() {
+                        *looked = Some((shot.track.clone(), song));
+                    }
+                }
+            }
+            Ok(json!({
+                "online": online,
+                "active": active,
+                "track": if active { shot.track } else { String::new() },
+                "title": if active { title } else { String::new() },
+                "artist": if active { artist } else { String::new() },
+                "artwork": if active { artwork } else { String::new() },
+                "playing": active && shot.playing,
+                "position": if active { position.max(0) } else { 0 },
+                "duration": if active { shot.duration } else { 0 },
             }))
         }
         _ => bail!("unknown command"),

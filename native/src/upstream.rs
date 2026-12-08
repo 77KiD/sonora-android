@@ -251,6 +251,110 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
             "user_agent": format.user_agent,
         }));
     }
+    if command == "yt_home" {
+        // The desktop's YouTube Music home: the shelves of YouTube's own home feed, followed through its
+        // continuations, with Quick picks lifted out and the shelf of music videos left out.
+        use ytmusic::nav::Nav as _;
+        use ytmusic::{Client, parse};
+        let api = if data["session"].as_u64().is_some() {
+            youtube(data)?
+        } else {
+            Arc::new(YtMusic::anonymous())
+        };
+        fn thumb(thumbnails: &[ytmusic::Thumbnail]) -> String {
+            thumbnails
+                .iter()
+                .find(|thumb| thumb.width >= 226)
+                .or_else(|| thumbnails.last())
+                .map(|thumb| thumb.url.clone())
+                .unwrap_or_default()
+        }
+        fn card(node: &Value) -> Option<Value> {
+            if let Some(list) = parse::two_row_playlist(node) {
+                return Some(json!({"kind":"playlist","id":list.id,"title":list.title,"owner":list.author.unwrap_or_default(),"source":"youtube","artwork":thumb(&list.thumbnails)}));
+            }
+            if let Some(album) = parse::two_row_album(node) {
+                let artists = album.artists.iter().map(|artist| artist.name.as_str()).collect::<Vec<_>>().join(", ");
+                return Some(json!({"kind":"album","id":album.browse_id,"title":album.title,"owner":artists,"source":"youtube","artwork":thumb(&album.thumbnails)}));
+            }
+            let song = parse::list_item_track(node).or_else(|| {
+                // A song shown as a card: its play button names the video.
+                let renderer = node.at(&["musicTwoRowItemRenderer"])?;
+                let page = renderer.str_at(&["navigationEndpoint", "browseEndpoint", "browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType"]);
+                if page.is_some() {
+                    return None;
+                }
+                let video = renderer.str_at(&["thumbnailOverlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "videoId"])?;
+                Some(ytmusic::Track {
+                    video_id: Some(video.to_owned()),
+                    title: renderer.run_text(&["title"])?,
+                    artists: parse::artist_runs(renderer.runs(&["subtitle"])),
+                    album: None,
+                    duration: None,
+                    thumbnails: parse::thumbnails(renderer),
+                    explicit: parse::explicit(renderer),
+                    available: true,
+                    kind: ytmusic::TrackKind::Song,
+                    set_video_id: None,
+                    liked: None,
+                    views: None,
+                })
+            })?;
+            Some(json!({"kind":"track","track":track(song)?}))
+        }
+        let mut quick: Vec<Value> = Vec::new();
+        let mut sections: Vec<Value> = Vec::new();
+        let mut answer = tokio::time::timeout(
+            Duration::from_secs(30),
+            api.execute("browse", Client::Music, json!({ "browseId": "FEmusic_home" })),
+        )
+        .await
+        .context("yt_home_timeout")??;
+        for page in 0..6 {
+            for shelf in parse::find_renderers(&answer, "musicCarouselShelfRenderer") {
+                let title = shelf.run_text(&["header", "musicCarouselShelfBasicHeaderRenderer", "title"]).unwrap_or_default();
+                if title == "Music videos for you" {
+                    continue;
+                }
+                let items: Vec<Value> = shelf.items(&["contents"]).iter().filter_map(card).collect();
+                if items.is_empty() {
+                    continue;
+                }
+                if title == "Quick picks" {
+                    quick = items.into_iter().filter_map(|item| item.get("track").cloned()).collect();
+                } else if !sections.iter().any(|there| there["title"] == title.as_str()) {
+                    sections.push(json!({"title":title,"items":items}));
+                }
+            }
+            let Some(token) = parse::find_renderers(&answer, "nextContinuationData")
+                .into_iter()
+                .find_map(|next| next.str_at(&["continuation"]))
+                .map(str::to_owned)
+            else {
+                break;
+            };
+            answer = match tokio::time::timeout(
+                Duration::from_secs(30),
+                api.execute("browse", Client::Music, json!({ "continuation": token })),
+            )
+            .await
+            {
+                Ok(Ok(next)) => next,
+                _ => {
+                    log::warn!("youtube: cannot load home page {}", page + 2);
+                    break;
+                }
+            };
+        }
+        // The shelves the desktop opens the page with come first.
+        for (to, name) in ["From your library", "Recaps"].iter().enumerate() {
+            if let Some(at) = sections.iter().position(|section| section["title"] == *name) {
+                let section = sections.remove(at);
+                sections.insert(to.min(sections.len()), section);
+            }
+        }
+        return Ok(json!({"quick_picks":quick,"sections":sections}));
+    }
     if command == "yt_radio" {
         // The desktop's track station: YouTube Music's automix after the seed, with the
         // continuation that keeps it going past the first panel.
@@ -321,9 +425,29 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
                 .as_str()
                 .context("playlist missing")?
                 .trim_start_matches("VL");
-            tokio::time::timeout(Duration::from_secs(90), api.playlist(id))
-                .await??
-                .tracks
+            if id.starts_with("MPRE") {
+                // An album of the home page: its songs carry no picture of their own, so they take the album's.
+                let detail = tokio::time::timeout(Duration::from_secs(90), api.album(id)).await??;
+                let cover = detail.album.thumbnails.clone();
+                let name = detail.album.title.clone();
+                detail
+                    .tracks
+                    .into_iter()
+                    .map(|mut song| {
+                        if song.thumbnails.is_empty() {
+                            song.thumbnails = cover.clone();
+                        }
+                        if song.album.is_none() {
+                            song.album = Some(ytmusic::AlbumRef { name: name.clone(), id: Some(id.to_owned()) });
+                        }
+                        song
+                    })
+                    .collect()
+            } else {
+                tokio::time::timeout(Duration::from_secs(90), api.playlist(id))
+                    .await??
+                    .tracks
+            }
         };
         return Ok(json!({"tracks":tracks.into_iter().filter_map(track).collect::<Vec<_>>()}));
     }

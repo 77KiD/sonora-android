@@ -30,6 +30,8 @@ final class SpotifyLibrary {
             int next=response.getInt("next");if(next<0)return tracks;if(next<=offset)throw new java.io.IOException("Repeated track page");offset=next;
         }throw new java.io.IOException("Track page limit");
     }
+    /** Spotify's own home page: its shelves, in its order. */
+    static JSONObject home(android.content.Context context)throws Exception{return call(context,"spotify_home",new JSONObject().put("timezone",java.util.TimeZone.getDefault().getID()));}
     private static JSONObject call(android.content.Context context,String command,JSONObject data)throws Exception{
         data.put("directory",new java.io.File(context.getNoBackupFilesDir(),"spotify").getAbsolutePath());
         JSONObject response=NativeBridge.INSTANCE.call(command,data);int omitted=response.optInt("omitted");if(omitted>0)SyncDiagnostics.record(context,"spotify","metadata","unavailable_items",omitted);return response;
