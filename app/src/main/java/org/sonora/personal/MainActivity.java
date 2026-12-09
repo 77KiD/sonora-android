@@ -131,6 +131,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         providerLabel=text("",13,MUTED);providerLabel.setPadding(dp(10),0,dp(10),0);providerLabel.setBackground(round(CARD,14));providerLabel.setOnClickListener(this::providers);providerLabel.setClickable(true);providerLabel.setFocusable(true);
         LinearLayout.LayoutParams chip=new LinearLayout.LayoutParams(-2,dp(30));chip.rightMargin=dp(4);
         if(landscape)header.addView(icon("search",R.string.search,this::openSearch));
+        // The remote for the computer sits by the account button once a computer is paired.
+        desktopKey=icon("monitor",R.string.desktop_remote,this::desktopRemote);desktopKey.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);header.addView(desktopKey);
         Glyph user=icon("user",R.string.accounts,()->{});user.setOnClickListener(this::accountMenu);header.addView(user);
         header.addView(icon("queue",R.string.queue,()->{if(landscape)toggleQueue();else showQueue();}));root.addView(header,new LinearLayout.LayoutParams(-1,dp(landscape?44:52)));
         root.addView(rule(BORDER));
@@ -922,7 +924,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout tools=horizontal();button(tools,R.string.copy_sync_diagnostics,()->SyncDiagnostics.copy(this),false);rows.addView(tools);
     }
     /** Each service's own mark, and the colour it takes while its music is the one showing. */
-    private static int brandMark(String kind){return switch(kind){case "youtube"->R.drawable.up_youtubemusic;case "spotify"->R.drawable.up_spotify;case "applemusic"->R.drawable.up_applemusic;case "tidal"->R.drawable.up_tidal;case "deezer"->R.drawable.up_deezer;case "jellyfin"->R.drawable.up_jellyfin;case "plex"->R.drawable.up_plex;case "subsonic"->R.drawable.up_subsonic;case "desktop"->R.drawable.up_maximize;default->R.drawable.up_music;};}
+    private static int brandMark(String kind){return switch(kind){case "youtube"->R.drawable.up_youtubemusic;case "spotify"->R.drawable.up_spotify;case "applemusic"->R.drawable.up_applemusic;case "tidal"->R.drawable.up_tidal;case "deezer"->R.drawable.up_deezer;case "jellyfin"->R.drawable.up_jellyfin;case "plex"->R.drawable.up_plex;case "subsonic"->R.drawable.up_subsonic;case "desktop"->R.drawable.up_monitor;default->R.drawable.up_music;};}
     private int brandColor(String kind){return switch(kind){case "youtube"->0xffff0033;case "spotify"->0xff1ed760;case "jellyfin"->0xffaa5cc3;case "plex"->0xffe5a00d;case "subsonic"->0xffff9a07;default->TEXT;};}
     /** A service as the desktop's card: its mark and name, solid once signed in and outlined darker while its music
      *  shows, dashed with "sign in" at its end while it waits for one. With no action it is a service this app
@@ -1015,6 +1017,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** The connection the computer pushes a song over. It is held only while this app is in front. */
     private java.net.Socket[] desktopWait;
+    private View desktopKey;
     private void awaitDesktop(){
         if(desktopWait!=null||!DesktopLink.paired(this))return;
         java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
@@ -1025,9 +1028,36 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         java.net.Socket socket;synchronized(open){socket=open[0];open[0]=null;}
         io.execute(()->{try{if(socket!=null)socket.close();}catch(Exception ignored){}});
     }
+    private boolean desktopSyncing;
+    /** Brings favorites and history in step with the computer, for the service the computer is on: its liked songs
+     *  become favorites here, favorites of that service here are liked there, and what played there joins the
+     *  history after this phone's own plays. Nothing is ever taken away on either side. */
+    private void syncDesktop(){
+        if(desktopSyncing)return;desktopSyncing=true;toast(R.string.desktop_syncing);
+        io.execute(()->{
+            try{
+                String[] source={null};
+                List<Track> liked=DesktopLink.listed(this,"favorites",source);
+                if(source[0]==null){later(R.string.desktop_sync_service);return;}
+                String service=source[0];
+                Set<String> there=new HashSet<>();for(Track t:liked)there.add(t.key());
+                List<Track> missing=new ArrayList<>();for(Track t:library.favorites(service))if(!there.contains(t.key()))missing.add(t);
+                int here=library.addFavorites(liked),sent=0,refused=0;
+                for(Track t:missing){
+                    String link=DesktopLink.link(t);if(link==null)continue;
+                    try{DesktopLink.likeThere(this,link);sent++;}
+                    catch(DesktopLink.Refused e){if(e.why.equals("unreachable")||e.why.equals("refused")||e.why.equals("locked"))throw e;refused++;}
+                }
+                int plays=library.addHistory(DesktopLink.listed(this,"history",source));
+                int a=here,b=sent,c=plays,d=refused;
+                main.post(()->{if(!alive)return;showRows();Toast.makeText(this,getString(R.string.desktop_synced,getString(sourceLabel(service)),a,b,c)+(d>0?getString(R.string.desktop_sync_refused,d):""),Toast.LENGTH_LONG).show();});
+            }catch(Exception e){later(desktopTrouble(e));}
+            finally{main.post(()->desktopSyncing=false);}
+        });
+    }
     private void desktopActions(){
         if(!DesktopLink.paired(this)){pairDesktop();return;}
-        choose(R.string.desktop_link,Arrays.asList(R.string.desktop_remote,R.string.desktop_take,R.string.desktop_send,R.string.desktop_unpair),Arrays.<Runnable>asList(this::desktopRemote,this::takeFromDesktop,this::sendToDesktop,()->{leaveDesktop();DesktopLink.forget(this);toast(R.string.desktop_unpaired);showRows();}));
+        choose(R.string.desktop_link,Arrays.asList(R.string.desktop_sync,R.string.desktop_unpair),Arrays.<Runnable>asList(this::syncDesktop,()->{leaveDesktop();DesktopLink.forget(this);toast(R.string.desktop_unpaired);desktopKey.setVisibility(View.GONE);showRows();}));
     }
     private static int desktopTrouble(Exception e){
         String why=e instanceof DesktopLink.Refused refused?refused.why:"";
@@ -1057,7 +1087,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 try{
                     DesktopLink.ask(at,typed,new JSONObject().put("playback","current-track"));
                     DesktopLink.keep(this,at,found[0].isEmpty()?at:found[0],typed);
-                    main.post(()->{if(!alive)return;shown.dismiss();toast(R.string.desktop_paired);showRows();if(foreground)awaitDesktop();});
+                    main.post(()->{if(!alive)return;shown.dismiss();toast(R.string.desktop_paired);desktopKey.setVisibility(View.VISIBLE);showRows();if(foreground)awaitDesktop();});
                 }catch(Exception e){main.post(()->{if(!alive)return;v.setEnabled(true);toast(desktopTrouble(e));});}
             });
         });
@@ -2336,7 +2366,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private TextView button(LinearLayout parent,int label,Runnable action,boolean primary){TextView b=pill(label,primary,action);b.setTextSize(12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(40));lp.topMargin=dp(8);parent.addView(b,lp);return b;}
     private Glyph icon(String kind,int label,Runnable action){Glyph v=new Glyph(kind);v.setContentDescription(getString(label));v.setClickable(true);v.setFocusable(true);v.setBackground(selectable());v.setOnClickListener(w->action.run());v.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));return v;}
     private static String clock(long ms){long seconds=Math.max(0,ms/1000);return String.format(Locale.ROOT,"%d:%02d",seconds/60,seconds%60);}
-    private static int glyphResource(String key){return switch(key){case "play"->R.drawable.up_play;case "pause"->R.drawable.up_pause;case "previous"->R.drawable.up_previous;case "next"->R.drawable.up_next;case "shuffle"->R.drawable.up_shuffle;case "repeat"->R.drawable.up_repeat;case "repeat_one"->R.drawable.up_repeat_one;case "search"->R.drawable.up_search;case "close"->R.drawable.up_close;case "menu"->R.drawable.up_menu;case "queue"->R.drawable.up_queue;case "user"->R.drawable.up_user;case "heart"->R.drawable.up_heart;case "heart_filled"->R.drawable.up_heart_filled;case "home"->R.drawable.up_home;case "history"->R.drawable.up_history;case "music"->R.drawable.up_music;case "album"->R.drawable.up_album;case "artist"->R.drawable.up_artist;case "sidebar"->R.drawable.up_sidebar;case "back"->R.drawable.up_back;case "forward"->R.drawable.up_forward;case "more"->R.drawable.up_more;case "lyrics"->R.drawable.up_lyrics;case "external"->R.drawable.up_external;case "maximize"->R.drawable.up_maximize;case "minimize"->R.drawable.up_minimize;default->R.drawable.up_settings;};}
+    private static int glyphResource(String key){return switch(key){case "monitor"->R.drawable.up_monitor;case "play"->R.drawable.up_play;case "pause"->R.drawable.up_pause;case "previous"->R.drawable.up_previous;case "next"->R.drawable.up_next;case "shuffle"->R.drawable.up_shuffle;case "repeat"->R.drawable.up_repeat;case "repeat_one"->R.drawable.up_repeat_one;case "search"->R.drawable.up_search;case "close"->R.drawable.up_close;case "menu"->R.drawable.up_menu;case "queue"->R.drawable.up_queue;case "user"->R.drawable.up_user;case "heart"->R.drawable.up_heart;case "heart_filled"->R.drawable.up_heart_filled;case "home"->R.drawable.up_home;case "history"->R.drawable.up_history;case "music"->R.drawable.up_music;case "album"->R.drawable.up_album;case "artist"->R.drawable.up_artist;case "sidebar"->R.drawable.up_sidebar;case "back"->R.drawable.up_back;case "forward"->R.drawable.up_forward;case "more"->R.drawable.up_more;case "lyrics"->R.drawable.up_lyrics;case "external"->R.drawable.up_external;case "maximize"->R.drawable.up_maximize;case "minimize"->R.drawable.up_minimize;default->R.drawable.up_settings;};}
     /** A frame as tall as it is wide, for cover cards. */
     private static final class Square extends FrameLayout{Square(Context c){super(c);}@Override protected void onMeasure(int w,int h){super.onMeasure(w,w);}}
     /** Consistent scalable vector controls, with touch targets and announced button names. */

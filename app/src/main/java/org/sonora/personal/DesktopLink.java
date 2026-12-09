@@ -137,6 +137,26 @@ final class DesktopLink {
         playback(context,"play");
     }
 
+    /** The computer's liked songs (`favorites`) or what played there lately (`history`), as songs of this phone's
+     *  own. Empty when its current service is one the phone does not share with it. `source[0]` is set to that
+     *  service, or to null. */
+    static java.util.List<Track> listed(Context context,String which,String[] source)throws IOException{
+        java.util.List<Track> tracks=new java.util.ArrayList<>();source[0]=null;
+        JSONObject value=ask(context,of("phone",which));JSONObject listed=value==null?null:value.optJSONObject("tracks");
+        if(listed==null)return tracks;
+        String provider=listed.optString("provider");JSONArray songs=listed.optJSONArray("tracks");
+        if(!provider.equals("spotify")&&!provider.equals("youtube"))return tracks;
+        source[0]=provider;
+        for(int i=0;songs!=null&&i<songs.length();i++){
+            JSONObject song=songs.optJSONObject(i);if(song==null||song.isNull("id"))continue;String id=song.optString("id");if(id.isEmpty())continue;
+            StringBuilder artists=new StringBuilder();JSONArray names=song.optJSONArray("artists");
+            for(int n=0;names!=null&&n<names.length();n++){if(n>0)artists.append(", ");artists.append(names.optString(n));}
+            tracks.add(new Track(provider.equals("spotify")?"spotify:track:"+id:id,song.optString("title"),artists.toString(),song.optString("album"),provider,song.optLong("duration")*1000,song.isNull("cover")?"":song.optString("cover")));
+        }
+        return tracks;
+    }
+    /** Has the computer like a song by its link, on the service it is signed in to. */
+    static void likeThere(Context context,String link)throws IOException{ask(context,of("phone",of("like",link)));}
     /** The link the desktop knows a song of the phone's by, or null when it cannot play it from one. */
     static String link(Track track){
         if(track.source.equals("spotify"))return track.id.startsWith("spotify:")?track.id:"spotify:track:"+track.id;

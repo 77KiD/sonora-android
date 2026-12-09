@@ -116,6 +116,20 @@ final class Library {
         forget();if(prefs.contains(key)) prefs.edit().remove(key).apply(); else prefs.edit().putString(key,track.json().toString()).apply();
         SonoraWidget.refresh(context);
     }
+    /** Makes every one of `tracks` a favorite that is not one yet, and says how many were new. */
+    synchronized int addFavorites(List<Track> tracks){
+        var prefs=context.getSharedPreferences("favorites",0);var edit=prefs.edit();int added=0;
+        for(Track track:tracks){String key=track.source+":"+track.id;if(prefs.contains(key))continue;edit.putString(key,track.json().toString());added++;}
+        if(added>0){forget();edit.apply();SonoraWidget.refresh(context);}
+        return added;
+    }
+    /** Puts plays from elsewhere after this phone's own, which stay on top, and says how many were new. */
+    synchronized int addHistory(List<Track> elsewhere){
+        List<Track> tracks=history("all");java.util.Set<String> held=new java.util.HashSet<>();for(Track t:tracks)held.add(t.key());
+        int added=0;for(Track t:elsewhere){if(tracks.size()>=100)break;if(held.add(t.key())){tracks.add(t);added++;}}
+        if(added>0){JSONArray a=new JSONArray();for(Track t:tracks)a.put(t.json());forget();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();}
+        return added;
+    }
     List<Track> favorites(String source) {
         List<Track> tracks=new ArrayList<>();
         for(Object value:context.getSharedPreferences("favorites",0).getAll().values()) try {
