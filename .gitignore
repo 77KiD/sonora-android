@@ -13,3 +13,6 @@ app/src/main/jniLibs/
 /sonora-zh-tw/
 /sonora-traditional-chinese.patch
 /.sonora-tools-online/
+
+# Local history backups: never committed
+*.bundle
