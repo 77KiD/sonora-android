@@ -253,7 +253,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             List<Track> found=new ArrayList<>();boolean failed=false;
             try{
                 if(provider.equals("local")){
-                    String term=query.toLowerCase(Locale.ROOT);for(Track track:library.all())if(track.source.equals("local")&&(track.title+" "+track.artist+" "+track.album).toLowerCase(Locale.ROOT).contains(term))found.add(track);
+                    String term=query.toLowerCase(Locale.ROOT);for(Track track:library.all())if((track.source.equals("local")||MediaServer.is(track.source))&&(track.title+" "+track.artist+" "+track.album).toLowerCase(Locale.ROOT).contains(term))found.add(track);
                 }else if(provider.equals("youtube"))found=YouTubeSearch.videoId(query)!=null?YouTubeSearch.search(query):youtube.search(query);
                 else{String id=spotifyId(query);if(id!=null)found.add(new Track(id,getString(R.string.spotify),"","","spotify",0));
                     else{JSONArray a=NativeBridge.INSTANCE.call("search",new JSONObject().put("query",query)).getJSONArray("tracks");for(int i=0;i<a.length();i++)found.add(Track.from(a.getJSONObject(i)));}}
@@ -306,15 +306,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private List<Track> sortSongs(List<Track> tracks){
         String sort=songSort();if(sort.equals("default"))return tracks;
         java.text.Collator words=java.text.Collator.getInstance(Locale.TRADITIONAL_CHINESE);words.setStrength(java.text.Collator.SECONDARY);
-        Comparator<Track> byTitle=(a,b)->words.compare(sortKey(a.title),sortKey(b.title));
+        // A name's place is worked out once for the whole sort: comparing thousands of songs asked for it at every
+        // comparison, which held the window up for seconds.
+        Map<String,java.text.CollationKey> places=new java.util.HashMap<>();
+        java.util.function.Function<String,java.text.CollationKey> place=name->places.computeIfAbsent(name,n->words.getCollationKey(sortKey(n)));
+        Comparator<Track> byTitle=Comparator.comparing(t->place.apply(t.title));
         Map<String,Long> added=sort.startsWith("added")?library.addedTimes(tracks):Map.of();
         Comparator<Track> byAdded=Comparator.comparingLong(t->added.getOrDefault(t.key(),0L));
         Comparator<Track> order=switch(sort){
             case "added_new"->byAdded.reversed();
             case "added_old"->byAdded;
             case "title_desc"->byTitle.reversed();
-            case "artist"->Comparator.<Track,String>comparing(t->sortKey(t.artist),words).thenComparing(byTitle);
-            case "album"->Comparator.<Track,String>comparing(t->sortKey(t.album),words).thenComparing(byTitle);
+            case "artist"->Comparator.<Track,java.text.CollationKey>comparing(t->place.apply(t.artist)).thenComparing(byTitle);
+            case "album"->Comparator.<Track,java.text.CollationKey>comparing(t->place.apply(t.album)).thenComparing(byTitle);
             case "duration"->Comparator.<Track>comparingLong(t->t.duration).thenComparing(byTitle);
             default->byTitle;
         };
@@ -324,7 +328,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         sorted.sort(order);return sorted;
     }
     /** Brackets, marks and emoji in front of a name do not decide where it sorts. */
-    private static String sortKey(String value){return value.trim().replaceFirst("^[\\p{P}\\p{S}\\p{M}\\p{Z}\\s\\p{Cf}]+","");}
+    private static final java.util.regex.Pattern LEADING=java.util.regex.Pattern.compile("^[\\p{P}\\p{S}\\p{M}\\p{Z}\\s\\p{Cf}]+");
+    private static String sortKey(String value){return LEADING.matcher(value.trim()).replaceFirst("");}
     private TextView sortButton(){
         String sort=songSort();int label=SORT_LABELS[Arrays.asList(SORTS).indexOf(sort)];
         TextView button=text(getString(R.string.sort_by,getString(label))+"  ▾",13,TEXT);button.setGravity(Gravity.CENTER);button.setPadding(dp(14),0,dp(14),0);
@@ -820,6 +825,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(int i=0;i<ids.length;i++){String id=ids[i];
             list.addView(menuRow(marks[i],brands[i],getString(labels[i]),source.equals(id),()->{window.dismiss();selectSource(id);}));
             if(i==0)list.addView(menuRule());}
+        for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))list.addView(menuRow(R.drawable.up_queue,TEXT,getString(MediaServer.label(kind)),source.equals(kind),()->{window.dismiss();selectSource(kind);}));
         window.showAsDropDown(anchor,0,dp(6),Gravity.END);
     }
     /** The card a menu opens in, as the desktop draws its pickers. */
@@ -829,7 +835,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));window.setElevation(dp(10));window.setOutsideTouchable(true);
         return window;
     }
-    private int sourceLabel(String provider){return switch(provider){case "spotify"->R.string.spotify;case "youtube"->R.string.youtube;case "local"->R.string.local;default->R.string.all_sources;};}
+    private int sourceLabel(String provider){return switch(provider){case "spotify"->R.string.spotify;case "youtube"->R.string.youtube;case "local"->R.string.local;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;case "subsonic"->R.string.subsonic;default->R.string.all_sources;};}
 
     // ---- Accounts and sync (unchanged behaviour) -------------------------------------------------
     private void accounts(){open("accounts");}
@@ -841,6 +847,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         int[] marks={R.drawable.up_queue,R.drawable.up_youtubemusic,R.drawable.up_spotify,R.drawable.up_music};int[] brands={TEXT,0xffff0033,0xff1ed760,TEXT};
         for(int i=0;i<ids.length;i++){String id=ids[i];
             list.addView(menuRow(marks[i],brands[i],getString(labels[i]),source.equals(id),()->{window.dismiss();selectSource(id);}));}
+        // A server the user has signed in to shows its music like any other service.
+        for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))list.addView(menuRow(R.drawable.up_queue,TEXT,getString(MediaServer.label(kind)),source.equals(kind),()->{window.dismiss();selectSource(kind);}));
         list.addView(menuRule());
         list.addView(menuRow(R.drawable.up_external,PlaybackService.following!=null?0xff1ed760:MUTED,getString(R.string.play_devices),PlaybackService.following!=null,()->{window.dismiss();playDevices();}));
         list.addView(menuRow(R.drawable.up_user,MUTED,getString(R.string.manage_accounts),false,()->{window.dismiss();open("accounts");}));
@@ -910,13 +918,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             who.addView(names);rows.addView(who);
         }
         List<View> cards=new ArrayList<>();
-        cards.add(serviceCard(R.string.youtube,"youtube",youtube.ready,youtube.ready?getString(source.equals("youtube")?R.string.in_use:R.string.signed_in):getString(R.string.sign_in),this::youtubeActions));
-        boolean spotify=account.ready;String spotifyState=spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):account.busy||account.awaitingAuth?getString(account.status):getString(R.string.sign_in);
-        cards.add(serviceCard(R.string.spotify,"spotify",spotify,spotifyState,this::spotifyActions));
+        cards.add(serviceCard(getString(R.string.youtube),"youtube",youtube.ready,source.equals("youtube"),youtube.ready?getString(source.equals("youtube")?R.string.in_use:R.string.signed_in):null,youtube.ready?null:getString(R.string.sign_in),this::youtubeActions));
+        boolean spotify=account.ready;
+        cards.add(serviceCard(getString(R.string.spotify),"spotify",spotify,source.equals("spotify"),spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):null,spotify?null:account.busy||account.awaitingAuth?getString(account.status):getString(R.string.sign_in),this::spotifyActions));
+        // The desktop's other services, in its order; the three this app cannot play yet say so.
+        String[][] others={{"Apple Music","applemusic"},{"Tidal","tidal"},{"Deezer","deezer"}};
+        for(String[] other:others)cards.add(serviceCard(other[0],other[1],false,false,getString(R.string.not_supported_yet),null,null));
+        for(String kind:MediaServer.KINDS){boolean on=MediaServer.ready(this,kind);cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),on?(source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind)):null,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
-        cards.add(serviceCard(R.string.local,"local",true,getString(R.string.song_count,local),this::localActions));
-        // The desktop's other services, shown greyed until this app can play them.
-        for(String other:new String[]{"Apple Music","TIDAL","Deezer","Jellyfin","Plex","Subsonic"})cards.add(unsupportedCard(other));
+        cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,this::localActions));
         grid(cards,columns(2,220),0);
         for(String provider:new String[]{"spotify","youtube"}){
             String status=getSharedPreferences(provider+"_library",0).getString("sync_status","");
@@ -925,30 +935,37 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TextView limitation=text(getString(R.string.youtube_login_limit),12,MUTED);limitation.setLineSpacing(0,1.2f);limitation.setPadding(dp(2),dp(16),0,dp(4));rows.addView(limitation);
         LinearLayout tools=horizontal();button(tools,R.string.copy_sync_diagnostics,()->SyncDiagnostics.copy(this),false);rows.addView(tools);
     }
-    /** A service as a card: solid once signed in, dashed while it waits for a sign in, as on the desktop. */
-    private View serviceCard(int label,String kind,boolean on,String state,Runnable action){
-        LinearLayout card=horizontal();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(14),dp(12),dp(12),dp(12));card.setMinimumHeight(dp(64));
-        GradientDrawable shape=round(on?CARD:BG,10);if(on)shape.setStroke(dp(1),BORDER);else shape.setStroke(dp(1),BORDER,dp(4),dp(3));card.setBackground(shape);
-        ImageView mark=new ImageView(this);mark.setImageDrawable(tinted(kind.equals("local")?R.drawable.up_music:kind.equals("youtube")?R.drawable.up_play:R.drawable.up_queue,on?TEXT:MUTED,18));card.addView(mark,new LinearLayout.LayoutParams(dp(22),dp(22)));
+    /** Each service's own mark, and the colour it takes while its music is the one showing. */
+    private static int brandMark(String kind){return switch(kind){case "youtube"->R.drawable.up_youtubemusic;case "spotify"->R.drawable.up_spotify;case "applemusic"->R.drawable.up_applemusic;case "tidal"->R.drawable.up_tidal;case "deezer"->R.drawable.up_deezer;case "jellyfin"->R.drawable.up_jellyfin;case "plex"->R.drawable.up_plex;case "subsonic"->R.drawable.up_subsonic;default->R.drawable.up_music;};}
+    private int brandColor(String kind){return switch(kind){case "youtube"->0xffff0033;case "spotify"->0xff1ed760;case "jellyfin"->0xffaa5cc3;case "plex"->0xffe5a00d;case "subsonic"->0xffff9a07;default->TEXT;};}
+    /** A service as the desktop's card: its mark and name, solid once signed in and outlined darker while its music
+     *  shows, dashed with "sign in" at its end while it waits for one. With no action it is a service this app
+     *  cannot play yet. */
+    private View serviceCard(String name,String kind,boolean on,boolean active,String state,String side,Runnable action){
+        LinearLayout card=horizontal();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setMinimumHeight(dp(68));
+        GradientDrawable shape=round(on?CARD:BG,12);if(on)shape.setStroke(dp(1),active?MUTED:BORDER);else shape.setStroke(dp(1),BORDER,dp(5),dp(4));card.setBackground(shape);
+        ImageView mark=new ImageView(this);mark.setImageDrawable(tinted(brandMark(kind),active?brandColor(kind):on?TEXT:MUTED,24));if(!on)mark.setAlpha(0.7f);card.addView(mark,new LinearLayout.LayoutParams(dp(26),dp(26)));
         LinearLayout names=vertical();names.setPadding(dp(12),0,dp(6),0);
-        TextView title=text(getString(label),14,on?TEXT:MUTED);title.setTypeface(interBold);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);names.addView(title);
-        TextView line=text(state,11,MUTED);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);line.setPadding(0,dp(3),0,0);names.addView(line);
+        TextView title=text(name,15,on?TEXT:MUTED);title.setTypeface(interBold);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);names.addView(title);
+        if(state!=null&&!state.isEmpty()){TextView line=text(state,11,MUTED);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);line.setPadding(0,dp(2),0,0);names.addView(line);}
         card.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        ImageView more=new ImageView(this);more.setImageDrawable(tinted(R.drawable.up_forward,MUTED,14));card.addView(more,new LinearLayout.LayoutParams(dp(14),dp(14)));
-        card.setClickable(true);card.setFocusable(true);card.setForeground(selectable());card.setContentDescription(getString(label)+"，"+state);card.setOnClickListener(v->action.run());
+        if(side!=null&&!side.isEmpty()){TextView end=text(side,13,MUTED);end.setSingleLine(true);card.addView(end);}
+        else if(active&&action!=null){ImageView more=new ImageView(this);more.setImageDrawable(tinted(R.drawable.up_external,TEXT,16));card.addView(more,new LinearLayout.LayoutParams(dp(18),dp(18)));}
+        card.setContentDescription(name+(state==null?"":"，"+state)+(side==null?"":"，"+side));
+        if(action!=null){card.setClickable(true);card.setFocusable(true);card.setForeground(selectable());card.setOnClickListener(v->action.run());}else card.setAlpha(0.75f);
         return card;
     }
-    /** A service the desktop plays and this app cannot yet: a grey card with no action. */
-    private View unsupportedCard(String name){
-        LinearLayout card=horizontal();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(14),dp(12),dp(12),dp(12));card.setMinimumHeight(dp(64));
-        GradientDrawable shape=round(MUTED_BG,10);shape.setStroke(dp(1),BORDER);card.setBackground(shape);card.setAlpha(0.5f);
-        ImageView mark=new ImageView(this);mark.setImageDrawable(tinted(R.drawable.up_music,MUTED,18));card.addView(mark,new LinearLayout.LayoutParams(dp(22),dp(22)));
-        LinearLayout names=vertical();names.setPadding(dp(12),0,dp(6),0);
-        TextView title=text(name,14,MUTED);title.setTypeface(interBold);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);names.addView(title);
-        TextView line=text(getString(R.string.not_supported_yet),11,MUTED);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);line.setPadding(0,dp(3),0,0);names.addView(line);
-        card.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        card.setContentDescription(name+"，"+getString(R.string.not_supported_yet));
-        return card;
+    /** The services in a row of marks, as the desktop's settings show them: in colour once signed in, grey until then. */
+    private View serviceMarks(){
+        LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
+        String[] kinds={"youtube","spotify","applemusic","tidal","deezer","jellyfin","plex","subsonic","local"};
+        for(String kind:kinds){
+            boolean on=kind.equals("youtube")?youtube.ready:kind.equals("spotify")?account.ready:kind.equals("local")||(MediaServer.is(kind)&&MediaServer.ready(this,kind));
+            ImageView mark=new ImageView(this);mark.setImageDrawable(tinted(brandMark(kind),on?brandColor(kind):MUTED,16));if(!on)mark.setAlpha(0.45f);
+            LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(dp(17),dp(17));at.leftMargin=dp(7);row.addView(mark,at);
+        }
+        ImageView more=new ImageView(this);more.setImageDrawable(tinted(R.drawable.up_forward,MUTED,14));LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(dp(14),dp(14));at.leftMargin=dp(8);row.addView(more,at);
+        return row;
     }
     /** Runs what was picked from a short list, each item with its action. */
     private void choose(int title,List<Integer> labels,List<Runnable> actions){
@@ -976,6 +993,64 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         choose(R.string.youtube,labels,actions);
     }
     private void localActions(){choose(R.string.local,Arrays.asList(R.string.scan_music,R.string.import_music),Arrays.asList(this::scan,this::importMusic));}
+    // ---- The user's own servers: Jellyfin, Plex, Subsonic ------------------------------------------------
+    private final java.util.Set<String> serverBusy=new java.util.HashSet<>();
+    private void serverActions(String kind){
+        if(!MediaServer.ready(this,kind)){serverLogin(kind);return;}
+        choose(MediaServer.label(kind),Arrays.asList(R.string.server_use,R.string.server_sync,R.string.server_logout),Arrays.<Runnable>asList(
+            ()->{selectSource(kind);open("home");},()->syncServer(kind),
+            ()->confirmSignOut(R.string.server_logout,()->{
+                if(PlaybackService.current!=null&&PlaybackService.current.source.equals(kind))PlaybackService.command(this,"stop");
+                MediaServer.forget(this,kind);library.synced(kind,Collections.emptyList());getSharedPreferences(kind+"_library",0).edit().clear().apply();loadPlaylists();
+                if(source.equals(kind))source="all";drawTabs();showRows();})));
+    }
+    private EditText field(int hint,int type){
+        EditText box=new EditText(this);box.setSingleLine(true);box.setTextSize(15);box.setHint(hint);box.setInputType(type);box.setTextColor(TEXT);box.setHintTextColor(MUTED);box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));return box;
+    }
+    /** The server's address and the account on it. The password goes to the server once, for its token, and is not kept. */
+    private void serverLogin(String kind){
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
+        int text=android.text.InputType.TYPE_CLASS_TEXT;
+        EditText address=field(R.string.server_address_hint,text|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        EditText user=field(kind.equals("plex")?R.string.server_plex_user:R.string.server_user,text|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText password=field(kind.equals("plex")?R.string.server_plex_password:R.string.server_password,text|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(address);form.addView(user);form.addView(password);
+        TextView note=text(getString(kind.equals("plex")?R.string.server_plex_note:R.string.server_note),12,MUTED);note.setLineSpacing(0,1.2f);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);
+        android.app.AlertDialog shown=dialog().setTitle(MediaServer.label(kind)).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.server_connect,null).show();
+        android.widget.Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+        go.setOnClickListener(v->{
+            String where=address.getText().toString().trim(),who=user.getText().toString(),secret=password.getText().toString();
+            if(where.isEmpty()||(secret.isEmpty()&&!kind.equals("jellyfin"))){toast(R.string.server_missing);return;}
+            go.setEnabled(false);go.setText(R.string.server_connecting);
+            io.execute(()->{
+                String failure=null;
+                try{MediaServer.connect(this,kind,where,who,secret);}catch(Exception e){failure=String.valueOf(e.getMessage());android.util.Log.w("Sonora","server sign in failed: "+e.getClass().getSimpleName());}
+                String failed=failure;
+                main.post(()->{
+                    if(!alive)return;
+                    if(failed!=null){go.setEnabled(true);go.setText(R.string.server_connect);toast(failed.equals("rejected")?R.string.server_rejected:R.string.server_failed);return;}
+                    shown.dismiss();showRows();syncServer(kind);
+                });
+            });
+        });
+    }
+    /** Reads every song and playlist on the server into the library, as the other services' sync does. */
+    private void syncServer(String kind){
+        if(!MediaServer.ready(this,kind)||!serverBusy.add(kind))return;
+        notice(getString(R.string.syncing_library));
+        io.execute(()->{
+            List<Track> songs=null;JSONArray lists=null;
+            try{songs=MediaServer.songs(this,kind);lists=MediaServer.playlists(this,kind);}catch(Exception e){android.util.Log.w("Sonora","server sync failed: "+e.getClass().getSimpleName()+" "+(e.getMessage()!=null&&e.getMessage().startsWith("HTTP ")?e.getMessage():""));}
+            List<Track> gotSongs=songs;JSONArray gotLists=lists;
+            main.post(()->{
+                serverBusy.remove(kind);if(!alive)return;notice("");
+                if(gotSongs==null||gotLists==null){toast(R.string.server_failed);return;}
+                library.synced(kind,gotSongs);getSharedPreferences(kind+"_library",0).edit().putString("playlists",gotLists.toString()).apply();loadPlaylists();
+                Toast.makeText(this,getString(R.string.server_synced,getString(MediaServer.label(kind)),gotSongs.size(),gotLists.length()),Toast.LENGTH_LONG).show();
+                drawTabs();showRows();
+            });
+        });
+    }
     private void confirmSignOut(int label,Runnable action){dialog().setTitle(label).setMessage(R.string.sign_out_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(label,(d,w)->action.run()).show();}
 
     // ---- Settings ------------------------------------------------------------------------------------
@@ -1005,8 +1080,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void generalSettings(){
         settingSection(R.string.service_providers);
         settingGroup(R.string.library);
-        List<String> signed=new ArrayList<>();if(youtube.ready)signed.add(getString(R.string.youtube));if(account.ready)signed.add(getString(R.string.spotify));
-        settingRow(getString(R.string.streaming_services),null,valueChevron(signed.isEmpty()?getString(R.string.signed_out):String.join("、",signed)),()->open("accounts"));
+        List<String> signed=new ArrayList<>();if(youtube.ready)signed.add(getString(R.string.youtube));if(account.ready)signed.add(getString(R.string.spotify));for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))signed.add(getString(MediaServer.label(kind)));
+        settingRow(getString(R.string.streaming_services),null,serviceMarks(),()->open("accounts"));
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         settingRow(getString(R.string.music_folder),getString(R.string.music_folder_detail),valueChevron(getString(R.string.song_count,local)),this::localActions);
         settingSection(R.string.settings_general);
@@ -1317,7 +1392,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void loadPlaylists(){
         playlists=new JSONArray();
-        for(String provider:new String[]{"spotify","youtube"})try{JSONArray lists=new JSONArray(getSharedPreferences(provider+"_library",0).getString("playlists","[]"));for(int i=0;i<lists.length();i++)playlists.put(lists.getJSONObject(i));}catch(Exception ignored){}
+        for(String provider:new String[]{"spotify","youtube","jellyfin","plex","subsonic"})try{JSONArray lists=new JSONArray(getSharedPreferences(provider+"_library",0).getString("playlists","[]"));for(int i=0;i<lists.length();i++)playlists.put(lists.getJSONObject(i));}catch(Exception ignored){}
     }
     private void syncSpotify(){if(spotifyBusy||!account.ready||account.busy)return;spotifyBusy=true;syncProvider(true);}
     private void syncYouTube(){if(youtubeBusy||!youtube.ready)return;youtubeBusy=true;syncProvider(false);}
@@ -1359,12 +1434,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });}catch(Exception e){main.post(()->{youtubeBusy=false;if(alive){drawActions();toast(R.string.youtube_read_failed);}});}});
     }
     private void loadPlaylist(JSONObject playlist){
-        boolean spotify=playlist.optString("source").equals("spotify");
-        if(spotify?!account.ready:!youtube.ready){accounts();return;}
+        String kind=playlist.optString("source");boolean spotify=kind.equals("spotify"),server=MediaServer.is(kind);
+        if(server?!MediaServer.ready(this,kind):spotify?!account.ready:!youtube.ready){accounts();return;}
         String owner=playlist.optString("owner");
         openDetail(getString(R.string.playlist_label),playlist.optString("title"),(owner.isEmpty()?"":owner+" · ")+getString(sourceLabel(playlist.optString("source"))),null,playlist.optString("artwork"),new ArrayList<>());
         int token=request;notice(getString(R.string.loading));
-        io.execute(()->{try{List<Track> tracks=spotify?SpotifyLibrary.playlist(this,playlist.getString("id")):youtube.playlist(playlist.getString("id"));main.post(()->{if(alive&&token==request){results=tracks;drawActions();showRows();}});}
+        io.execute(()->{try{List<Track> tracks=server?MediaServer.playlist(this,kind,playlist.getString("id")):spotify?SpotifyLibrary.playlist(this,playlist.getString("id")):youtube.playlist(playlist.getString("id"));main.post(()->{if(alive&&token==request){results=tracks;drawActions();showRows();}});}
             catch(Exception e){main.post(()->{if(alive&&token==request){searchNotice=getString(R.string.network_error);drawActions();}});}});
     }
 

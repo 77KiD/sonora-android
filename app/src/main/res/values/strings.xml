@@ -220,6 +220,25 @@
     <string name="manage_accounts">管理帳號</string>
     <string name="streaming_services">串流服務</string>
     <string name="in_use">使用中</string>
+    <string name="jellyfin" translatable="false">Jellyfin</string>
+    <string name="plex" translatable="false">Plex</string>
+    <string name="subsonic" translatable="false">Subsonic</string>
+    <string name="server_address_hint">伺服器位址，例如 http://192.168.1.10:8096</string>
+    <string name="server_user">使用者名稱</string>
+    <string name="server_password">密碼</string>
+    <string name="server_plex_user">Plex 帳號（電子郵件；用權杖登入時留空）</string>
+    <string name="server_plex_password">密碼，或伺服器的 X-Plex-Token</string>
+    <string name="server_note">密碼只用來向伺服器換取登入權杖，不會儲存。Subsonic 也適用於 Navidrome、Airsonic、Gonic 等相容伺服器。</string>
+    <string name="server_plex_note">填入帳號與密碼會透過 plex.tv 登入；開啟兩步驟驗證的帳號，請把驗證碼接在密碼後面，或改填權杖。密碼不會儲存。</string>
+    <string name="server_connect">連線</string>
+    <string name="server_connecting">連線中…</string>
+    <string name="server_missing">請填入伺服器位址與密碼</string>
+    <string name="server_rejected">帳號或密碼不正確</string>
+    <string name="server_failed">無法連線到伺服器，請確認位址與網路</string>
+    <string name="server_synced">%1$s：已同步 %2$d 首歌曲、%3$d 個播放清單</string>
+    <string name="server_use">顯示這個來源的音樂</string>
+    <string name="server_sync">重新同步音樂庫</string>
+    <string name="server_logout">中斷連線</string>
     <string name="signed_in">已登入</string>
     <string name="sign_in">登入</string>
     <string name="signed_out">尚未登入</string>

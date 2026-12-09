@@ -32,6 +32,9 @@ final class YouTubeAudio extends MediaDataSource {
     private static final long PATIENCE=15000;
     /** A song longer than this is not held in memory; it plays in the player page instead. */
     private static final long LONGEST=64L*1024*1024;
+    /** How far past what the player has read the download runs: with the mebibyte in hand, a minute of sound or more. A song skipped early
+     *  then costs its start, not all of it. */
+    private static final int LEAD=CHUNK/2;
     /** How much the kept songs may take up before the oldest are dropped. */
     private static final long VAULT_LIMIT=300L*1024*1024;
 
@@ -92,6 +95,8 @@ final class YouTubeAudio extends MediaDataSource {
     private final Object lock=new Object();
     /** The mebibyte the download goes on from: the start, or the one a read past the download waited for. */
     private int cursor;
+    /** The byte the player last read up to. */
+    private volatile long readHead;
     private volatile boolean closed;private volatile IOException failure;
     private boolean renewed;
 
@@ -114,6 +119,9 @@ final class YouTubeAudio extends MediaDataSource {
         while(!closed){
             int chunk=next();
             if(chunk<0){keep();return;}
+            // Far enough ahead of the player, unless a read is waiting on this very range: the download rests.
+            boolean rest;synchronized(lock){rest=chunk!=cursor&&(long)chunk*CHUNK>readHead+LEAD;}
+            if(rest){try{Thread.sleep(400);}catch(InterruptedException interrupted){return;}continue;}
             int have;synchronized(lock){have=filled[chunk];}
             long start=(long)chunk*CHUNK+have,end=(long)chunk*CHUNK+size(chunk)-1;
             HttpURLConnection connection=null;
@@ -176,7 +184,7 @@ final class YouTubeAudio extends MediaDataSource {
                 try{lock.wait(Math.min(left,500));}catch(InterruptedException e){throw new IOException("interrupted");}
             }
             int n=Math.min(size,filled[chunk]-inside);
-            System.arraycopy(data,at,buffer,offset,n);
+            System.arraycopy(data,at,buffer,offset,n);readHead=at+n;
             return n;
         }
     }

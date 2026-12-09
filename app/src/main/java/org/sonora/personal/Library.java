@@ -38,7 +38,7 @@ final class Library {
     synchronized List<Track> all(){
         LinkedHashMap<String,Track> tracks=new LinkedHashMap<>();
         for(Track t:read())tracks.put(t.key(),t);
-        for(String provider:new String[]{"spotify","youtube"})for(Track t:synced(provider))tracks.put(t.key(),t);
+        for(String provider:new String[]{"spotify","youtube","jellyfin","plex","subsonic"})for(Track t:synced(provider))tracks.put(t.key(),t);
         for(Track t:favorites("all"))tracks.putIfAbsent(t.key(),t);
         return new ArrayList<>(tracks.values());
     }

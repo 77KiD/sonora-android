@@ -160,8 +160,8 @@ public final class PlaybackService extends Service {
         },main);session.setActive(true);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(unplugged,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(unplugged,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
-        // Made at once, so its page has loaded by the time a YouTube song comes.
-        player=new YouTubePlayer(this);player.ensure();
+        // The page is made when a song first needs it: most YouTube songs play as sound alone and never do.
+        player=new YouTubePlayer(this);
         main.post(tick);
     }
     @Override public int onStartCommand(Intent intent,int flags,int id){
@@ -337,6 +337,24 @@ public final class PlaybackService extends Service {
         else{service.dropAhead();service.releaseMedia();}
     }
     /** Plays the audio stream of the YouTube song from the given place. */
+    /** A song on the user's own Jellyfin, Plex or Subsonic server plays straight from it. */
+    private void playServer(int token,long from){
+        try{
+            String url=MediaServer.stream(this,current);
+            MediaPlayer created=new MediaPlayer();media=created;
+            created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
+            created.setDataSource(url);
+            created.setOnPreparedListener(p->{
+                if(token!=generation)return;
+                if(p.getDuration()>0)duration=p.getDuration();if(from>0&&from<duration-1000)p.seekTo(from,MediaPlayer.SEEK_CLOSEST);
+                loading=false;p.start();playing=true;unplayable=0;updateMetadata();publish(0);
+            });
+            created.setOnCompletionListener(p->{if(token==generation)ended();});
+            created.setOnErrorListener((p,what,extra)->{if(token==generation)fail("server_error:"+what+"/"+extra);return true;});
+            created.prepareAsync();
+        }catch(Exception e){fail("server_open");}
+    }
     private void playAudio(int token,long from){
         String id=current.id;long began=SystemClock.elapsedRealtime();
         Thread opener=new Thread(()->{
@@ -455,7 +473,7 @@ public final class PlaybackService extends Service {
         boolean youtube=current.source.equals("youtube");
         pagePlays=youtube&&(videoWanted()||current.key().equals(pageFor));
         // A YouTube song after another plays in the same player.
-        if(!pagePlays)video("close");
+        if(!pagePlays){video("close");if(player!=null)player.retire();}
         stopNative();
         ensureForeground();
         new Library(this).record(current);
@@ -470,6 +488,7 @@ public final class PlaybackService extends Service {
             if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
             acquireWake();updateMetadata();publish(0);
             if(youtube){seekOnStart=0;position=from;playAudio(token,from);}
+            else if(MediaServer.is(current.source)){seekOnStart=0;position=from;playServer(token,from);}
             else try{
                 MediaPlayer created=new MediaPlayer();media=created;
                 created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());

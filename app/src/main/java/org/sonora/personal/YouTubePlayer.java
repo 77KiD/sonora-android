@@ -106,6 +106,9 @@ final class YouTubePlayer implements PlaybackService.VideoHost {
         }catch(Exception e){Toast.makeText(context,R.string.youtube_error,Toast.LENGTH_LONG).show();}
     }
 
+    /** Puts the page away a while after nothing plays in it: its process holds some two hundred megabytes. */
+    private final Runnable retire=()->{if(videoId==null&&web!=null){android.util.Log.i("Sonora","youtube page put away");destroy();}};
+    void retire(){main.removeCallbacks(retire);if(web!=null&&videoId==null)main.postDelayed(retire,20000);}
     void destroy(){
         videoId=null;
         if(web!=null){
