@@ -67,25 +67,14 @@ public final class SonoraWidget extends AppWidgetProvider {
     /** The layouts a widget may be shown in, by the room it has: the bar, the bar with shuffle and repeat, and the
      *  full player. */
     private static final int BAR=0,WIDE_BAR=1,FULL=2;
-    private static final android.util.SizeF[] ROOM=android.os.Build.VERSION.SDK_INT>=31?new android.util.SizeF[]{new android.util.SizeF(180,50),new android.util.SizeF(300,50),new android.util.SizeF(180,140),new android.util.SizeF(300,140)}:null;
-    /** The launcher takes the layout whose size is nearest the widget's among those that fit, so the full player is
-     *  offered at both widths: a wide widget would otherwise be nearer the wide bar and show that. */
-    private static final int[] ROOM_KIND={BAR,WIDE_BAR,FULL,FULL};
     private static int kind(Bundle options){
         boolean small=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,180)<140;
         return !small?FULL:options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0)>=300?WIDE_BAR:BAR;
     }
     private interface Maker{RemoteViews make(int kind);}
-    /** From Android 12 the launcher is given every layout at once and picks by the widget's size itself, so a
-     *  resize shows the right one straight away; before that the one for the size last reported is given. */
-    private static RemoteViews sized(Bundle options,Maker maker){
-        if(android.os.Build.VERSION.SDK_INT>=31){
-            java.util.Map<android.util.SizeF,RemoteViews> all=new java.util.HashMap<>();
-            for(int i=0;i<ROOM.length;i++)all.put(ROOM[i],maker.make(ROOM_KIND[i]));
-            return new RemoteViews(all);
-        }
-        return maker.make(kind(options));
-    }
+    /** The layout for the size the launcher last reported. Every layout at once, by size, is not handed over: the
+     *  system does not merge a partial update into such a set, and the progress then stands still. */
+    private static RemoteViews sized(Bundle options,Maker maker){return maker.make(kind(options));}
     private static RemoteViews blank(Context context,int kind){return new RemoteViews(context.getPackageName(),kind==FULL?R.layout.widget_large:R.layout.widget_small);}
     /** Only how far the song is: the bar, and the time beside it where it shows. */
     private static void progress(Context context){
