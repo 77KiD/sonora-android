@@ -30,6 +30,8 @@ final class YouTubeAccount {
     static volatile long live;
     private void publish(JSONObject result){long old=session;session=result.optLong("session");live=session;profileName=result.optString("name","YouTube Music");ready=session!=0;if(old!=0&&old!=session)close(old);}
     private void close(long id){if(id!=0)try{NativeBridge.INSTANCE.call("yt_close",new JSONObject().put("session",id));}catch(Exception ignored){}}
+    /** Whether an account is kept on this phone, which holds before its session is opened too. */
+    static boolean signedIn(Context context){if(live!=0)return true;try{return new SecureStore(context,"youtube_account").read()!=null;}catch(Exception unreadable){return false;}}
     void logout(){ready=false;live=0;close(session);session=0;store.clear();}
     String name(){return profileName;}
     static String cookie(String header,String key){for(String part:header.split(";")){String[] pair=part.trim().split("=",2);if(pair.length==2&&pair[0].equals(key))return pair[1];}return "";}

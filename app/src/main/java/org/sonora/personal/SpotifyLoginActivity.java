@@ -27,6 +27,10 @@ public final class SpotifyLoginActivity extends Activity {
         browser=new WebView(this);browser.getSettings().setJavaScriptEnabled(true);browser.getSettings().setDomStorageEnabled(true);browser.getSettings().setAllowFileAccess(false);browser.getSettings().setAllowContentAccess(false);browser.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         browser.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
             if(!request.isForMainFrame())return false;Uri uri=request.getUrl();
+            if(SpotifyWeb.isRedirect(uri)){
+                if(!forwarded){forwarded=true;status.setText(R.string.spotify_connecting);account.finishWeb(uri,(success,message)->{if(closed)return;if(success){setResult(RESULT_OK,new Intent());finish();}else status.setText(message==0?R.string.spotify_web_failed:message);});}
+                return true;
+            }
             if("http".equals(uri.getScheme())&&"127.0.0.1".equals(uri.getHost())&&uri.getPort()==8989&&"/login".equals(uri.getPath())){
                 if(!forwarded){forwarded=true;status.setText(R.string.spotify_connecting);callbacks.execute(()->{try{NativeBridge.INSTANCE.call("spotify_oauth_callback",new JSONObject().put("url",uri.toString()));}catch(Exception e){main.post(()->{if(!closed)status.setText(R.string.spotify_web_failed);});}});}return true;
             }
@@ -34,6 +38,11 @@ public final class SpotifyLoginActivity extends Activity {
             if(allowed){status.setText(host);return false;}return true;
         }});
         panel.addView(browser,new LinearLayout.LayoutParams(-1,0,1));setContentView(panel);
+        if(account.web()){
+            // Signed in as the user's own app: Spotify's page is opened straight away and its answer is read here.
+            try{loaded=true;browser.loadUrl(SpotifyWeb.authorizeUrl(this));}catch(Exception e){status.setText(R.string.spotify_web_failed);}
+            return;
+        }
         account.beginWeb((success,message)->{if(closed)return;if(success){setResult(RESULT_OK,new Intent());finish();}else status.setText(message==0?R.string.spotify_web_failed:message);});main.post(poll);
     }
     private final Runnable poll=new Runnable(){@Override public void run(){

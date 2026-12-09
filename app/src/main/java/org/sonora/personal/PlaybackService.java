@@ -476,6 +476,8 @@ public final class PlaybackService extends Service {
     private void playCurrent(){
         main.removeCallbacks(settle);main.removeCallbacks(parkLater);parked=-1;skipping=false;
         if(queue.isEmpty())return;
+        // A song of YouTube Music's does not play once its account is signed out.
+        if(queue.get(index).source.equals("youtube")&&!YouTubeAccount.signedIn(this)){current=queue.get(index);fail("youtube_signed_out");return;}
         // A song started on the phone ends the following of another device, which goes on playing by itself.
         if(deskId!=null){deskId=null;following=null;followingId=null;desk("connect_unfollow",null,null);android.util.Log.i("Sonora","following ended by a song here");}
         int token=++generation;
@@ -523,15 +525,34 @@ public final class PlaybackService extends Service {
         viaRemote=false;remoteSeen=false;remoteAsking=true;
         SpotifyRemote.connect(this,false,ok->main.post(()->{
             if(token!=generation)return;
-            if(!ok){remoteAsking=false;connectPlay(id,title,token,0,at);return;}
+            if(!ok){if(SpotifyWeb.enabled(this)){remoteAgain(id,title,token,at,0);return;}remoteAsking=false;connectPlay(id,title,token,0,at);return;}
             SpotifyRemote.play(id,at,took->{
                 if(token!=generation)return;
+                if(!took&&SpotifyWeb.enabled(this)){remoteAgain(id,title,token,at,0);return;}
                 remoteAsking=false;
                 if(!took){connectPlay(id,title,token,0,at);return;}
                 viaRemote=true;sent=token;remoteUri=id;
                 android.util.Log.i("Sonora","spotify remote accepted after "+(SystemClock.elapsedRealtime()-asked)+"ms");
             });
         }));
+    }
+    /** As the user's own app there is only the Spotify app on this phone to ask: it is woken and asked again for a
+     *  while, since a closed app takes some seconds to answer, and after that the song counts as not playable. */
+    private void remoteAgain(String id,String title,int token,long at,int attempt){
+        if(attempt>=8){remoteAsking=false;fail("spotify_remote_unavailable");return;}
+        if(attempt==0)wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+        main.postDelayed(()->{
+            if(token!=generation)return;
+            SpotifyRemote.connect(this,false,ok->main.post(()->{
+                if(token!=generation)return;
+                if(!ok){remoteAgain(id,title,token,at,attempt+1);return;}
+                SpotifyRemote.play(id,at,took->{
+                    if(token!=generation)return;
+                    if(!took){remoteAgain(id,title,token,at,attempt+1);return;}
+                    remoteAsking=false;viaRemote=true;sent=token;remoteUri=id;
+                });
+            }));
+        },1500);
     }
     /** What the Spotify app says it plays, as it changes. */
     private void remoteState(SpotifyRemote.State s){
@@ -666,7 +687,7 @@ public final class PlaybackService extends Service {
     private void extendRadio(List<Track> fallback,Runnable after){
         if(radioPending){if(after!=null)radioAfter=after;return;}
         if(radioSeed==null){if(after!=null)after.run();return;}
-        radioPending=true;int token=radioToken;
+        radioPending=true;int token=radioToken;boolean tube=YouTubeAccount.signedIn(this);
         Track from=radioNext!=null&&radioFrom!=null?radioFrom:lastStationSong();String continuation=radioNext;
         String spotifyDirectory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath(),device=deviceHex();
         radioWorker.execute(()->{
@@ -675,6 +696,8 @@ public final class PlaybackService extends Service {
                 if(from.source.equals("spotify")){
                     JSONObject r=NativeBridge.INSTANCE.call("spotify_radio",new JSONObject().put("id",from.id).put("directory",spotifyDirectory).put("device_id",device));
                     found=YouTubeAccount.tracks(r.getJSONArray("tracks"));
+                }else if(!tube){
+                    // Signed out of YouTube Music, no station is asked of it: what was handed over follows instead.
                 }else if(from.source.equals("youtube")){
                     JSONObject data=new JSONObject().put("id",from.id);if(continuation!=null)data.put("continuation",continuation);
                     long session=YouTubeAccount.live;if(session!=0)data.put("session",session);
@@ -835,7 +858,7 @@ public final class PlaybackService extends Service {
         long p=Math.max(0,value);
         if(duration>0)p=Math.min(duration,p);position=p;
         if(pagePlays){if(parked>=0)parked=p;else video("seek");publish(0);return;}
-        if(current.source.equals("spotify")){if(viaRemote&&SpotifyRemote.seek(p)){remotePosition=p;remoteAt=SystemClock.elapsedRealtime();}else spotify("connect_seek",p);}
+        if(current.source.equals("spotify")){if(viaRemote&&SpotifyRemote.seek(p)){remotePosition=p;remoteAt=SystemClock.elapsedRealtime();}else if(!SpotifyWeb.enabled(this))spotify("connect_seek",p);}
         else if(media!=null)try{media.seekTo(p,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
         publish(0);
     }
@@ -858,7 +881,7 @@ public final class PlaybackService extends Service {
         // Spotify's state is asked every 1.5 s, and every tick only while a song starts or ends.
         boolean statusDue=loading||duration-position<15000||tickNow-statusAsked>=1500;
         if(viaRemote&&playing&&current!=null&&current.source.equals("spotify"))position=Math.min(duration>0?duration:Long.MAX_VALUE,remotePosition+tickNow-remoteAt);
-        if(!viaRemote&&!remoteAsking&&current!=null&&current.source.equals("spotify")&&(playing||loading)&&!statusPending&&!skipping&&statusDue){statusAsked=tickNow;
+        if(!viaRemote&&!remoteAsking&&!SpotifyWeb.enabled(PlaybackService.this)&&current!=null&&current.source.equals("spotify")&&(playing||loading)&&!statusPending&&!skipping&&statusDue){statusAsked=tickNow;
             statusPending=true;int token=generation;
             nativeWorker.execute(()->{
                 try{JSONObject state=NativeBridge.INSTANCE.call("connect_status");main.post(()->{

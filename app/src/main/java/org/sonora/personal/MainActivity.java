@@ -28,7 +28,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private boolean lightTheme;
     private Map<String,Integer> palette=new HashMap<>();
     private Typeface inter,interBold;
-    private static final int IMPORT=10,PERMISSION=11;
+    private static final int IMPORT=10,PERMISSION=11,IMPORT_FOLDER=13,DELETE_FILE=14;
     private final ExecutorService io=Executors.newFixedThreadPool(3);
     private final Handler main=new Handler(Looper.getMainLooper());
     private final List<Track> visible=new ArrayList<>();
@@ -181,7 +181,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
      *  the queue panel and the full screen player on the right. */
     private void createBar(){
         root.addView(rule(BORDER));
-        playerPanel=horizontal();playerPanel.setGravity(Gravity.CENTER_VERTICAL);playerPanel.setPadding(dp(12),dp(6),dp(10),dp(6));playerPanel.setBackgroundColor(BG);
+        playerPanel=horizontal();playerPanel.setGravity(Gravity.CENTER_VERTICAL);playerPanel.setPadding(dp(12),dp(6),dp(4),dp(6));playerPanel.setBackgroundColor(BG);
         root.addView(playerPanel,new LinearLayout.LayoutParams(-1,dp(70)));
         LinearLayout info=horizontal();info.setGravity(Gravity.CENTER_VERTICAL);
         nowCover=artwork(null);info.addView(nowCover,new LinearLayout.LayoutParams(dp(48),dp(48)));nowCover.setOnClickListener(v->openNowPlaying());
@@ -218,6 +218,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)elapsed.setText(clock(PlaybackService.duration*p/1000));}});
         return bar;
     }
+    /** Whether a source has anything to show: a service only while it is signed in. */
+    private boolean signedIn(String id){return id.equals("spotify")?account.ready:id.equals("youtube")?youtube.ready:!MediaServer.is(id)||MediaServer.ready(this,id);}
     private void selectSource(String next){source=next;drawTabs();showRows();updatePlayer();}
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     private void registerUpdates(){
@@ -246,16 +248,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         page="search";drawTabs();
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);search.clearFocus();
         int token=++request;results=new ArrayList<>();searchNotice="";
-        final int[] remaining={account.ready?3:2};
-        if(!account.ready)searchNotice=getString(R.string.search_spotify_skipped);
+        // Only the services that are signed in are searched; the phone's own songs always are.
+        List<String> searched=new ArrayList<>(List.of("local"));if(account.ready)searched.add("spotify");if(youtube.ready)searched.add("youtube");
+        final int[] remaining={searched.size()};
+        if(!account.ready&&!youtube.ready)searchNotice=getString(R.string.search_signed_out);else if(!account.ready)searchNotice=getString(R.string.search_spotify_skipped);else if(!youtube.ready)searchNotice=getString(R.string.search_youtube_skipped);
         drawActions();showRows();notice(join(searchNotice,getString(R.string.searching)));
-        for(String provider:account.ready?new String[]{"local","spotify","youtube"}:new String[]{"local","youtube"})io.execute(()->{
+        for(String provider:searched)io.execute(()->{
             List<Track> found=new ArrayList<>();boolean failed=false;
             try{
                 if(provider.equals("local")){
                     String term=query.toLowerCase(Locale.ROOT);for(Track track:library.all())if((track.source.equals("local")||MediaServer.is(track.source))&&(track.title+" "+track.artist+" "+track.album).toLowerCase(Locale.ROOT).contains(term))found.add(track);
                 }else if(provider.equals("youtube"))found=YouTubeSearch.videoId(query)!=null?YouTubeSearch.search(query):youtube.search(query);
                 else{String id=spotifyId(query);if(id!=null)found.add(new Track(id,getString(R.string.spotify),"","","spotify",0));
+                    else if(SpotifyWeb.enabled(this))found.addAll(SpotifyWeb.search(this,query));
                     else{JSONArray a=NativeBridge.INSTANCE.call("search",new JSONObject().put("query",query)).getJSONArray("tracks");for(int i=0;i<a.length();i++)found.add(Track.from(a.getJSONObject(i)));}}
             }catch(Exception e){failed=true;}
             List<Track> batch=found;boolean error=failed;
@@ -271,7 +276,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         try{Uri u=Uri.parse(value);if("open.spotify.com".equals(u.getHost())){List<String> parts=u.getPathSegments();for(int i=0;i+1<parts.size();i++)if(parts.get(i).equals("track")&&parts.get(i+1).matches("[A-Za-z0-9]{22}"))return "spotify:track:"+parts.get(i+1);}}catch(Exception ignored){}
         return null;
     }
-    private List<Track> filtered(List<Track> tracks){List<Track> out=new ArrayList<>();for(Track t:tracks)if(source.equals("all")||source.equals(t.source))out.add(t);return out;}
+    private List<Track> filtered(List<Track> tracks){List<Track> out=new ArrayList<>();for(Track t:tracks)if((source.equals("all")||source.equals(t.source))&&signedIn(t.source))out.add(t);return out;}
 
     // ---- Pages ---------------------------------------------------------------------------------
     private void showRows(){
@@ -505,9 +510,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // Every service's music together: the library first, then the shelves of each service's own home page in
         // turn, each under its service's mark.
         boolean together=source.equals("all");
-        JSONObject tube=together?homeFeed("youtube"):null,spot=together?homeFeed("spotify"):null;
-        if(picks.isEmpty()&&recent.isEmpty()&&playlists.length()==0&&tube==null&&spot==null&&homeLoading.isEmpty()){pageTitle(R.string.home);empty(R.string.library_empty_detail);return;}
-        if(!picks.isEmpty())quickPicks(picks.subList(0,Math.min(QUICK_PICKS,picks.size())),picks);
+        // With no account signed in there is nobody to recommend anything to: no picks and no guest's page, only
+        // what the user put in the library themselves.
+        boolean anyone=account.ready||youtube.ready;for(String kind:MediaServer.KINDS)anyone|=MediaServer.ready(this,kind);
+        JSONObject tube=together&&anyone?homeFeed("youtube"):null,spot=together?homeFeed("spotify"):null;
+        if(picks.isEmpty()&&recent.isEmpty()&&playlists.length()==0&&tube==null&&spot==null&&(homeLoading.isEmpty()||!anyone)){pageTitle(R.string.home);empty(R.string.library_empty_detail);return;}
+        if(anyone&&!picks.isEmpty())quickPicks(picks.subList(0,Math.min(QUICK_PICKS,picks.size())),picks);
         List<JSONObject> lists=playlistObjects();
         if(!lists.isEmpty()){sectionTitle(getString(R.string.your_playlists),()->open("playlists"));
             LinearLayout strip=strip();for(JSONObject p:lists.subList(0,Math.min(12,lists.size())))strip.addView(playlistCard(p,dp(140)),cardParams(dp(140)));}
@@ -518,7 +526,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(together){
             List<JSONObject> first=mixable(tube),second=mixable(spot);
             for(int i=0;i<MIXED;i++){if(i<first.size())shelf(first.get(i),"youtube");if(i<second.size())shelf(second.get(i),"spotify");}
-            if(first.isEmpty()&&second.isEmpty()&&!homeLoading.isEmpty()){TextView wait=text(getString(R.string.loading),13,MUTED);wait.setPadding(dp(2),dp(26),0,dp(10));rows.addView(wait);}
+            if(anyone&&first.isEmpty()&&second.isEmpty()&&!homeLoading.isEmpty()){TextView wait=text(getString(R.string.loading),13,MUTED);wait.setPadding(dp(2),dp(26),0,dp(10));rows.addView(wait);}
         }
         if(!all.isEmpty()){
             // The library's songs, in the songs page's order, five to a page that a swipe turns; a pick plays on
@@ -669,7 +677,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<View> cards=new ArrayList<>();cards.add(favoritesCard());for(JSONObject p:lists)cards.add(playlistCard(p,0));grid(cards,columns(2,150),0);
     }
     private View favoritesCard(){
-        View c=card(placeholder("heart"),getString(R.string.favorites),getString(R.string.song_count,library.favorites("all").size()),false,()->open("favorites"));
+        View c=card(placeholder("heart"),getString(R.string.favorites),getString(R.string.song_count,filtered(library.favorites("all")).size()),false,()->open("favorites"));
         JSONObject pin=pinFor("favorites","favorites","",null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});return c;
     }
     private List<JSONObject> playlistObjects(){
@@ -746,8 +754,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         dialog().setTitle(track.title).setItems(options.toArray(new String[0]),(dialog,which)->{
             if(which==0){library.toggleFavorite(track);showRows();updatePlayer();}
             else if(which==1){requestNotificationPermission();PlaybackService.enqueue(this,track);toast(R.string.added_queue);}
-            else dialog().setTitle(R.string.remove).setMessage(R.string.remove_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.remove,(d,w)->{
+            else dialog().setTitle(R.string.remove).setMessage(R.string.remove_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.remove_only,(d,w)->{
                 List<Track> all=library.read();all.removeIf(t->t.id.equals(track.id));library.save(all);showRows();
+            }).setNeutralButton(R.string.delete_file,(d,w)->{
+                // Android asks before it deletes a scanned file; for a picked file the question is asked here.
+                if("media".equals(Uri.parse(track.id).getAuthority())&&Build.VERSION.SDK_INT>=30)deleteFile(track);
+                else dialog().setTitle(R.string.delete_file).setMessage(getString(R.string.delete_file_detail,track.title)).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.delete_file_confirm,(d2,w2)->deleteFile(track)).show();
             }).show();
         }).show();
     }
@@ -755,15 +767,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(index<0||index>=visible.size())return;Track track=visible.get(index);
         // A search result plays on its own with its station after it, as on the desktop.
         if(page.equals("search")){radio(track,visible);return;}
-        if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}
+        if(!signedIn(track.source)){toast(R.string.login);return;}
         requestNotificationPermission();PlaybackService.play(this,new ArrayList<>(visible),index);
     }
 
     /** The song, then its station; if no station comes, `fallback` follows it instead. */
     private void radio(Track track,List<Track> fallback){
-        if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}
+        if(!signedIn(track.source)){toast(R.string.login);return;}
         requestNotificationPermission();
-        List<Track> rest=new ArrayList<>();for(Track t:fallback)if(!t.key().equals(track.key())&&(!t.source.equals("spotify")||account.ready))rest.add(t);
+        List<Track> rest=new ArrayList<>();for(Track t:fallback)if(!t.key().equals(track.key())&&signedIn(t.source))rest.add(t);
         PlaybackService.radio(this,track,rest);
     }
 
@@ -776,7 +788,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout names=vertical();names.setPadding(dp(12),0,dp(6),0);names.setOnClickListener(v->openNowPlaying());
         nowTitle=text(getString(R.string.nothing_playing),14,TEXT);nowTitle.setSingleLine(true);nowTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowTitle);
         nowArtist=text("",12,MUTED);nowArtist.setPadding(0,dp(3),0,0);nowArtist.setSingleLine(true);nowArtist.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowArtist);info.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        nowHeart=icon("heart",R.string.favorite,()->{if(PlaybackService.current!=null){library.toggleFavorite(PlaybackService.current);showRows();updatePlayer();}});info.addView(nowHeart);playerPanel.addView(info);
+        nowHeart=icon("heart",R.string.favorite,()->{if(PlaybackService.current!=null){library.toggleFavorite(PlaybackService.current);showRows();updatePlayer();}});LinearLayout.LayoutParams heartAt=new LinearLayout.LayoutParams(dp(44),dp(44));heartAt.rightMargin=-dp(11);info.addView(nowHeart,heartAt);playerPanel.addView(info);
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER_VERTICAL);seekRow.setPadding(0,dp(4),0,0);
         timeLeft=text("0:00",11,MUTED);seekRow.addView(timeLeft,new LinearLayout.LayoutParams(dp(40),-2));
         progress=new SeekBar(this);progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(PROGRESS));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));progress.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
@@ -823,6 +835,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         String[] ids={"all","spotify","youtube","local"};int[] labels={R.string.all_sources,R.string.spotify,R.string.youtube,R.string.local};
         int[] marks={R.drawable.up_queue,R.drawable.up_spotify,R.drawable.up_youtubemusic,R.drawable.up_music};int[] brands={TEXT,0xff1ed760,0xffff0033,TEXT};
         for(int i=0;i<ids.length;i++){String id=ids[i];
+            if(!signedIn(id))continue; // A service that is signed out has no music to show.
             list.addView(menuRow(marks[i],brands[i],getString(labels[i]),source.equals(id),()->{window.dismiss();selectSource(id);}));
             if(i==0)list.addView(menuRule());}
         for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))list.addView(menuRow(R.drawable.up_queue,TEXT,getString(MediaServer.label(kind)),source.equals(kind),()->{window.dismiss();selectSource(kind);}));
@@ -846,6 +859,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         String[] ids={"all","youtube","spotify","local"};int[] labels={R.string.all_sources,R.string.youtube,R.string.spotify,R.string.local};
         int[] marks={R.drawable.up_queue,R.drawable.up_youtubemusic,R.drawable.up_spotify,R.drawable.up_music};int[] brands={TEXT,0xffff0033,0xff1ed760,TEXT};
         for(int i=0;i<ids.length;i++){String id=ids[i];
+            if(!signedIn(id))continue; // A service that is signed out has no music to show.
             list.addView(menuRow(marks[i],brands[i],getString(labels[i]),source.equals(id),()->{window.dismiss();selectSource(id);}));}
         // A server the user has signed in to shows its music like any other service.
         for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))list.addView(menuRow(R.drawable.up_queue,TEXT,getString(MediaServer.label(kind)),source.equals(kind),()->{window.dismiss();selectSource(kind);}));
@@ -975,23 +989,65 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<Integer> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
         if(account.ready){
             if(!spotifyBusy&&!account.busy){labels.add(R.string.sync_library);actions.add(this::syncSpotify);labels.add(R.string.spotify_relogin);actions.add(this::loginSpotify);}
-            labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();showRows();}));
+            labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();if(source.equals("spotify"))source="all";library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();drawTabs();showRows();}));
         }else if(account.awaitingAuth){labels.add(R.string.cancel);actions.add(()->{account.cancelAuthorization(this);showRows();});}
         else if(!account.busy){
             if(account.canRetry){labels.add(R.string.spotify_retry_connect);actions.add(account::restore);}
             labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);
         }
+        if(!account.busy&&!account.awaitingAuth){labels.add(R.string.spotify_client);actions.add(this::spotifyClient);}
         if(labels.isEmpty()){toast(account.status);return;}
         choose(R.string.spotify,labels,actions);
+    }
+    /** The Client ID of the app the user registered with Spotify, and what that registration has to hold. */
+    private void spotifyClient(){
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
+        EditText id=field(R.string.spotify_client_hint,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);id.setText(SpotifyWeb.clientId(this));form.addView(id);
+        TextView note=text(getString(R.string.spotify_client_note,getPackageName(),SpotifyWeb.fingerprint(this),SpotifyWeb.REDIRECT),12,MUTED);note.setLineSpacing(0,1.25f);note.setTextIsSelectable(true);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        android.app.AlertDialog shown=dialog().setTitle(R.string.spotify_client).setView(scroll).setNegativeButton(R.string.cancel,null).setNeutralButton(R.string.spotify_client_page,null).setPositiveButton(R.string.save,null).show();
+        shown.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->openUrl("https://developer.spotify.com/dashboard"));
+        shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String typed=id.getText().toString().trim().toLowerCase(Locale.ROOT);
+            if(!typed.isEmpty()&&!SpotifyWeb.valid(typed)){toast(R.string.spotify_client_invalid);return;}
+            if(typed.equals(SpotifyWeb.clientId(this))){shown.dismiss();return;}
+            Runnable change=()->{
+                spotifyRevision++;spotifyWasReady=false;
+                if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");
+                account.useClient(typed);library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();showRows();
+                shown.dismiss();if(!typed.isEmpty())loginSpotify();
+            };
+            // Changing the app signs the account out, so it is asked first when one is signed in.
+            if(account.ready)confirmSignOut(R.string.spotify_client_change,change);else change.run();
+        });
     }
     private void youtubeActions(){
         if(!youtube.ready){startActivityForResult(new Intent(this,YouTubeLoginActivity.class),992);return;}
         List<Integer> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
         if(!youtubeBusy){labels.add(R.string.sync_library);actions.add(this::syncYouTube);labels.add(R.string.youtube_select_account);actions.add(this::selectYouTubeAccount);}
-        labels.add(R.string.youtube_logout);actions.add(()->confirmSignOut(R.string.youtube_logout,()->{youtubeRevision++;youtube.logout();library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();CookieManager.getInstance().removeAllCookies(null);showRows();}));
+        labels.add(R.string.youtube_logout);actions.add(()->confirmSignOut(R.string.youtube_logout,()->{youtubeRevision++;youtube.logout();if(source.equals("youtube"))source="all";library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();CookieManager.getInstance().removeAllCookies(null);drawTabs();showRows();}));
         choose(R.string.youtube,labels,actions);
     }
-    private void localActions(){choose(R.string.local,Arrays.asList(R.string.scan_music,R.string.import_music),Arrays.asList(this::scan,this::importMusic));}
+    private void localActions(){
+        List<Integer> labels=new ArrayList<>(Arrays.asList(R.string.scan_music,R.string.import_music,R.string.import_folder));List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(this::scan,this::importMusic,this::importFolder));
+        if(!library.read().isEmpty()){labels.add(R.string.local_remove_all);actions.add(this::removeLocal);}
+        choose(R.string.local,labels,actions);
+    }
+    /** Takes every song of the phone's own out of the library. The files themselves stay where they are. */
+    private void removeLocal(){
+        dialog().setTitle(R.string.local_remove_all).setMessage(R.string.local_remove_all_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.local_clear,(d,w)->{
+            if(PlaybackService.current!=null&&PlaybackService.current.source.equals("local"))PlaybackService.command(this,"stop");
+            library.save(new ArrayList<>());if(source.equals("local"))source="all";drawTabs();showRows();toast(R.string.local_removed);
+        }).show();
+    }
+    /** The first time the app is used with no songs of the phone's own, it asks once whether to look for them. */
+    private void askLocalMusic(){
+        var view=getSharedPreferences("view",0);if(view.getBoolean("local_asked",false))return;
+        view.edit().putBoolean("local_asked",true).apply();
+        if(!library.read().isEmpty())return;
+        main.postDelayed(()->{if(!alive||!foreground)return;
+            dialog().setTitle(R.string.local_ask).setMessage(R.string.local_ask_detail).setNegativeButton(R.string.local_ask_later,null).setPositiveButton(R.string.scan_music,(d,w)->scan()).show();},700);
+    }
     // ---- The user's own servers: Jellyfin, Plex, Subsonic ------------------------------------------------
     private final java.util.Set<String> serverBusy=new java.util.HashSet<>();
     private void serverActions(String kind){
@@ -1163,7 +1219,30 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         else{int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;View decor=w.getDecorView();decor.setSystemUiVisibility(lightTheme?decor.getSystemUiVisibility()|flags:decor.getSystemUiVisibility()&~flags);}
     }
     private int themeColor(String key){Integer v=palette.get(key);return v==null?Color.GRAY:v;}
-    private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,lightTheme?android.R.style.Theme_DeviceDefault_Light_Dialog_Alert:android.R.style.Theme_DeviceDefault_Dialog_Alert);}
+    private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,lightTheme?android.R.style.Theme_DeviceDefault_Light_Dialog_Alert:android.R.style.Theme_DeviceDefault_Dialog_Alert){
+        @Override public AlertDialog show(){AlertDialog shown=super.show();evenButtons(shown);return shown;}};}
+    /** A window's buttons, laid out evenly: they share the width side by side, the way out on the left and the
+     *  main one on the right. The system puts one on the left and two on the right. */
+    private void evenButtons(AlertDialog shown){
+        try{
+            Button yes=shown.getButton(AlertDialog.BUTTON_POSITIVE),other=shown.getButton(AlertDialog.BUTTON_NEUTRAL),no=shown.getButton(AlertDialog.BUTTON_NEGATIVE);
+            List<Button> buttons=new ArrayList<>();
+            for(Button b:new Button[]{yes,other,no})if(b!=null&&b.getVisibility()==View.VISIBLE&&b.getText().length()>0)buttons.add(b);
+            if(buttons.isEmpty()||!(buttons.get(0).getParent() instanceof LinearLayout bar))return;
+            for(Button b:buttons)if(b.getParent()!=bar)return;
+            Collections.reverse(buttons);
+            // The system's own bar lays its buttons out its own way whatever it is told, so a plain row takes its place.
+            if(!(bar.getParent() instanceof ViewGroup holder))return;
+            int place=holder.indexOfChild(bar);ViewGroup.LayoutParams barAt=bar.getLayoutParams();
+            LinearLayout even=horizontal();even.setGravity(Gravity.CENTER);even.setPadding(bar.getPaddingLeft(),bar.getPaddingTop(),bar.getPaddingRight(),bar.getPaddingBottom());
+            bar.removeAllViews();holder.removeView(bar);
+            for(Button b:buttons){
+                b.setGravity(Gravity.CENTER);b.setSingleLine(false);b.setMaxLines(2);b.setEllipsize(TextUtils.TruncateAt.END);
+                even.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            holder.addView(even,place,barAt);
+        }catch(Exception e){android.util.Log.w("Sonora","dialog buttons left as the system laid them out: "+e.getClass().getSimpleName());}
+    }
     private Context themed(){return new ContextThemeWrapper(this,lightTheme?android.R.style.Theme_DeviceDefault_Light:android.R.style.Theme_DeviceDefault);}
     /** Builds the window again, as for a turn of the phone, keeping the page and where it was scrolled to. */
     private void rebuild(){
@@ -1598,9 +1677,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "playlist"->{JSONObject found=pin.optJSONObject("playlist");
                 for(int i=0;i<playlists.length();i++){JSONObject p=playlists.optJSONObject(i);if(p!=null&&(p.optString("source")+":"+p.optString("id")).equals(key)){found=p;break;}}
                 if(found!=null)loadPlaylist(found);}
-            case "album"->{List<Track> tracks=new ArrayList<>();for(Track t:library.all())if((t.album.trim()+"\u0000"+firstArtist(t)).equals(key))tracks.add(t);
+            case "album"->{List<Track> tracks=new ArrayList<>();for(Track t:library.all())if(signedIn(t.source)&&(t.album.trim()+"\u0000"+firstArtist(t)).equals(key))tracks.add(t);
                 if(tracks.isEmpty()){toast(R.string.pin_missing);return;}Track first=tracks.get(0);openDetail(getString(R.string.album_label),first.album,firstArtist(first),first,"",tracks);}
-            case "artist"->{List<Track> tracks=new ArrayList<>();for(Track t:library.all())if(firstArtist(t).equalsIgnoreCase(key))tracks.add(t);
+            case "artist"->{List<Track> tracks=new ArrayList<>();for(Track t:library.all())if(signedIn(t.source)&&firstArtist(t).equalsIgnoreCase(key))tracks.add(t);
                 if(tracks.isEmpty()){toast(R.string.pin_missing);return;}openDetail(getString(R.string.artist_label),key,"",tracks.get(0),"",tracks);}
             default->{}
         }
@@ -1664,7 +1743,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         String directory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath();
         io.execute(()->{
             JSONObject found=null;
-            try{found=track.source.equals("spotify")?NativeBridge.INSTANCE.call("spotify_lyrics",new JSONObject().put("id",track.id).put("directory",directory))
+            try{found=track.source.equals("spotify")&&!SpotifyWeb.enabled(this)?NativeBridge.INSTANCE.call("spotify_lyrics",new JSONObject().put("id",track.id).put("directory",directory))
                 :NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length));}
             catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
             JSONObject result=found;
@@ -1673,7 +1752,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void lyricMessage(int message){
         if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];
-        TextView note=text(getString(message),16,MUTED);note.setGravity(Gravity.CENTER);lyricBox.addView(note,new LinearLayout.LayoutParams(-1,-2));
+        TextView note=text(getString(message),16,wide!=null?NIGHT_MUTED:MUTED);note.setGravity(Gravity.CENTER);lyricBox.addView(note,new LinearLayout.LayoutParams(-1,-2));
     }
     private void showLyricLines(JSONObject result){
         JSONArray lines=result==null?null:result.optJSONArray("lines");
@@ -1682,7 +1761,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         lyricBox.removeAllViews();lyricSynced=result.optBoolean("synced");lyricStarts=new long[lines.length()];lyricAt=-1;
         for(int i=0;i<lines.length();i++){
             JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
-            TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():TEXT);row.setTypeface(interBold);row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
+            TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setTypeface(interBold);row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
             // A timed line plays from its start when tapped, as on the desktop.
             if(lyricSynced&&view().getBoolean("lyric_tap",true))row.setOnClickListener(v->{PlaybackService.seek(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
             lyricBox.addView(row,new LinearLayout.LayoutParams(-1,-2));
@@ -1690,6 +1769,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         followLyrics();
     }
     /** Lines not being sung; sideways they fade further back, as on the desktop. */
+    /** The full-screen player lies over a darkened cover whatever the theme, so what is on it is drawn light. */
+    private static final int NIGHT_MUTED=0xB3FFFFFF;
     private int lyricDim(){return wide!=null?0x55FFFFFF:MUTED;}
     /** Lights the line being sung and keeps it in the middle; between status updates the time runs on. */
     private void followLyrics(){
@@ -1701,7 +1782,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(line==lyricAt)return;
         if(lyricAt>=0&&lyricAt<lyricBox.getChildCount())((TextView)lyricBox.getChildAt(lyricAt)).setTextColor(lyricDim());
         lyricAt=line;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
-        TextView row=(TextView)lyricBox.getChildAt(line);row.setTextColor(TEXT);
+        TextView row=(TextView)lyricBox.getChildAt(line);row.setTextColor(wide!=null?Color.WHITE:TEXT);
         if(wide!=null&&view().getBoolean("lyric_follow",true))lyricScroll.post(()->lyricScroll.smoothScrollTo(0,Math.max(0,row.getTop()+row.getHeight()/2-lyricScroll.getHeight()/2)));
     }
     // ---- Turned sideways: the desktop's full screen player ---------------------------------------------
@@ -1773,19 +1854,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         int cover=upright?Math.min(metrics.widthPixels-dp(64),Math.round(metrics.heightPixels*0.42f)):Math.max(dp(110),Math.min(metrics.widthPixels,metrics.heightPixels)-dp(165));
         // The cover with its title: the part that moves to the middle and grows when the controls step aside.
         wideGroup=vertical();wideGroup.setGravity(Gravity.CENTER);
-        wideCover=artwork(null);wideCover.setBackground(round(MUTED_BG,14));wideGroup.addView(wideCover,new LinearLayout.LayoutParams(cover,cover));
+        wideCover=artwork(null);wideCover.setBackground(round(0x22FFFFFF,14));wideGroup.addView(wideCover,new LinearLayout.LayoutParams(cover,cover));
         LinearLayout titleRow=horizontal();titleRow.setGravity(Gravity.CENTER);titleRow.setPadding(dp(36),dp(12),0,0);
-        wideTitle=text("",upright?21:19,TEXT);wideTitle.setTypeface(interBold);wideTitle.setSingleLine(true);wideTitle.setEllipsize(TextUtils.TruncateAt.END);wideTitle.setMaxWidth(upright?cover-dp(48):cover);titleRow.addView(wideTitle);
+        wideTitle=text("",upright?21:19,Color.WHITE);wideTitle.setTypeface(interBold);wideTitle.setSingleLine(true);wideTitle.setEllipsize(TextUtils.TruncateAt.END);wideTitle.setMaxWidth(upright?cover-dp(48):cover);titleRow.addView(wideTitle);
         wideHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);titleRow.addView(wideHeart,new LinearLayout.LayoutParams(dp(36),dp(36)));
         wideGroup.addView(titleRow);
-        wideArtist=text("",13,MUTED);wideArtist.setSingleLine(true);wideArtist.setEllipsize(TextUtils.TruncateAt.END);wideArtist.setGravity(Gravity.CENTER);wideArtist.setMaxWidth(cover+dp(40));wideGroup.addView(wideArtist);
+        wideArtist=text("",13,NIGHT_MUTED);wideArtist.setSingleLine(true);wideArtist.setEllipsize(TextUtils.TruncateAt.END);wideArtist.setGravity(Gravity.CENTER);wideArtist.setMaxWidth(cover+dp(40));wideGroup.addView(wideArtist);
         wideControls=vertical();wideControls.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER);seekRow.setPadding(0,dp(6),0,0);
-        wideFrom=text("0:00",11,MUTED);wideFrom.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(wideFrom,new LinearLayout.LayoutParams(dp(38),-2));
+        wideFrom=text("0:00",11,NIGHT_MUTED);wideFrom.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(wideFrom,new LinearLayout.LayoutParams(dp(38),-2));
         wideSeek=new SeekBar(this);wideSeek.setMax(1000);wideSeek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));wideSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));wideSeek.setContentDescription(getString(R.string.seek));
         wideSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int value,boolean user){if(user)wideFrom.setText(clock(PlaybackService.duration*value/1000));}});
         seekRow.addView(wideSeek,upright?new LinearLayout.LayoutParams(0,dp(28),1):new LinearLayout.LayoutParams(cover+dp(40),dp(28)));
-        wideTo=text("0:00",11,MUTED);seekRow.addView(wideTo,new LinearLayout.LayoutParams(dp(38),-2));wideControls.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
+        wideTo=text("0:00",11,NIGHT_MUTED);seekRow.addView(wideTo,new LinearLayout.LayoutParams(dp(38),-2));wideControls.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout buttons=horizontal();buttons.setGravity(Gravity.CENTER);int size=upright?48:40;
         wideShuffle=icon("shuffle",R.string.shuffle,()->PlaybackService.command(this,"shuffle"));buttons.addView(wideShuffle,new LinearLayout.LayoutParams(dp(48),dp(size)));
         buttons.addView(icon("previous",R.string.previous,()->PlaybackService.command(this,"previous")),new LinearLayout.LayoutParams(dp(48),dp(size)));
@@ -1807,14 +1888,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(upright){
             LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(icon("close",R.string.close_video,()->{if(nowPlaying!=null)nowPlaying.dismiss();}));
-            TextView label=text(getString(R.string.now_playing),13,MUTED);label.setGravity(Gravity.CENTER);top.addView(label,new LinearLayout.LayoutParams(0,dp(44),1));
+            TextView label=text(getString(R.string.now_playing),13,NIGHT_MUTED);label.setGravity(Gravity.CENTER);top.addView(label,new LinearLayout.LayoutParams(0,dp(44),1));
             top.addView(new View(this),new LinearLayout.LayoutParams(dp(44),dp(44)));body.addView(top);
             // With the lyrics or the queue up, the song shows as a small heading instead of the big cover.
             head=horizontal();head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(0,dp(8),0,dp(8));
             headCover=artwork(null);head.addView(headCover,new LinearLayout.LayoutParams(dp(52),dp(52)));
             LinearLayout names=vertical();names.setPadding(dp(14),0,0,0);
-            headTitle=text("",16,TEXT);headTitle.setTypeface(interBold);headTitle.setSingleLine(true);headTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(headTitle);
-            headArtist=text("",13,MUTED);headArtist.setSingleLine(true);headArtist.setEllipsize(TextUtils.TruncateAt.END);headArtist.setPadding(0,dp(4),0,0);names.addView(headArtist);
+            headTitle=text("",16,Color.WHITE);headTitle.setTypeface(interBold);headTitle.setSingleLine(true);headTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(headTitle);
+            headArtist=text("",13,NIGHT_MUTED);headArtist.setSingleLine(true);headArtist.setEllipsize(TextUtils.TruncateAt.END);headArtist.setPadding(0,dp(4),0,0);names.addView(headArtist);
             head.addView(names,new LinearLayout.LayoutParams(0,-2,1));body.addView(head);
             FrameLayout middle=new FrameLayout(this);middle.addView(wideGroup,new FrameLayout.LayoutParams(-1,-1));middle.addView(wideRight,new FrameLayout.LayoutParams(-1,-1));
             body.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
@@ -1909,21 +1990,21 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(int i=0;i<queue.size();i++)if(now!=null&&queue.get(i).key().equals(now.key())){at=i;break;}
         String drawn=queue.size()+"|"+at+"|"+(now==null?"":now.key())+"|"+PlaybackService.shuffle+"|"+highlight;
         if(drawn.equals(before))return before;box.removeAllViews();
-        if(queue.isEmpty()){TextView t=text(getString(R.string.queue_empty),14,MUTED);t.setPadding(dp(12),dp(30),0,0);box.addView(t);return drawn;}
+        if(queue.isEmpty()){TextView t=text(getString(R.string.queue_empty),14,box==wideQueue?NIGHT_MUTED:MUTED);t.setPadding(dp(12),dp(30),0,0);box.addView(t);return drawn;}
         if(at>0)queueRow(box,queue,at-1,false,highlight).setAlpha(0.55f);
         if(at>=0){queueLabel(box,R.string.now_playing);queueRow(box,queue,at,true,highlight);}
         queueLabel(box,PlaybackService.shuffle?R.string.queue_shuffled:R.string.up_next);
         for(int i=at+1;i<Math.min(queue.size(),at+81);i++)queueRow(box,queue,i,false,highlight);
         holder.post(()->holder.scrollTo(0,0));return drawn;
     }
-    private void queueLabel(LinearLayout box,int label){TextView t=text(getString(label),11,MUTED);t.setTypeface(interBold);t.setPadding(dp(8),dp(14),0,dp(6));box.addView(t);}
+    private void queueLabel(LinearLayout box,int label){TextView t=text(getString(label),11,box==wideQueue?NIGHT_MUTED:MUTED);t.setTypeface(interBold);t.setPadding(dp(8),dp(14),0,dp(6));box.addView(t);}
     private View queueRow(LinearLayout box,List<Track> queue,int index,boolean current,int highlight){
         Track track=queue.get(index);
         LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(8),dp(5));
         row.addView(artwork(track),new LinearLayout.LayoutParams(dp(38),dp(38)));
         LinearLayout names=vertical();names.setPadding(dp(12),0,0,0);
-        TextView title=text(track.title,14,current?highlight:TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);if(current)title.setTypeface(interBold);names.addView(title);
-        TextView artist=text(track.artist,12,MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);names.addView(artist);
+        TextView title=text(track.title,14,current?highlight:box==wideQueue?Color.WHITE:TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);if(current)title.setTypeface(interBold);names.addView(title);
+        TextView artist=text(track.artist,12,box==wideQueue?NIGHT_MUTED:MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);names.addView(artist);
         row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         row.setClickable(true);row.setFocusable(true);row.setBackground(current&&(box==sideQueue||box==sheetQueue)?round(ROW_ACTIVE,6):selectable());row.setContentDescription(track.title+"，"+track.artist);
         row.setOnClickListener(v->{if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}PlaybackService.play(this,queue,index);});
@@ -1931,17 +2012,83 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void importMusic(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,IMPORT);
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,IMPORT);
+    }
+    /** A folder picked in the system's own chooser: every song in it and in the folders inside it is added. */
+    private void importFolder(){
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),IMPORT_FOLDER);}
+        catch(Exception e){toast(R.string.import_failed);}
+    }
+    /** Keeps the access the chooser gave: to read, and to write where it was given, which deleting a file needs. */
+    private boolean keepAccess(Uri uri,int given){
+        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        if((given&write)!=0)try{getContentResolver().takePersistableUriPermission(uri,read|write);return true;}catch(SecurityException readOnly){}
+        try{getContentResolver().takePersistableUriPermission(uri,read);return true;}catch(SecurityException e){return false;}
+    }
+    private static final Set<String> AUDIO_ENDINGS=new HashSet<>(Arrays.asList("mp3","m4a","aac","flac","ogg","oga","opus","wav","wma","aiff","aif","mka","3gp","amr","mid","midi"));
+    /** The songs under a picked folder, at most a few thousand and a few folders deep. */
+    private void gatherFolder(Uri tree,String folder,int depth,List<Uri> into){
+        if(depth>8||into.size()>=5000)return;
+        List<String> inside=new ArrayList<>();
+        try(android.database.Cursor c=getContentResolver().query(android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree,folder),
+            new String[]{android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){
+            while(c!=null&&c.moveToNext()&&into.size()<5000){
+                String id=c.getString(0),mime=c.getString(1),name=c.getString(2);if(id==null)continue;
+                if(android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){inside.add(id);continue;}
+                int dot=name==null?-1:name.lastIndexOf('.');String ending=dot<0?"":name.substring(dot+1).toLowerCase(Locale.ROOT);
+                if((mime!=null&&mime.startsWith("audio/"))||AUDIO_ENDINGS.contains(ending))into.add(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id));
+            }
+        }catch(Exception unreadable){}
+        for(String id:inside)gatherFolder(tree,id,depth+1,into);
+    }
+    private Track deleting;
+    /** Takes a song of the phone's own out of the library and deletes its file too. Android asks the user itself
+     *  before a file found by scanning goes; a file that cannot be deleted stays, and so does its song. */
+    private void deleteFile(Track track){
+        if(PlaybackService.current!=null&&PlaybackService.current.key().equals(track.key()))PlaybackService.command(this,"stop");
+        Uri uri=Uri.parse(track.id);
+        try{
+            if("media".equals(uri.getAuthority())){
+                if(Build.VERSION.SDK_INT>=30){deleting=track;startIntentSenderForResult(android.provider.MediaStore.createDeleteRequest(getContentResolver(),Collections.singletonList(uri)).getIntentSender(),DELETE_FILE,null,0,0,0);return;}
+                try{if(getContentResolver().delete(uri,null,null)>0){deleted(track);return;}}
+                catch(SecurityException held){
+                    if(Build.VERSION.SDK_INT>=29&&held instanceof RecoverableSecurityException ask){deleting=track;startIntentSenderForResult(ask.getUserAction().getActionIntent().getIntentSender(),DELETE_FILE,null,0,0,0);return;}
+                }
+            }else if(android.provider.DocumentsContract.deleteDocument(getContentResolver(),uri)){deleted(track);return;}
+        }catch(Exception e){android.util.Log.w("Sonora","cannot delete a file: "+e.getClass().getSimpleName());}
+        toast(R.string.delete_file_failed);
+    }
+    private void deleted(Track track){
+        List<Track> all=library.read();all.removeIf(t->t.id.equals(track.id));library.save(all);showRows();toast(R.string.file_deleted);
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
         if(code==992){if(result==RESULT_OK)restoreYouTube();return;}
+        if(code==DELETE_FILE){
+            Track track=deleting;deleting=null;if(track==null||result!=RESULT_OK)return;
+            // From Android 11 the system has deleted the file by now; on Android 10 it only allowed it.
+            if(Build.VERSION.SDK_INT>=30){deleted(track);return;}
+            try{if(getContentResolver().delete(Uri.parse(track.id),null,null)>0){deleted(track);return;}}catch(Exception ignored){}
+            toast(R.string.delete_file_failed);return;
+        }
+        if(code==IMPORT_FOLDER){
+            if(result!=RESULT_OK||data==null||data.getData()==null)return;
+            Uri tree=data.getData();if(!keepAccess(tree,data.getFlags())){toast(R.string.import_failed);return;}
+            notice(getString(R.string.loading));
+            io.execute(()->{
+                List<Uri> files=new ArrayList<>();
+                try{gatherFolder(tree,android.provider.DocumentsContract.getTreeDocumentId(tree),0,files);}catch(Exception ignored){}
+                List<Track> added=new ArrayList<>();for(Uri uri:files)try{added.add(library.document(uri));}catch(Exception ignored){}
+                library.add(added);main.post(()->{if(!alive)return;afterImport();Toast.makeText(this,added.isEmpty()?getString(R.string.import_folder_empty):getString(R.string.imported,added.size()),Toast.LENGTH_SHORT).show();});
+            });
+            return;
+        }
         if(code!=IMPORT||result!=RESULT_OK||data==null)return;
         List<Uri> uris=new ArrayList<>();if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());else if(data.getData()!=null)uris.add(data.getData());
         List<Uri> permitted=new ArrayList<>();
-        for(Uri uri:uris)try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);permitted.add(uri);}catch(SecurityException e){toast(R.string.import_failed);}
+        for(Uri uri:uris){if(keepAccess(uri,data.getFlags()))permitted.add(uri);else toast(R.string.import_failed);}
         io.execute(()->{
             List<Track> added=new ArrayList<>();for(Uri uri:permitted)try{added.add(library.document(uri));}catch(Exception ignored){}
             library.add(added);main.post(()->{if(!alive)return;afterImport();Toast.makeText(this,getString(added.isEmpty()?R.string.import_failed:R.string.imported,added.size()),Toast.LENGTH_SHORT).show();});
@@ -1959,7 +2106,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},12);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){super.onRequestPermissionsResult(code,permissions,grants);
         boolean granted=grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED;
-        if(code==PERMISSION){if(granted)scan();else toast(R.string.permission_denied);}
+        if(code==PERMISSION){
+            if(granted)scan();
+            // Refused for good, Android no longer shows its question: only the phone's settings can allow it now.
+            else if(permissions.length>0&&!shouldShowRequestPermissionRationale(permissions[0]))dialog().setTitle(R.string.permission_needed).setMessage(R.string.permission_needed_detail).setNegativeButton(R.string.cancel,null)
+                .setPositiveButton(R.string.permission_open_settings,(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",getPackageName(),null)));}catch(Exception e){toast(R.string.permission_denied);}}).show();
+            else toast(R.string.permission_denied);
+        }
         else if(code==MICROPHONE){
             getSharedPreferences("view",0).edit().putBoolean("wave_live",granted).apply();
             if(!granted)toast(R.string.wave_live_denied);
@@ -2017,11 +2170,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    @Override protected void onResume(){super.onResume();foreground=true;askLocalMusic();if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){
-        if(remoteAsked||SpotifyRemote.authorized(this)||!new java.io.File(getNoBackupFilesDir(),"spotify").isDirectory())return;
+        if(remoteAsked||SpotifyRemote.authorized(this)||!(SpotifyWeb.enabled(this)?SpotifyWeb.ready(this):new java.io.File(getNoBackupFilesDir(),"spotify").isDirectory()))return;
         main.postDelayed(()->{if(alive&&foreground&&!remoteAsked){remoteAsked=true;SpotifyRemote.authorize(this);}},1500);
     }
     @Override protected void onPause(){foreground=false;PlaybackService.playerAway(true);super.onPause();}
@@ -2050,18 +2203,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private static final class Square extends FrameLayout{Square(Context c){super(c);}@Override protected void onMeasure(int w,int h){super.onMeasure(w,w);}}
     /** Consistent scalable vector controls, with touch targets and announced button names. */
     private final class Glyph extends View {
-        String kind;boolean active=false,single=false,filled=false;int tint=0;String rendered="";android.graphics.drawable.Drawable drawable;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        String kind;boolean active=false,single=false,filled=false,night=false;int tint=0;String rendered="";android.graphics.drawable.Drawable drawable;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         Glyph(String kind){super(MainActivity.this);this.kind=kind;}
         @Override public CharSequence getAccessibilityClassName(){return "android.widget.Button";}
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();night=false;for(android.view.ViewParent up=getParent();up!=null;up=up.getParent())if(up==wide&&wide!=null){night=true;break;}}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);String key=single&&kind.equals("repeat")?"repeat_one":kind;
             if(!rendered.equals(key)){drawable=getDrawable(glyphResource(key)).mutate();rendered=key;}
             int size=dp(filled?22:20),left=(getWidth()-size)/2,top=(getHeight()-size)/2;
             if(filled){paint.setColor(PRIMARY);float r=Math.min(getWidth(),getHeight())/2f;c.drawCircle(getWidth()/2f,getHeight()/2f,r,paint);drawable.setTint(ON_PRIMARY);}
             else if(tint!=0)drawable.setTint(tint);
-            else drawable.setTint(active||kind.equals("play")||kind.equals("pause")||kind.equals("sidebar")||kind.equals("back")||kind.equals("heart_filled")?TEXT:MUTED);
+            else drawable.setTint(active||kind.equals("play")||kind.equals("pause")||kind.equals("sidebar")||kind.equals("back")||kind.equals("heart_filled")?(night?Color.WHITE:TEXT):(night?NIGHT_MUTED:MUTED));
             drawable.setBounds(left,top,left+size,top+size);drawable.draw(c);
-            if(active&&!filled&&(kind.equals("shuffle")||kind.equals("repeat"))){paint.setColor(TEXT);c.drawCircle(getWidth()/2f,top+size+dp(4),dp(2),paint);}
+            if(active&&!filled&&(kind.equals("shuffle")||kind.equals("repeat"))){paint.setColor(tint!=0?tint:night?Color.WHITE:TEXT);c.drawCircle(getWidth()/2f,top+size+dp(4),dp(2),paint);}
         }
     }
 }

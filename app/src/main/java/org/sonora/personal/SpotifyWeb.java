@@ -1,0 +1,191 @@
+package org.sonora.personal;
+
+import android.content.Context;
+import android.net.Uri;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+/**
+ * Spotify through its published Web API, as the app the user registered themselves: they give that app's Client ID,
+ * sign in on Spotify's site with PKCE (no client secret exists on the phone), and the library is read with the
+ * token that comes back. While a Client ID is set nothing of Spotify's is reached any other way. The Client ID is
+ * not a secret; tokens are kept encrypted and are never logged.
+ */
+final class SpotifyWeb {
+    static final String REDIRECT="sonora://spotify-callback";
+    private static final String AUTHORIZE="https://accounts.spotify.com/authorize",TOKEN="https://accounts.spotify.com/api/token",API="https://api.spotify.com/v1";
+    private static final String SCOPES="user-library-read playlist-read-private playlist-read-collaborative";
+    // Kept apart from the encrypted sign in, which clears its own file whole when it is dropped.
+    private static final String PREFS="spotify_client",CLIENT="client_id";
+    private static final Object RENEWING=new Object();
+    private static JSONObject grant;private static boolean read;
+    private static String verifier="",state="";
+
+    static String clientId(Context context){return context.getSharedPreferences(PREFS,0).getString(CLIENT,"");}
+    /** Whether Spotify is used as the user's own registered app. */
+    static boolean enabled(Context context){return !clientId(context).isEmpty();}
+    static boolean valid(String id){return id.matches("[0-9a-f]{32}");}
+    /** Sets or clears the Client ID; a sign in made as another app is of no use to this one, so it is dropped. */
+    static void use(Context context,String id){
+        context.getSharedPreferences(PREFS,0).edit().putString(CLIENT,id).apply();forget(context);
+    }
+    private static synchronized JSONObject grant(Context context){
+        if(!read){read=true;try{String text=new SecureStore(context,"spotify_web").read();grant=text==null?null:new JSONObject(text);}catch(Exception e){grant=null;}}
+        return grant;
+    }
+    private static synchronized void keep(Context context,JSONObject value)throws Exception{new SecureStore(context,"spotify_web").save(value.toString());grant=value;read=true;}
+    static synchronized void forget(Context context){new SecureStore(context,"spotify_web").clear();grant=null;read=true;}
+    static boolean ready(Context context){return enabled(context)&&grant(context)!=null;}
+    static String name(Context context){JSONObject g=grant(context);return g==null?"":g.optString("name");}
+
+    private static String enc(String text)throws Exception{return URLEncoder.encode(text,"UTF-8");}
+    private static String random(int bytes){byte[] b=new byte[bytes];new java.security.SecureRandom().nextBytes(b);return android.util.Base64.encodeToString(b,android.util.Base64.URL_SAFE|android.util.Base64.NO_PADDING|android.util.Base64.NO_WRAP);}
+    /** The page on Spotify's site where the user signs in and allows the app to read their library. */
+    static synchronized String authorizeUrl(Context context)throws Exception{
+        verifier=random(48);state=random(16);
+        String challenge=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)),android.util.Base64.URL_SAFE|android.util.Base64.NO_PADDING|android.util.Base64.NO_WRAP);
+        return AUTHORIZE+"?response_type=code&client_id="+enc(clientId(context))+"&redirect_uri="+enc(REDIRECT)+"&scope="+enc(SCOPES)+"&code_challenge_method=S256&code_challenge="+challenge+"&state="+state;
+    }
+    static boolean isRedirect(Uri uri){return "sonora".equals(uri.getScheme())&&"spotify-callback".equals(uri.getHost());}
+    /** Trades the code Spotify sent back for the tokens. Throws "cancelled" when the user refused, "rejected" when Spotify did. */
+    static void finish(Context context,Uri redirect)throws Exception{
+        String expected,proof;synchronized(SpotifyWeb.class){expected=state;proof=verifier;state="";verifier="";}
+        if(redirect.getQueryParameter("error")!=null)throw new java.io.IOException("cancelled");
+        String code=redirect.getQueryParameter("code");
+        if(code==null||expected.isEmpty()||!expected.equals(redirect.getQueryParameter("state")))throw new java.io.IOException("rejected");
+        Object[] answer=exchange(TOKEN,"grant_type=authorization_code&code="+enc(code)+"&redirect_uri="+enc(REDIRECT)+"&client_id="+enc(clientId(context))+"&code_verifier="+enc(proof),null);
+        JSONObject token=json(answer);
+        if((int)answer[0]>=400||token.optString("access_token").isEmpty()||token.optString("refresh_token").isEmpty())throw new java.io.IOException((int)answer[0]>=500?"HTTP "+answer[0]:"rejected");
+        keep(context,new JSONObject().put("access",token.getString("access_token")).put("refresh",token.getString("refresh_token")).put("expires",System.currentTimeMillis()+token.optLong("expires_in",3600)*1000).put("name",""));
+        try{JSONObject me=get(context,"/me");String shown=me.isNull("display_name")?"":me.optString("display_name");if(shown.isEmpty())shown=me.optString("id");
+            keep(context,new JSONObject(grant(context).toString()).put("name",shown));}catch(Exception unnamed){}
+    }
+    private static String token(Context context,String refused)throws Exception{
+        synchronized(RENEWING){
+            JSONObject g=grant(context);if(g==null)throw new java.io.IOException("signed_out");
+            if(System.currentTimeMillis()+60000<g.optLong("expires")&&!g.optString("access").equals(refused))return g.getString("access");
+            Object[] answer=exchange(TOKEN,"grant_type=refresh_token&refresh_token="+enc(g.getString("refresh"))+"&client_id="+enc(clientId(context)),null);
+            JSONObject token=json(answer);
+            if((int)answer[0]>=400||token.optString("access_token").isEmpty()){
+                // Spotify no longer honours the sign in: it is dropped, so the app asks for a new one.
+                if("invalid_grant".equals(token.optString("error"))||"invalid_client".equals(token.optString("error"))){forget(context);throw new java.io.IOException("signed_out");}
+                throw new java.io.IOException("HTTP "+answer[0]);
+            }
+            String refresh=token.optString("refresh_token");
+            JSONObject renewed=new JSONObject(g.toString()).put("access",token.getString("access_token")).put("refresh",refresh.isEmpty()?g.getString("refresh"):refresh).put("expires",System.currentTimeMillis()+token.optLong("expires_in",3600)*1000);
+            keep(context,renewed);return renewed.getString("access");
+        }
+    }
+    private static Object[] exchange(String url,String form,String bearer)throws Exception{
+        HttpURLConnection connection=(HttpURLConnection)URI.create(url).toURL().openConnection();
+        connection.setConnectTimeout(12000);connection.setReadTimeout(30000);connection.setRequestProperty("Accept","application/json");
+        if(bearer!=null)connection.setRequestProperty("Authorization","Bearer "+bearer);
+        try{
+            if(form!=null){
+                connection.setRequestMethod("POST");connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
+                byte[] bytes=form.getBytes(StandardCharsets.UTF_8);connection.setFixedLengthStreamingMode(bytes.length);
+                try(var out=connection.getOutputStream()){out.write(bytes);}
+            }
+            int code=connection.getResponseCode();ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            try(InputStream stream=code>=400?connection.getErrorStream():connection.getInputStream()){
+                byte[] buffer=new byte[16384];int n;
+                while(stream!=null&&(n=stream.read(buffer))!=-1){if(bytes.size()+n>32*1024*1024)throw new java.io.IOException("response too large");bytes.write(buffer,0,n);}
+            }
+            String wait=connection.getHeaderField("Retry-After");
+            return new Object[]{code,bytes.toString("UTF-8"),wait==null?"":wait};
+        }finally{connection.disconnect();}
+    }
+    private static JSONObject json(Object[] answer){try{return new JSONObject((String)answer[1]);}catch(Exception e){return new JSONObject();}}
+    /** One read of the Web API. A refused token is renewed once, and a call asked to slow down waits once. */
+    private static JSONObject get(Context context,String path)throws Exception{
+        String refused=null;boolean slowed=false;
+        while(true){
+            String token=token(context,refused);
+            Object[] answer=exchange(path.startsWith("https://api.spotify.com/")?path:API+path,null,token);int code=(int)answer[0];
+            if(code<400)return json(answer);
+            if(code==401&&refused==null){refused=token;continue;}
+            if(code==429&&!slowed){slowed=true;long wait=2;try{wait=Long.parseLong((String)answer[2]);}catch(Exception e){}if(wait<=15){Thread.sleep(Math.max(1,wait)*1000);continue;}}
+            throw new java.io.IOException("HTTP "+code);
+        }
+    }
+    private static long date(String text){try{return java.time.Instant.parse(text).toEpochMilli();}catch(Exception e){return 0;}}
+    /** A song as the library keeps it, or null for an episode, a file of the user's own or a row Spotify left empty. */
+    private static Track song(JSONObject o,String added){
+        if(o==null||!o.optString("type","track").equals("track")||o.optBoolean("is_local")||!o.optString("uri").startsWith("spotify:track:"))return null;
+        StringBuilder artist=new StringBuilder();JSONArray names=o.optJSONArray("artists");
+        for(int i=0;names!=null&&i<names.length();i++){JSONObject one=names.optJSONObject(i);if(one==null||one.optString("name").isEmpty())continue;if(artist.length()>0)artist.append(", ");artist.append(one.optString("name"));}
+        JSONObject album=o.optJSONObject("album");JSONArray images=album==null?null:album.optJSONArray("images");
+        String cover=images==null||images.length()==0?"":images.optJSONObject(0).optString("url");
+        Track t=new Track(o.optString("uri"),o.optString("name"),artist.toString(),album==null?"":album.optString("name"),"spotify",o.optLong("duration_ms"),cover);
+        t.added=date(added);return t;
+    }
+    /** A row of a listing holds its song under "item", which older answers called "track". */
+    private static Track row(JSONObject row){
+        if(row==null)return null;JSONObject o=row.optJSONObject("item");if(o==null)o=row.optJSONObject("track");
+        return song(o,row.optString("added_at"));
+    }
+    static List<Track> liked(Context context)throws Exception{
+        LinkedHashMap<String,Track> found=new LinkedHashMap<>();
+        for(int offset=0;offset<50000;offset+=50){
+            JSONObject page=get(context,"/me/tracks?limit=50&offset="+offset);JSONArray items=page.optJSONArray("items");
+            for(int i=0;items!=null&&i<items.length();i++){Track t=row(items.optJSONObject(i));if(t!=null)found.putIfAbsent(t.key(),t);}
+            if(items==null||items.length()<50||page.isNull("next"))break;
+        }
+        return new ArrayList<>(found.values());
+    }
+    /** The user's playlists, in the shape the other services' playlists are kept in. */
+    static JSONArray playlists(Context context)throws Exception{
+        JSONArray out=new JSONArray();
+        for(int offset=0;offset<5000;offset+=50){
+            JSONObject page=get(context,"/me/playlists?limit=50&offset="+offset);JSONArray items=page.optJSONArray("items");
+            for(int i=0;items!=null&&i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o==null||o.optString("id").isEmpty())continue;
+                JSONArray images=o.optJSONArray("images");JSONObject owner=o.optJSONObject("owner");
+                out.put(new JSONObject().put("id","spotify:playlist:"+o.optString("id")).put("title",o.optString("name")).put("source","spotify")
+                    .put("owner",owner==null||owner.isNull("display_name")?"":owner.optString("display_name")).put("artwork",images==null||images.length()==0?"":images.optJSONObject(0).optString("url")));}
+            if(items==null||items.length()<50||page.isNull("next"))break;
+        }
+        return out;
+    }
+    /** A playlist's songs, in its order and with its repeats. Spotify hands these out only for the user's own
+     *  playlists; one they merely follow answers with nothing to read, which is an empty list here. */
+    static List<Track> playlist(Context context,String id)throws Exception{
+        String bare=id.startsWith("spotify:playlist:")?id.substring("spotify:playlist:".length()):id;List<Track> found=new ArrayList<>();
+        for(int offset=0;offset<20000;offset+=100){
+            JSONObject page;
+            try{page=get(context,"/playlists/"+enc(bare)+"/items?limit=100&offset="+offset);}
+            catch(java.io.IOException refused){if(offset==0&&("HTTP 403".equals(refused.getMessage())||"HTTP 404".equals(refused.getMessage())))return found;throw refused;}
+            JSONArray items=page.optJSONArray("items");
+            for(int i=0;items!=null&&i<items.length();i++){Track t=row(items.optJSONObject(i));if(t!=null)found.add(t);}
+            if(items==null||items.length()<100||page.isNull("next"))break;
+        }
+        return found;
+    }
+    /** Songs by name; Spotify answers an app of this kind with ten at most. */
+    static List<Track> search(Context context,String query)throws Exception{
+        List<Track> found=new ArrayList<>();JSONObject tracks=get(context,"/search?type=track&limit=10&q="+enc(query)).optJSONObject("tracks");
+        JSONArray items=tracks==null?null:tracks.optJSONArray("items");
+        for(int i=0;items!=null&&i<items.length();i++){Track t=song(items.optJSONObject(i),"");if(t!=null)found.add(t);}
+        return found;
+    }
+    @SuppressWarnings("deprecation") @android.annotation.SuppressLint("PackageManagerGetSignatures")
+    private static android.content.pm.Signature[] legacySigners(Context context)throws Exception{return context.getPackageManager().getPackageInfo(context.getPackageName(),android.content.pm.PackageManager.GET_SIGNATURES).signatures;}
+    /** The fingerprint of the certificate this copy of the app is signed with, as Spotify's dashboard asks for it. */
+    static String fingerprint(Context context){
+        try{
+            android.content.pm.Signature[] signers;
+            if(android.os.Build.VERSION.SDK_INT>=28)signers=context.getPackageManager().getPackageInfo(context.getPackageName(),android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.getApkContentsSigners();
+            else signers=legacySigners(context);
+            StringBuilder out=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-1").digest(signers[0].toByteArray())){if(out.length()>0)out.append(':');out.append(String.format("%02X",b));}
+            return out.toString();
+        }catch(Exception e){return "";}
+    }
+}

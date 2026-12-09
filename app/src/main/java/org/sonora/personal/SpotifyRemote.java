@@ -18,8 +18,12 @@ import java.util.function.Consumer;
  * state as it changes. Connect stays as the fallback while the remote is not connected.
  */
 final class SpotifyRemote {
-    private static final String CLIENT_ID="YOUR_SPOTIFY_CLIENT_ID";
+    private static final String BUILT_IN="YOUR_SPOTIFY_CLIENT_ID";
     private static final String REDIRECT="sonora://spotify-callback";
+    /** The app Sonora speaks to Spotify as: the one the user registered, when they gave its Client ID. */
+    private static String client(Context context){String own=SpotifyWeb.clientId(context);return own.isEmpty()?BUILT_IN:own;}
+    /** What Spotify allowed one app is not allowed another: after the Client ID changes the user is asked again. */
+    static void forget(Context context){disconnect();context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().clear().apply();}
     private static final String PREFS="spotify_remote",AUTHORIZED="authorized";
     private static final Handler main=new Handler(Looper.getMainLooper());
     private static SpotifyAppRemote remote;
@@ -48,7 +52,7 @@ final class SpotifyRemote {
         if(ready()){if(done!=null)done.accept(true);return;}
         if(connecting||(!mayAsk&&!authorized(context))){if(done!=null)done.accept(false);return;}
         connecting=true;Context app=context.getApplicationContext();
-        ConnectionParams params=new ConnectionParams.Builder(CLIENT_ID).setRedirectUri(REDIRECT).showAuthView(mayAsk).build();
+        ConnectionParams params=new ConnectionParams.Builder(client(app)).setRedirectUri(REDIRECT).showAuthView(mayAsk).build();
         SpotifyAppRemote.connect(mayAsk?context:app,params,new Connector.ConnectionListener(){
             @Override public void onConnected(SpotifyAppRemote connected){
                 connecting=false;remote=connected;
@@ -70,7 +74,7 @@ final class SpotifyRemote {
      * window: App Remote's own prompt is opened by the Spotify app in the background, which Android now blocks.
      */
     static void authorize(android.app.Activity activity){
-        com.spotify.sdk.android.auth.AuthorizationRequest request=new com.spotify.sdk.android.auth.AuthorizationRequest.Builder(CLIENT_ID,
+        com.spotify.sdk.android.auth.AuthorizationRequest request=new com.spotify.sdk.android.auth.AuthorizationRequest.Builder(client(activity),
             com.spotify.sdk.android.auth.AuthorizationResponse.Type.TOKEN,REDIRECT).setScopes(new String[]{"app-remote-control"}).build();
         com.spotify.sdk.android.auth.AuthorizationClient.openLoginActivity(activity,AUTHORIZE,request);
     }

@@ -30,6 +30,24 @@ final class SpotifyAccount {
     private String directory(){return new java.io.File(context.getNoBackupFilesDir(),"spotify").getAbsolutePath();}
     private String deviceId(){var prefs=context.getSharedPreferences("device",0);String id=prefs.getString("id",null);if(id==null){id=UUID.randomUUID().toString();prefs.edit().putString("id",id).commit();}return id;}
     void login(Activity activity){if(!busy&&!awaitingAuth)activity.startActivityForResult(new Intent(activity,SpotifyLoginActivity.class),AUTH_REQUEST);}
+    /** Whether Spotify is used as the app the user registered, through the Web API alone. */
+    boolean web(){return SpotifyWeb.enabled(context);}
+    /** The redirect of a sign in made as the user's own app: its code is traded for the tokens. */
+    void finishWeb(android.net.Uri redirect,WebResult callback){
+        synchronized(this){if(busy)return;busy=true;}
+        stage(R.string.spotify_connecting);
+        worker.execute(()->{int problem=0;
+            try{SpotifyWeb.finish(context,redirect);ready=true;status=R.string.spotify_web_ready;}
+            catch(Exception e){ready=false;problem="cancelled".equals(e.getMessage())?R.string.spotify_sso_cancelled:"rejected".equals(e.getMessage())?R.string.spotify_client_rejected:R.string.spotify_web_failed;error(problem);}
+            finally{busy=false;changed();int result=problem;main.post(()->callback.finished(result==0,result));}});
+    }
+    /** Sets the Client ID of the user's own app, or clears it. Whatever was signed in before is signed out. */
+    void useClient(String id){
+        boolean was=ready&&!web();ready=false;canRetry=false;
+        SpotifyRemote.forget(context);
+        if(was)worker.execute(()->{try{NativeBridge.INSTANCE.call("logout");NativeBridge.INSTANCE.call("spotify_oauth_forget",new JSONObject().put("directory",directory()));}catch(Exception ignored){}store.clear();pendingStore.clear();});
+        SpotifyWeb.use(context,id);stage(id.isEmpty()?R.string.spotify_intro:R.string.spotify_client_intro);
+    }
     void beginWeb(WebResult callback){
         synchronized(this){if(busy||awaitingAuth)return;busy=true;awaitingAuth=true;}
         stage(R.string.spotify_web_waiting);
@@ -42,9 +60,10 @@ final class SpotifyAccount {
         }catch(Exception e){problem=message(e);error(problem);}
         finally{awaitingAuth=false;busy=false;changed();int result=problem;main.post(()->callback.finished(result==0&&ready,result));}});
     }
-    void cancelAuthorization(Activity ignored){try{NativeBridge.INSTANCE.call("spotify_oauth_cancel");}catch(Exception e){} }
+    void cancelAuthorization(Activity ignored){if(web())return;try{NativeBridge.INSTANCE.call("spotify_oauth_cancel");}catch(Exception e){} }
     /** Restores existing 0.3 credentials; successful upstream OAuth also produces reusable native credentials. */
     void restore(){
+        if(web()){ready=SpotifyWeb.ready(context);stage(ready?R.string.spotify_web_ready:R.string.spotify_client_intro);return;}
         if(!NativeBridge.INSTANCE.available)return;
         if(NativeBridge.INSTANCE.connected){ready=true;stage(R.string.spotify_ready);return;}
         synchronized(this){if(busy)return;busy=true;}
@@ -65,6 +84,7 @@ final class SpotifyAccount {
         store.save(new JSONObject().put("credentials",credentials).put("client_id",data.getString("client_id")).toString());pendingStore.clear();canRetry=false;ready=true;status=R.string.spotify_ready;
     }
     void logout(){
+        if(web()){ready=false;SpotifyWeb.forget(context);SpotifyRemote.forget(context);stage(R.string.spotify_client_intro);return;}
         if(busy)return;busy=true;ready=false;canRetry=false;stage(R.string.spotify_signing_out);
         worker.execute(()->{try{NativeBridge.INSTANCE.call("logout");NativeBridge.INSTANCE.call("spotify_oauth_forget",new JSONObject().put("directory",directory()));}catch(Exception ignored){}finally{store.clear();pendingStore.clear();busy=false;stage(R.string.spotify_intro);}});
     }
