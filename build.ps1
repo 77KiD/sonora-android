@@ -1,4 +1,4 @@
-param([switch]$SkipNative, [string[]]$Architectures = @('arm64-v8a'))
+param([switch]$SkipNative, [switch]$Release, [string[]]$Architectures = @('arm64-v8a'))
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $sdk = $env:ANDROID_HOME
@@ -33,9 +33,11 @@ if (-not $SkipNative) {
         Copy-Item -LiteralPath "native/target/$target/release/libsonora_android.so" -Destination (Join-Path $destination 'libsonora_android.so')
     }
 }
-& .\gradlew.bat assembleDebug lintDebug
+# -Release makes the APK to hand out: shrunk, optimised and not debuggable. Without it the build is the quick debug one.
+if ($Release) { & .\gradlew.bat assembleRelease lintRelease } else { & .\gradlew.bat assembleDebug lintDebug }
+$built = if ($Release) { 'app/build/outputs/apk/release/app-release-unsigned.apk' } else { 'app/build/outputs/apk/debug/app-debug.apk' }
 if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
-$destination = Join-Path $PSScriptRoot 'Sonora-Personal-0.4.1.apk'
+$destination = Join-Path $PSScriptRoot $(if ($Release) { 'Sonora-Personal-0.4.1-release.apk' } else { 'Sonora-Personal-0.4.1.apk' })
 # Signed with Sonora's own release key (scripts/new-signing-key.ps1). The rotation record carries the old debug
 # key's consent, so the APK installs over a debug-signed one; Android 8.0-8.1 still check the old key.
 $signing = Join-Path $env:USERPROFILE '.sonora-signing'
@@ -49,13 +51,14 @@ if (Test-Path -LiteralPath (Join-Path $signing 'sonora-release.jks')) {
         & $apksigner sign --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --rotation-min-sdk-version 28 `
             --ks (Join-Path $signing 'old-debug.keystore') --ks-key-alias androiddebugkey --ks-pass pass:android `
             --next-signer --ks (Join-Path $signing 'sonora-release.jks') --ks-key-alias sonora --ks-pass env:SONORA_SIGN_PASS `
-            --lineage (Join-Path $signing 'lineage.bin') --out $destination 'app/build/outputs/apk/debug/app-debug.apk'
+            --lineage (Join-Path $signing 'lineage.bin') --out $destination $built
         if ($LASTEXITCODE -ne 0) { throw 'Signing with the release key failed.' }
     } finally { Remove-Item Env:SONORA_SIGN_PASS -ErrorAction SilentlyContinue }
     & $apksigner verify $destination
     if ($LASTEXITCODE -ne 0) { throw 'The signed APK does not verify.' }
 } else {
+    if ($Release) { throw 'A release build needs the release key in %USERPROFILE%\.sonora-signing. Run scripts/new-signing-key.ps1 once.' }
     Write-Warning 'No release key in %USERPROFILE%\.sonora-signing: the APK keeps the debug key. Run scripts/new-signing-key.ps1 once.'
-    Copy-Item -LiteralPath 'app/build/outputs/apk/debug/app-debug.apk' -Destination $destination
+    Copy-Item -LiteralPath $built -Destination $destination
 }
 Write-Output "APK: $destination"

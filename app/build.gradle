@@ -10,7 +10,8 @@ android {
         versionName '0.4.1-personal'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildTypes { release { minifyEnabled false } }
+    // build.ps1 -Release: unused code and resources are dropped and the app is not debuggable. It signs the result itself.
+    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
 }
 dependencies {
     // Spotify's App Remote SDK (spotify/android-sdk v0.8.0) controls the official Spotify app on the phone.
