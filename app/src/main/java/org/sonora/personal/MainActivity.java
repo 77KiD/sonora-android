@@ -1206,14 +1206,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         long at=PlaybackService.position/1000;boolean sounding=PlaybackService.playing||PlaybackService.loading;
         // The phone stops first: on Spotify both are one account's players, and the computer is to be the one
         // left playing. It starts again here if the computer does not take the song.
-        if(sounding)startService(new Intent(this,PlaybackService.class).setAction("widget_pause"));
         io.execute(()->{
+            boolean stopped=false;
             try{
-                if(sounding&&song.source.equals("spotify"))Thread.sleep(700);
+                DesktopLink.onService(this,song.source);
+                if(sounding){startService(new Intent(this,PlaybackService.class).setAction("widget_pause"));stopped=true;}
+                if(song.source.equals("spotify")){if(sounding)Thread.sleep(700);PlaybackService.yielded=true;}
                 DesktopLink.play(this,link,at);
                 later(R.string.desktop_sent);
             }catch(Exception e){
-                main.post(()->{if(!alive)return;if(sounding)PlaybackService.command(this,"toggle");toast(desktopTrouble(e));});
+                boolean resume=stopped;PlaybackService.yielded=false;
+                main.post(()->{if(!alive)return;if(resume)PlaybackService.command(this,"toggle");toast(desktopTrouble(e));});
             }
         });
     }
@@ -1355,11 +1358,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         settingRow(getString(R.string.music_folder),getString(R.string.music_folder_detail),valueChevron(getString(R.string.song_count,local)),this::localActions);
         settingSection(R.string.settings_general);
+        settingGroup(R.string.language);
+        settingRow(getString(R.string.language),null,valueChevron(languageName(language())),this::languageActions);
         settingGroup(R.string.startup);
         settingRow(getString(R.string.open_on_start),null,segmented(new int[]{R.string.home,R.string.start_last},view().getString("start_page","home").equals("last")?1:0,
             pick->view().edit().putString("start_page",pick==1?"last":"home").apply()),null);
-        settingGroup(R.string.language);
-        settingRow(getString(R.string.language),null,valueChevron(languageName(language())),this::languageActions);
         settingGroup(R.string.now_playing);
         settingRow(getString(R.string.wave_live),getString(R.string.wave_live_detail),toggleSwitch(waveLive(),this::setWaveLive),null);
         settingSection(R.string.about_title);
@@ -1709,10 +1712,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     }
                     SyncDiagnostics.record(this,provider,listsPart?"playlists":"liked",code==null?"ok":code,count,code==null?"complete":stage);
                     outcome[slot]=code==null?getString(listsPart?R.string.youtube_playlists_synced:R.string.youtube_liked_synced,count):getString(R.string.sync_part_failed,getString(listsPart?R.string.playlists:R.string.liked_songs),getString(SyncDiagnostics.message(code)));
+                    if(code!=null)partFailed[0]=true;
                     String status=String.join("\n",outcome);getSharedPreferences(provider+"_library",0).edit().putString("sync_status",status).apply();
                     // Successful syncs stay quiet, like the desktop; only failures stay on screen.
                     searchNotice=!partFailed[0]?"":getString(sourceLabel(provider))+"\n"+status;
-                    if(code!=null)partFailed[0]=true;
                     if(remaining[0]==0||!searchNotice.isEmpty())drawActions();if(!page.equals("detail")&&!page.equals("search"))showRows();
                 });
             });

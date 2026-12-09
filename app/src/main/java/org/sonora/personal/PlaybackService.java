@@ -372,6 +372,7 @@ public final class PlaybackService extends Service {
         pageFor=current.key();startAt=from;playCurrent();
     }
     private void playCurrent(){
+        yielded=false;
         main.removeCallbacks(settle);main.removeCallbacks(parkLater);parked=-1;skipping=false;
         if(queue.isEmpty())return;
         // A song of YouTube Music's does not play once its account is signed out.
@@ -448,8 +449,14 @@ public final class PlaybackService extends Service {
             }));
         },1500);
     }
+    /** Set once a Spotify song was handed to the computer, until this phone is asked to play again. The Spotify app
+     *  follows the account wherever it plays, so without this the phone would show the computer's playback as its
+     *  own, and its pause and resume would act on the computer. */
+    static volatile boolean yielded;
     /** What the Spotify app says it plays, as it changes. */
     private void remoteState(SpotifyRemote.State s){
+        // The Spotify app goes on reporting the song once the computer plays it: that is not this phone playing.
+        if(yielded)return;
         if(!viaRemote||current==null||!current.source.equals("spotify")||skipping)return;
         // A song Spotify relinked to another id is still ours: it is known by its title until it first plays.
         boolean mine=s.uri.equals(remoteUri)||(!remoteSeen&&!s.title.isEmpty()&&s.title.equalsIgnoreCase(current.title));
@@ -644,7 +651,7 @@ public final class PlaybackService extends Service {
         if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private void resume(){
-        interruptedAt=0;main.removeCallbacks(parkLater);
+        yielded=false;interruptedAt=0;main.removeCallbacks(parkLater);
         if(current==null)return;
         if(skipping){playCurrent();return;}
         if(pagePlays){

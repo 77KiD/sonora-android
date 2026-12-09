@@ -96,13 +96,24 @@ final class SpotifyRemote {
         boolean[] answered={false};
         Runnable silent=()->{if(answered[0])return;answered[0]=true;Log.w("Sonora","spotify remote did not answer, connection dropped");if(remote==r)disconnect();done.accept(false);};
         main.postDelayed(silent,4000);
-        r.getPlayerApi().play(uri).setResultCallback(x->{
+        // The Spotify app sends a play to whichever of the account's devices plays, a computer included, so the
+        // phone takes playback first. Whatever that answers, the song is asked for.
+        Runnable ask=()->r.getPlayerApi().play(uri).setResultCallback(x->{
             if(at>1000)r.getPlayerApi().seekTo(at);
             main.post(()->{if(answered[0])return;answered[0]=true;main.removeCallbacks(silent);done.accept(true);});
         }).setErrorCallback(e->{Log.w("Sonora","spotify remote play refused: "+e.getClass().getSimpleName());main.post(()->{if(answered[0])return;answered[0]=true;main.removeCallbacks(silent);done.accept(false);});});
+        boolean[] asked={false};Runnable once=()->{if(asked[0])return;asked[0]=true;ask.run();};
+        try{r.getConnectApi().connectSwitchToLocalDevice().setResultCallback(x->once.run()).setErrorCallback(e->{Log.w("Sonora","spotify switch to this phone refused: "+e.getClass().getSimpleName());once.run();});}
+        catch(RuntimeException e){once.run();}
+        main.postDelayed(once,1500);
     }
     static boolean pause(){SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().pause();return true;}
-    static boolean resume(){SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().resume();return true;}
+    static boolean resume(){
+        SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;
+        boolean[] asked={false};Runnable once=()->{if(asked[0])return;asked[0]=true;if(r.isConnected())r.getPlayerApi().resume();};
+        try{r.getConnectApi().connectSwitchToLocalDevice().setResultCallback(x->once.run()).setErrorCallback(e->once.run());}catch(RuntimeException e){once.run();}
+        main.postDelayed(once,1500);return true;
+    }
     static boolean seek(long at){SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().seekTo(at);return true;}
     /** Sets the next song in the Spotify app's own queue, so it moves on by itself. */
     static void queue(String uri,Consumer<Boolean> done){

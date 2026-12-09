@@ -127,10 +127,28 @@ final class DesktopLink {
     static void seek(Context context,long seconds)throws IOException{ask(context,of("playback",of("seek-time",of("to",seconds))));}
     static void like(Context context)throws IOException{ask(context,of("like","toggle"));}
     /** Has the computer play a song from a link, from `seconds` into it. */
+    /** The service the computer is on, as the phone names its sources; empty when it has none. */
+    static String provider(Context context)throws IOException{
+        JSONObject value=ask(context,of("provider",of("current",JSONObject.NULL)));return value==null?"":value.optString("provider");
+    }
+    /** Puts the computer on `service` when it is on another, and waits until it is: a song is only played by the
+     *  service it is from. Refused when the computer has no account there. */
+    static void onService(Context context,String service)throws IOException{
+        if(service.equals(provider(context)))return;
+        ask(context,of("provider",of("current",service)));
+        try{
+            for(int i=0;i<20&&!service.equals(provider(context));i++)Thread.sleep(500);
+            // its player and what it knows of the account's other devices come up a moment after the switch
+            Thread.sleep(3000);
+        }catch(InterruptedException e){throw new IOException(e);}
+    }
     static void play(Context context,String link,long seconds)throws IOException{
         // A Spotify song this phone just played is one the computer follows as playing elsewhere: it takes that
         // over itself, place and queue included. Asked for by link instead, it would steer the phone.
-        try{ask(context,of("playback","here"));return;}catch(Refused notElsewhere){if(notElsewhere.why.equals("unreachable")||notElsewhere.why.equals("refused")||notElsewhere.why.equals("locked"))throw notElsewhere;}
+        boolean taken=false;
+        try{ask(context,of("playback","here"));taken=true;}catch(Refused notElsewhere){if(notElsewhere.why.equals("unreachable")||notElsewhere.why.equals("refused")||notElsewhere.why.equals("locked"))throw notElsewhere;}
+        // It starts the song itself, also one this phone had already stopped.
+        if(taken)return;
         ask(context,of("queue",of("play",new JSONArray().put(of("link",link)))));
         if(seconds>3)seek(context,seconds);
         // A song the computer already holds paused is not started by being asked for again.
