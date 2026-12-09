@@ -2005,6 +2005,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private SeekBar wideSeek;
     private Glyph wideHeart,wideToggle,wideShuffle,wideRepeat,wideShrink;
     private LinearLayout wideControls,wideSwitch,wideQueue;
+    /** The buttons that move the song to the phone or the computer, or null with no computer paired. */
+    private TextView[] wideMoves;
     private FrameLayout wideRight;
     private ScrollView wideQueueScroll;
     private WaveView wideWave;
@@ -2062,7 +2064,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // The background runs under the bars and the camera; what is on it stays clear of them.
         body.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){var bars=insets.getInsets(WindowInsets.Type.displayCutout()|(upright?WindowInsets.Type.systemBars():0));v.setPadding(dp(20)+bars.left,dp(10)+bars.top,dp(20)+bars.right,dp(10)+bars.bottom);}return insets;});
         var metrics=getResources().getDisplayMetrics();
-        int cover=upright?Math.min(metrics.widthPixels-dp(64),Math.round(metrics.heightPixels*0.42f)):Math.max(dp(110),Math.min(metrics.widthPixels,metrics.heightPixels)-dp(DesktopLink.paired(this)?201:165));
+        int cover=upright?Math.min(metrics.widthPixels-dp(64),Math.round(metrics.heightPixels*0.42f)):Math.max(dp(110),Math.min(metrics.widthPixels,metrics.heightPixels)-dp(165));
         // The cover with its title: the part that moves to the middle and grows when the controls step aside.
         wideGroup=vertical();wideGroup.setGravity(Gravity.CENTER);
         wideCover=artwork(null);wideCover.setBackground(round(0x22FFFFFF,14));wideGroup.addView(wideCover,new LinearLayout.LayoutParams(cover,cover));
@@ -2086,18 +2088,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         wideRepeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));buttons.addView(wideRepeat,new LinearLayout.LayoutParams(dp(48),dp(size)));
         wideControls.addView(buttons);
         // With a computer paired, the song moves between the two from here.
+        // They stand beside the view switch upright and above it sideways.
+        wideMoves=null;
         if(DesktopLink.paired(this)){
-            LinearLayout moves=horizontal();moves.setGravity(Gravity.CENTER);moves.setPadding(0,dp(upright?8:2),0,0);
-            int[] labels={R.string.desktop_take,R.string.desktop_send};Runnable[] acts={this::takeFromDesktop,this::sendToDesktop};
+            wideMoves=new TextView[2];
+            int[] moveLabels={R.string.desktop_take,R.string.desktop_send};Runnable[] acts={this::takeFromDesktop,this::sendToDesktop};
             for(int i=0;i<2;i++){
-                Runnable act=acts[i];TextView move=text(getString(labels[i]),12,Color.WHITE);move.setGravity(Gravity.CENTER);move.setPadding(dp(14),0,dp(14),0);
-                move.setBackground(round(0x26FFFFFF,16));move.setOnClickListener(v->act.run());
-                LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.leftMargin=dp(5);at.rightMargin=dp(5);moves.addView(move,at);
+                Runnable act=acts[i];TextView move=text(getString(moveLabels[i]),12,Color.WHITE);move.setGravity(Gravity.CENTER);move.setSingleLine(true);move.setPadding(dp(14),0,dp(14),0);
+                move.setBackground(round(0x26FFFFFF,16));move.setOnClickListener(v->act.run());wideMoves[i]=move;
             }
-            wideControls.addView(moves);
         }
         wideRight=new FrameLayout(this);
-        wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(56));wideQueueScroll.addView(wideQueue);
+        wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(DesktopLink.paired(this)?96:56));wideQueueScroll.addView(wideQueue);
         wideRight.addView(wideQueueScroll,new FrameLayout.LayoutParams(-1,-1));
         lyricScroll=new ScrollView(this);lyricScroll.setVerticalScrollBarEnabled(false);lyricBox=vertical();lyricScroll.addView(lyricBox);
         // The line being sung sits in the middle, so the lyrics pad half their own height above and below.
@@ -2122,7 +2124,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             FrameLayout middle=new FrameLayout(this);middle.addView(wideGroup,new FrameLayout.LayoutParams(-1,-1));middle.addView(wideRight,new FrameLayout.LayoutParams(-1,-1));
             body.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
             body.addView(wideControls,new LinearLayout.LayoutParams(-1,-2));
-            LinearLayout.LayoutParams switchAt=new LinearLayout.LayoutParams(-2,-2);switchAt.gravity=Gravity.CENTER_HORIZONTAL;switchAt.topMargin=dp(10);body.addView(wideSwitch,switchAt);
+            LinearLayout foot=horizontal();foot.setGravity(Gravity.CENTER);
+            if(wideMoves!=null){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.rightMargin=dp(10);foot.addView(wideMoves[0],at);}
+            foot.addView(wideSwitch);
+            if(wideMoves!=null){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.leftMargin=dp(10);foot.addView(wideMoves[1],at);}
+            LinearLayout.LayoutParams switchAt=new LinearLayout.LayoutParams(-1,-2);switchAt.topMargin=dp(10);body.addView(foot,switchAt);
         }else{
             LinearLayout left=vertical();left.setGravity(Gravity.CENTER);left.addView(wideGroup);left.addView(wideControls);
             body.addView(left,new LinearLayout.LayoutParams(0,-1,1));
@@ -2131,7 +2137,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             LinearLayout corner=horizontal();corner.setGravity(Gravity.CENTER_VERTICAL);corner.addView(wideSwitch);
             wideShrink=icon("minimize",R.string.exit_full_screen,this::hideWide);wideShrink.tint=Color.WHITE;
             LinearLayout.LayoutParams shrinkAt=new LinearLayout.LayoutParams(dp(40),dp(40));shrinkAt.leftMargin=dp(10);corner.addView(wideShrink,shrinkAt);
-            FrameLayout.LayoutParams cornerAt=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);cornerAt.setMargins(0,0,dp(14),dp(10));wide.addView(corner,cornerAt);
+            LinearLayout stack=vertical();stack.setGravity(Gravity.CENTER_HORIZONTAL);
+            if(wideMoves!=null){
+                LinearLayout moves=horizontal();moves.setGravity(Gravity.CENTER);
+                for(TextView move:wideMoves){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.leftMargin=dp(5);at.rightMargin=dp(5);moves.addView(move,at);}
+                LinearLayout.LayoutParams movesAt=new LinearLayout.LayoutParams(-2,-2);movesAt.bottomMargin=dp(8);stack.addView(moves,movesAt);
+            }
+            stack.addView(corner);
+            FrameLayout.LayoutParams cornerAt=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);cornerAt.setMargins(0,0,dp(14),dp(10));wide.addView(stack,cornerAt);
         }
     }
     private void toggleFavoriteNow(){Track t=PlaybackService.current;if(t!=null){library.toggleFavorite(t);showRows();updatePlayer();}}
@@ -2159,7 +2172,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void setWideIdle(boolean idle,boolean asked){
         if(wide==null)return;main.removeCallbacks(wideIdle);
         boolean hide=idle&&wideMode().equals("cover")&&(asked||PlaybackService.playing);wideHidden=hide;
-        for(View v:wideShrink==null?new View[]{wideControls,wideSwitch}:new View[]{wideControls,wideSwitch,wideShrink}){
+        List<View> fading=new ArrayList<>();fading.add(wideControls);fading.add(wideSwitch);if(wideShrink!=null)fading.add(wideShrink);
+        if(wideMoves!=null)for(TextView move:wideMoves)fading.add(move);
+        for(View v:fading){
             v.animate().cancel();
             if(hide)v.animate().alpha(0).setDuration(400).withEndAction(()->v.setVisibility(View.INVISIBLE));
             else{v.setVisibility(View.VISIBLE);v.animate().alpha(1).setDuration(200);}
