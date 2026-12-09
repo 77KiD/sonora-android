@@ -97,6 +97,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         handleIntent(getIntent());
         restoreYouTube();
         if(landscape)systemBars(false);
+        offerDesktop();
     }
     /** Whether the window is laid out sideways, as the desktop's library: sidebar, page, queue and a bar below. */
     private boolean landscape;
@@ -910,6 +911,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(!MediaServer.is(kind)){cards.add(serviceCard(kind.equals("deezer")?"Deezer":"Apple Music",kind,false,false,getString(R.string.not_supported_yet),null,null));continue;}boolean on=MediaServer.ready(this,kind);cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),on?(source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind)):null,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,this::localActions));
+        boolean linked=DesktopLink.paired(this);
+        cards.add(serviceCard(getString(R.string.desktop_link),"desktop",linked,false,linked?DesktopLink.name(this):null,linked?null:getString(R.string.desktop_pair),this::desktopActions));
         grid(cards,columns(2,220),0);
         for(String provider:new String[]{"spotify","youtube"}){
             String status=getSharedPreferences(provider+"_library",0).getString("sync_status","");
@@ -919,7 +922,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout tools=horizontal();button(tools,R.string.copy_sync_diagnostics,()->SyncDiagnostics.copy(this),false);rows.addView(tools);
     }
     /** Each service's own mark, and the colour it takes while its music is the one showing. */
-    private static int brandMark(String kind){return switch(kind){case "youtube"->R.drawable.up_youtubemusic;case "spotify"->R.drawable.up_spotify;case "applemusic"->R.drawable.up_applemusic;case "tidal"->R.drawable.up_tidal;case "deezer"->R.drawable.up_deezer;case "jellyfin"->R.drawable.up_jellyfin;case "plex"->R.drawable.up_plex;case "subsonic"->R.drawable.up_subsonic;default->R.drawable.up_music;};}
+    private static int brandMark(String kind){return switch(kind){case "youtube"->R.drawable.up_youtubemusic;case "spotify"->R.drawable.up_spotify;case "applemusic"->R.drawable.up_applemusic;case "tidal"->R.drawable.up_tidal;case "deezer"->R.drawable.up_deezer;case "jellyfin"->R.drawable.up_jellyfin;case "plex"->R.drawable.up_plex;case "subsonic"->R.drawable.up_subsonic;case "desktop"->R.drawable.up_maximize;default->R.drawable.up_music;};}
     private int brandColor(String kind){return switch(kind){case "youtube"->0xffff0033;case "spotify"->0xff1ed760;case "jellyfin"->0xffaa5cc3;case "plex"->0xffe5a00d;case "subsonic"->0xffff9a07;default->TEXT;};}
     /** A service as the desktop's card: its mark and name, solid once signed in and outlined darker while its music
      *  shows, dashed with "sign in" at its end while it waits for one. With no action it is a service this app
@@ -994,6 +997,164 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         labels.add(R.string.youtube_logout);actions.add(()->confirmSignOut(R.string.youtube_logout,()->{youtubeRevision++;youtube.logout();if(source.equals("youtube"))source="all";library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();CookieManager.getInstance().removeAllCookies(null);drawTabs();showRows();}));
         choose(R.string.youtube,labels,actions);
     }
+    // ---- The Sonora on the computer, reached over the local network.
+    /** On opening, a Sonora found on this network that the phone is not paired with yet is offered once. */
+    private void offerDesktop(){
+        if(DesktopLink.paired(this)||view().getBoolean("desktop_never",false))return;
+        io.execute(()->{
+            Map<String,String> found=DesktopLink.find();if(found.isEmpty())return;
+            String name=found.values().iterator().next();
+            main.post(()->{
+                if(!alive||isFinishing()||DesktopLink.paired(this))return;
+                dialog().setTitle(R.string.desktop_link).setMessage(getString(R.string.desktop_offer,name))
+                    .setPositiveButton(R.string.desktop_offer_yes,(d,w)->pairDesktop())
+                    .setNegativeButton(R.string.desktop_offer_later,null)
+                    .setNeutralButton(R.string.desktop_offer_never,(d,w)->view().edit().putBoolean("desktop_never",true).apply()).show();
+            });
+        });
+    }
+    /** The connection the computer pushes a song over. It is held only while this app is in front. */
+    private java.net.Socket[] desktopWait;
+    private void awaitDesktop(){
+        if(desktopWait!=null||!DesktopLink.paired(this))return;
+        java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
+        new Thread(()->DesktopLink.await(getApplicationContext(),open,()->main.post(()->{if(alive&&foreground&&desktopWait==open)takeFromDesktop();})),"desktop-link").start();
+    }
+    private void leaveDesktop(){
+        java.net.Socket[] open=desktopWait;desktopWait=null;if(open==null)return;
+        java.net.Socket socket;synchronized(open){socket=open[0];open[0]=null;}
+        io.execute(()->{try{if(socket!=null)socket.close();}catch(Exception ignored){}});
+    }
+    private void desktopActions(){
+        if(!DesktopLink.paired(this)){pairDesktop();return;}
+        choose(R.string.desktop_link,Arrays.asList(R.string.desktop_remote,R.string.desktop_take,R.string.desktop_send,R.string.desktop_unpair),Arrays.<Runnable>asList(this::desktopRemote,this::takeFromDesktop,this::sendToDesktop,()->{leaveDesktop();DesktopLink.forget(this);toast(R.string.desktop_unpaired);showRows();}));
+    }
+    private static int desktopTrouble(Exception e){
+        String why=e instanceof DesktopLink.Refused refused?refused.why:"";
+        return switch(why){case "refused"->R.string.desktop_wrong_code;case "locked"->R.string.desktop_locked;case "unreachable","unpaired"->R.string.desktop_unreachable;case "version"->R.string.desktop_version;case "signed-out"->R.string.desktop_signed_out;default->R.string.desktop_failed;};
+    }
+    private void later(int message){main.post(()->{if(alive)toast(message);});}
+    /** Asks for the computer's address and the code `sonora link` printed there. The address is filled in when a
+     *  Sonora answers on this network; the code is only ever typed. */
+    private void pairDesktop(){
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
+        EditText host=field(R.string.desktop_address_hint,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);form.addView(host);
+        EditText code=field(R.string.desktop_code_hint,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);form.addView(code);
+        TextView note=text(getString(R.string.desktop_pair_note),12,MUTED);note.setLineSpacing(0,1.25f);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        String[] found={""};
+        io.execute(()->{Map<String,String> all=DesktopLink.find();main.post(()->{
+            if(!alive||all.isEmpty())return;Map.Entry<String,String> first=all.entrySet().iterator().next();found[0]=first.getValue();
+            if(host.getText().length()==0)host.setText(first.getKey());
+            note.setText(getString(R.string.desktop_found,first.getValue())+"\n\n"+getString(R.string.desktop_pair_note));
+        });});
+        android.app.AlertDialog shown=dialog().setTitle(R.string.desktop_pair).setView(scroll).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.desktop_pair_now,null).show();
+        shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String at=host.getText().toString().trim(),typed=code.getText().toString().trim().toUpperCase(Locale.ROOT);
+            if(at.isEmpty()||typed.isEmpty()){toast(R.string.desktop_pair_missing);return;}
+            v.setEnabled(false);
+            io.execute(()->{
+                try{
+                    DesktopLink.ask(at,typed,new JSONObject().put("playback","current-track"));
+                    DesktopLink.keep(this,at,found[0].isEmpty()?at:found[0],typed);
+                    main.post(()->{if(!alive)return;shown.dismiss();toast(R.string.desktop_paired);showRows();if(foreground)awaitDesktop();});
+                }catch(Exception e){main.post(()->{if(!alive)return;v.setEnabled(true);toast(desktopTrouble(e));});}
+            });
+        });
+    }
+    private ImageView remoteKey(int icon,int size,Runnable action){
+        ImageView key=new ImageView(this);key.setImageDrawable(tinted(icon,TEXT,size));key.setScaleType(ImageView.ScaleType.CENTER);
+        key.setOnClickListener(v->action.run());key.setLayoutParams(new LinearLayout.LayoutParams(dp(60),dp(56)));return key;
+    }
+    /** Shows what the computer plays and steers it: it is asked again every second while the window is open. */
+    private void desktopRemote(){
+        LinearLayout box=vertical();box.setPadding(dp(22),dp(12),dp(22),dp(4));box.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(round(MUTED_BG,12));cover.setClipToOutline(true);box.addView(cover,new LinearLayout.LayoutParams(dp(150),dp(150)));
+        TextView title=text(getString(R.string.desktop_asking),16,TEXT);title.setTypeface(interBold);title.setGravity(Gravity.CENTER);title.setMaxLines(2);title.setPadding(0,dp(12),0,dp(2));box.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        TextView artist=text("",13,MUTED);artist.setGravity(Gravity.CENTER);artist.setMaxLines(1);box.addView(artist,new LinearLayout.LayoutParams(-1,-2));
+        SeekBar bar=new SeekBar(this);bar.setMax(1000);LinearLayout.LayoutParams wide=new LinearLayout.LayoutParams(-1,-2);wide.topMargin=dp(10);box.addView(bar,wide);
+        TextView time=text("",12,MUTED);time.setGravity(Gravity.CENTER);box.addView(time,new LinearLayout.LayoutParams(-1,-2));
+        long[] length={0};boolean[] held={false},busy={false};String[] showing={""};
+        Runnable[] ask={null};
+        java.util.function.Consumer<String> tell=command->io.execute(()->{try{DesktopLink.playback(this,command);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);});
+        LinearLayout keys=horizontal();keys.setGravity(Gravity.CENTER);
+        ImageView toggle=remoteKey(R.drawable.up_play,28,()->tell.accept("toggle"));
+        ImageView heart=remoteKey(R.drawable.up_heart,20,()->io.execute(()->{try{DesktopLink.like(this);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);}));
+        keys.addView(remoteKey(R.drawable.up_previous,22,()->tell.accept("previous")));keys.addView(toggle);keys.addView(remoteKey(R.drawable.up_next,22,()->tell.accept("next")));keys.addView(heart);
+        LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.topMargin=dp(4);box.addView(keys,row);
+        android.app.AlertDialog shown=dialog().setTitle(DesktopLink.name(this)).setView(box).setNegativeButton(R.string.close,null).setPositiveButton(R.string.desktop_take,(d,w)->takeFromDesktop()).show();
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar b,int progress,boolean user){if(user&&length[0]>0)time.setText(clock(progress*length[0])+" / "+clock(length[0]*1000));}
+            @Override public void onStartTrackingTouch(SeekBar b){held[0]=true;}
+            @Override public void onStopTrackingTouch(SeekBar b){held[0]=false;long to=b.getProgress()*length[0]/1000;io.execute(()->{try{DesktopLink.seek(MainActivity.this,to);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);});}
+        });
+        ask[0]=()->{
+            if(!alive||!shown.isShowing()||busy[0])return;busy[0]=true;
+            io.execute(()->{
+                JSONObject now=null;Exception trouble=null;try{now=DesktopLink.current(this);}catch(Exception e){trouble=e;}
+                JSONObject current=now;Exception failed=trouble;
+                main.post(()->{
+                    busy[0]=false;if(!alive||!shown.isShowing())return;
+                    if(failed!=null){title.setText(desktopTrouble(failed));artist.setText("");return;}
+                    Track song=current==null?null:DesktopLink.shown(current);
+                    if(song==null){title.setText(R.string.desktop_idle);artist.setText("");time.setText("");bar.setProgress(0);length[0]=0;showing[0]="";cover.setImageDrawable(null);return;}
+                    title.setText(song.title);artist.setText(song.artist);length[0]=song.duration/1000;
+                    if(!song.key().equals(showing[0])){showing[0]=song.key();cover.setImageDrawable(null);Artwork.load(this,cover,song,io);}
+                    boolean playing="playing".equals(current.optString("state"))||"loading".equals(current.optString("state"));
+                    toggle.setImageDrawable(tinted(playing?R.drawable.up_pause:R.drawable.up_play,TEXT,28));
+                    heart.setImageDrawable(tinted(current.optBoolean("liked")?R.drawable.up_heart_filled:R.drawable.up_heart,TEXT,20));
+                    long at=current.optLong("position");
+                    if(!held[0]){bar.setProgress(length[0]>0?(int)Math.min(1000,at*1000/length[0]):0);time.setText(clock(at*1000)+" / "+clock(length[0]*1000));}
+                });
+            });
+        };
+        Runnable[] tick={null};
+        tick[0]=()->{if(!alive||!shown.isShowing())return;ask[0].run();main.postDelayed(tick[0],1000);};
+        tick[0].run();
+    }
+    /** Goes on here with the song the computer plays, from where it is there, and pauses the computer. */
+    private void takeFromDesktop(){
+        io.execute(()->{
+            try{
+                JSONObject now=DesktopLink.current(this);
+                if(now==null){later(R.string.desktop_idle);return;}
+                Track song=DesktopLink.track(now);long at=now.optLong("position")*1000;
+                main.post(()->{
+                    if(!alive)return;
+                    if(song==null||!signedIn(song.source)){toast(R.string.desktop_cannot_take);return;}
+                    // The computer is paused first and the song started here only once it has answered: on Spotify
+                    // both are one account's players, and a pause that lands late would stop this phone instead.
+                    io.execute(()->{
+                        try{DesktopLink.playback(this,"pause");}catch(Exception ignored){}
+                        main.postDelayed(()->{
+                            if(!alive)return;
+                            startForegroundService(new Intent(this,PlaybackService.class).setAction("widget_recent").putExtra("tracks",new JSONArray().put(song.json()).toString()).putExtra("index",0).putExtra("at",at));
+                            toast(R.string.desktop_taken);
+                        },song.source.equals("spotify")?700:0);
+                    });
+                });
+            }catch(Exception e){later(desktopTrouble(e));}
+        });
+    }
+    /** Has the computer go on with the song this phone plays, from where it is here, and pauses the phone. */
+    private void sendToDesktop(){
+        Track song=PlaybackService.current;if(song==null){toast(R.string.desktop_nothing);return;}
+        String link=DesktopLink.link(song);if(link==null){toast(R.string.desktop_cannot_send);return;}
+        long at=PlaybackService.position/1000;boolean sounding=PlaybackService.playing||PlaybackService.loading;
+        // The phone stops first: on Spotify both are one account's players, and the computer is to be the one
+        // left playing. It starts again here if the computer does not take the song.
+        if(sounding)startService(new Intent(this,PlaybackService.class).setAction("widget_pause"));
+        io.execute(()->{
+            try{
+                if(sounding&&song.source.equals("spotify"))Thread.sleep(700);
+                DesktopLink.play(this,link,at);
+                later(R.string.desktop_sent);
+            }catch(Exception e){
+                main.post(()->{if(!alive)return;if(sounding)PlaybackService.command(this,"toggle");toast(desktopTrouble(e));});
+            }
+        });
+    }
+
     private void localActions(){
         List<Integer> labels=new ArrayList<>(Arrays.asList(R.string.scan_music,R.string.import_music,R.string.import_folder));List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(this::scan,this::importMusic,this::importFolder));
         if(!library.read().isEmpty()){labels.add(R.string.local_remove_all);actions.add(this::removeLocal);}
@@ -1839,6 +2000,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         buttons.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")),new LinearLayout.LayoutParams(dp(48),dp(size)));
         wideRepeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));buttons.addView(wideRepeat,new LinearLayout.LayoutParams(dp(48),dp(size)));
         wideControls.addView(buttons);
+        // With a computer paired, the song moves between the two from here.
+        if(DesktopLink.paired(this)){
+            LinearLayout moves=horizontal();moves.setGravity(Gravity.CENTER);moves.setPadding(0,dp(upright?8:2),0,0);
+            int[] labels={R.string.desktop_take,R.string.desktop_send};Runnable[] acts={this::takeFromDesktop,this::sendToDesktop};
+            for(int i=0;i<2;i++){
+                Runnable act=acts[i];TextView move=text(getString(labels[i]),12,Color.WHITE);move.setGravity(Gravity.CENTER);move.setPadding(dp(14),0,dp(14),0);
+                move.setBackground(round(0x26FFFFFF,16));move.setOnClickListener(v->act.run());
+                LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.leftMargin=dp(5);at.rightMargin=dp(5);moves.addView(move,at);
+            }
+            wideControls.addView(moves);
+        }
         wideRight=new FrameLayout(this);
         wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(56));wideQueueScroll.addView(wideQueue);
         wideRight.addView(wideQueueScroll,new FrameLayout.LayoutParams(-1,-1));
@@ -2136,14 +2308,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;askLocalMusic();if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    @Override protected void onResume(){super.onResume();foreground=true;awaitDesktop();askLocalMusic();if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){
         if(remoteAsked||SpotifyRemote.authorized(this)||!SpotifyWeb.ready(this))return;
         main.postDelayed(()->{if(alive&&foreground&&!remoteAsked){remoteAsked=true;SpotifyRemote.authorize(this);}},1500);
     }
-    @Override protected void onPause(){foreground=false;PlaybackService.playerAway(true);super.onPause();}
+    @Override protected void onPause(){foreground=false;leaveDesktop();PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
     @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")){goBack();return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
     @Override protected void onDestroy(){PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}

@@ -203,6 +203,8 @@ public final class PlaybackService extends Service {
             // Play with nothing loaded takes up the last song where it was left.
             if(!"widget_recent".equals(action)){var place=getSharedPreferences("playback",0);long at2=place.getLong("position",0);
                 if(current.key().equals(place.getString("key",""))&&at2>5000&&(current.duration<=0||at2<current.duration-5000))startAt=at2;}
+            // A song taken over from the computer goes on from where it was there.
+            else if(intent.getLongExtra("at",0)>0)startAt=intent.getLongExtra("at",0);
             playCurrent();return;
         }
         if("widget_toggle".equals(action)){if(playing||loading)pause();else resume();}
