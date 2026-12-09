@@ -38,18 +38,9 @@ public final class SpotifyLoginActivity extends Activity {
             if(allowed){status.setText(host);return false;}return true;
         }});
         panel.addView(browser,new LinearLayout.LayoutParams(-1,0,1));setContentView(panel);
-        if(account.web()){
-            // Signed in as the user's own app: Spotify's page is opened straight away and its answer is read here.
-            try{loaded=true;browser.loadUrl(SpotifyWeb.authorizeUrl(this));}catch(Exception e){status.setText(R.string.spotify_web_failed);}
-            return;
-        }
-        account.beginWeb((success,message)->{if(closed)return;if(success){setResult(RESULT_OK,new Intent());finish();}else status.setText(message==0?R.string.spotify_web_failed:message);});main.post(poll);
+        // Signed in as the user's own app: Spotify's page is opened straight away and its answer is read here.
+        if(!account.web()){finish();return;}
+        try{loaded=true;browser.loadUrl(SpotifyWeb.authorizeUrl(this));}catch(Exception e){status.setText(R.string.spotify_web_failed);}
     }
-    private final Runnable poll=new Runnable(){@Override public void run(){
-        if(closed||loaded)return;
-        try{String url=NativeBridge.INSTANCE.call("spotify_oauth_url").optString("url");Uri uri=Uri.parse(url);if("https".equals(uri.getScheme())&&"accounts.spotify.com".equals(uri.getHost())){loaded=true;browser.loadUrl(url);return;}}catch(Exception ignored){}
-        if(account.awaitingAuth)main.postDelayed(this,400);
-    }};
-    @Override public void onBackPressed(){if(browser.canGoBack()&&!forwarded)browser.goBack();else finish();}
-    @Override public void onDestroy(){closed=true;if(account.awaitingAuth)account.cancelAuthorization(this);main.removeCallbacksAndMessages(null);browser.stopLoading();browser.destroy();callbacks.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){closed=true;main.removeCallbacksAndMessages(null);browser.stopLoading();browser.destroy();callbacks.shutdown();super.onDestroy();}
 }

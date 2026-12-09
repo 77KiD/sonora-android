@@ -260,8 +260,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     String term=query.toLowerCase(Locale.ROOT);for(Track track:library.all())if((track.source.equals("local")||MediaServer.is(track.source))&&(track.title+" "+track.artist+" "+track.album).toLowerCase(Locale.ROOT).contains(term))found.add(track);
                 }else if(provider.equals("youtube"))found=YouTubeSearch.videoId(query)!=null?YouTubeSearch.search(query):youtube.search(query);
                 else{String id=spotifyId(query);if(id!=null)found.add(new Track(id,getString(R.string.spotify),"","","spotify",0));
-                    else if(SpotifyWeb.enabled(this))found.addAll(SpotifyWeb.search(this,query));
-                    else{JSONArray a=NativeBridge.INSTANCE.call("search",new JSONObject().put("query",query)).getJSONArray("tracks");for(int i=0;i<a.length();i++)found.add(Track.from(a.getJSONObject(i)));}}
+                    else found.addAll(SpotifyWeb.search(this,query));}
             }catch(Exception e){failed=true;}
             List<Track> batch=found;boolean error=failed;
             main.post(()->{if(!alive||token!=request)return;
@@ -934,7 +933,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<View> cards=new ArrayList<>();
         cards.add(serviceCard(getString(R.string.youtube),"youtube",youtube.ready,source.equals("youtube"),youtube.ready?getString(source.equals("youtube")?R.string.in_use:R.string.signed_in):null,youtube.ready?null:getString(R.string.sign_in),this::youtubeActions));
         boolean spotify=account.ready;
-        cards.add(serviceCard(getString(R.string.spotify),"spotify",spotify,source.equals("spotify"),spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):null,spotify?null:account.busy||account.awaitingAuth?getString(account.status):getString(R.string.sign_in),this::spotifyActions));
+        cards.add(serviceCard(getString(R.string.spotify),"spotify",spotify,source.equals("spotify"),spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):null,spotify?null:account.busy?getString(account.status):getString(R.string.sign_in),this::spotifyActions));
         // The desktop's other services, in its order; the two this app cannot play yet say so.
         for(String kind:new String[]{"applemusic","tidal","deezer","jellyfin","plex","subsonic"}){
             if(!MediaServer.is(kind)){cards.add(serviceCard(kind.equals("deezer")?"Deezer":"Apple Music",kind,false,false,getString(R.string.not_supported_yet),null,null));continue;}boolean on=MediaServer.ready(this,kind);cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),on?(source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind)):null,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
@@ -990,12 +989,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(account.ready){
             if(!spotifyBusy&&!account.busy){labels.add(R.string.sync_library);actions.add(this::syncSpotify);labels.add(R.string.spotify_relogin);actions.add(this::loginSpotify);}
             labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();if(source.equals("spotify"))source="all";library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();drawTabs();showRows();}));
-        }else if(account.awaitingAuth){labels.add(R.string.cancel);actions.add(()->{account.cancelAuthorization(this);showRows();});}
-        else if(!account.busy){
-            if(account.canRetry){labels.add(R.string.spotify_retry_connect);actions.add(account::restore);}
-            labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);
-        }
-        if(!account.busy&&!account.awaitingAuth){labels.add(R.string.spotify_client);actions.add(this::spotifyClient);}
+        }else if(!account.busy&&account.web()){labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);}
+        if(!account.busy){labels.add(R.string.spotify_client);actions.add(this::spotifyClient);}
         if(labels.isEmpty()){toast(account.status);return;}
         choose(R.string.spotify,labels,actions);
     }
@@ -1743,8 +1738,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         String directory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath();
         io.execute(()->{
             JSONObject found=null;
-            try{found=track.source.equals("spotify")&&!SpotifyWeb.enabled(this)?NativeBridge.INSTANCE.call("spotify_lyrics",new JSONObject().put("id",track.id).put("directory",directory))
-                :NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length));}
+            try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length));}
             catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
             JSONObject result=found;
             main.post(()->{if(!alive||!key.equals(lyricKey)||lyricBox==null)return;showLyricLines(result);});
@@ -2165,7 +2159,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(int i=videoPanel.getChildCount()-1;i>=0;i--)if(videoPanel.getChildAt(i) instanceof PlayerWebView)videoPanel.removeViewAt(i);
         PlaybackService.playerSeen(false);
     }
-    private void loginSpotify(){account.login(this);}
+    /** Signing in needs the Client ID of an app the user registered; without one, that is asked for first. */
+    private void loginSpotify(){if(account.web())account.login(this);else spotifyClient();}
     @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
@@ -2174,7 +2169,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){
-        if(remoteAsked||SpotifyRemote.authorized(this)||!(SpotifyWeb.enabled(this)?SpotifyWeb.ready(this):new java.io.File(getNoBackupFilesDir(),"spotify").isDirectory()))return;
+        if(remoteAsked||SpotifyRemote.authorized(this)||!SpotifyWeb.ready(this))return;
         main.postDelayed(()->{if(alive&&foreground&&!remoteAsked){remoteAsked=true;SpotifyRemote.authorize(this);}},1500);
     }
     @Override protected void onPause(){foreground=false;PlaybackService.playerAway(true);super.onPause();}

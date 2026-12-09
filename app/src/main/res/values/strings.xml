@@ -119,7 +119,7 @@
     <string name="unknown_title">未命名歌曲</string>
     <string name="login">登入 Spotify</string>
     <string name="logout">登出 Spotify</string>
-    <string name="spotify_intro">使用你的 Premium 帳號登入，即可直接在 Sonora 搜尋與播放。</string>
+    <string name="spotify_intro">先填入你自己的 Spotify Client ID，再登入 Spotify。</string>
     <string name="spotify_ready">已登入 · Spotify Premium</string>
     <string name="pair_title">連結你的 Spotify 帳號</string>
     <string name="pair_detail">在 Spotify 官方頁面輸入代碼：%1$s。完成授權後返回 Sonora。</string>
