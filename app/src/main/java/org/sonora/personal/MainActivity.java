@@ -956,6 +956,39 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         return row;
     }
     /** Runs what was picked from a short list, each item with its action. */
+    // ---- Language ---------------------------------------------------------------------------------
+    /** The languages Sonora is written in, by tag, each named in itself. The first is the phone's own. */
+    private static final String[] LANGUAGE_TAGS={"","zh-TW","zh-CN","en","ja","ko","es"};
+    private static final String[] LANGUAGE_NAMES={null,"繁體中文","简体中文","English","日本語","한국어","Español"};
+    /** The tag of the language chosen for Sonora; empty while it follows the phone. */
+    private String language(){
+        if(Build.VERSION.SDK_INT>=33){LocaleList chosen=getSystemService(LocaleManager.class).getApplicationLocales();return chosen.isEmpty()?"":chosen.get(0).toLanguageTag();}
+        return view().getString("language","");
+    }
+    private String languageName(String tag){
+        for(int i=1;i<LANGUAGE_TAGS.length;i++)if(LANGUAGE_TAGS[i].equalsIgnoreCase(tag))return LANGUAGE_NAMES[i];
+        // a tag the system settings gave in another spelling, such as zh-Hant-TW
+        if(!tag.isEmpty()){Locale l=Locale.forLanguageTag(tag);for(int i=1;i<LANGUAGE_TAGS.length;i++){Locale known=Locale.forLanguageTag(LANGUAGE_TAGS[i]);if(known.getLanguage().equals(l.getLanguage())&&(!l.getLanguage().equals("zh")||("Hant".equals(l.getScript())||"TW".equals(l.getCountry())||"HK".equals(l.getCountry()))==LANGUAGE_TAGS[i].equals("zh-TW")))return LANGUAGE_NAMES[i];}}
+        return getString(R.string.language_system);
+    }
+    private void languageActions(){
+        String[] names=LANGUAGE_NAMES.clone();names[0]=getString(R.string.language_system);
+        dialog().setTitle(R.string.language).setItems(names,(d,which)->setLanguage(LANGUAGE_TAGS[which])).setNegativeButton(R.string.cancel,null).show();
+    }
+    /** From Android 13 the system keeps the choice and applies it to the whole app, widget and notification
+     *  included; before that it is kept here and applies to this screen. */
+    private void setLanguage(String tag){
+        if(tag.equalsIgnoreCase(language()))return;
+        view().edit().putString("language",tag).apply();
+        if(Build.VERSION.SDK_INT>=33)getSystemService(LocaleManager.class).setApplicationLocales(tag.isEmpty()?LocaleList.getEmptyLocaleList():LocaleList.forLanguageTags(tag));
+        else recreate();
+    }
+    @Override protected void attachBaseContext(Context base){
+        String tag=Build.VERSION.SDK_INT>=33?"":base.getSharedPreferences("view",0).getString("language","");
+        if(tag.isEmpty()){super.attachBaseContext(base);return;}
+        android.content.res.Configuration to=new android.content.res.Configuration(base.getResources().getConfiguration());to.setLocale(Locale.forLanguageTag(tag));
+        super.attachBaseContext(base.createConfigurationContext(to));
+    }
     private void choose(int title,List<Integer> labels,List<Runnable> actions){
         String[] names=new String[labels.size()];for(int i=0;i<names.length;i++)names[i]=getString(labels.get(i));
         dialog().setTitle(title).setItems(names,(d,which)->actions.get(which).run()).setNegativeButton(R.string.cancel,null).show();
@@ -1325,6 +1358,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingGroup(R.string.startup);
         settingRow(getString(R.string.open_on_start),null,segmented(new int[]{R.string.home,R.string.start_last},view().getString("start_page","home").equals("last")?1:0,
             pick->view().edit().putString("start_page",pick==1?"last":"home").apply()),null);
+        settingGroup(R.string.language);
+        settingRow(getString(R.string.language),null,valueChevron(languageName(language())),this::languageActions);
         settingGroup(R.string.now_playing);
         settingRow(getString(R.string.wave_live),getString(R.string.wave_live_detail),toggleSwitch(waveLive(),this::setWaveLive),null);
         settingSection(R.string.about_title);
@@ -1659,7 +1694,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void syncProvider(boolean spotify){
         String provider=spotify?"spotify":"youtube";notice(getString(R.string.syncing_library));
         final int revision=spotify?spotifyRevision:youtubeRevision;
-        final int[] remaining={2};final String[] outcome={getString(R.string.youtube_loading_playlists),getString(R.string.youtube_loading_liked)};
+        final int[] remaining={2};final boolean[] partFailed={false};final String[] outcome={getString(R.string.youtube_loading_playlists),getString(R.string.youtube_loading_liked)};
         for(int part=0;part<2;part++){final boolean listsPart=part==0;final int slot=part;
             io.execute(()->{JSONArray lists=null;List<Track> songs=null;String failure=null,failureStage="android";
                 try{if(listsPart)lists=spotify?SpotifyLibrary.playlists(this):youtube.playlists();else songs=spotify?SpotifyLibrary.liked(this):youtube.liked();}catch(Exception e){failure=SyncDiagnostics.code(e);if(e instanceof NativeBridge.RequestException request)failureStage=request.stage;}
@@ -1676,7 +1711,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     outcome[slot]=code==null?getString(listsPart?R.string.youtube_playlists_synced:R.string.youtube_liked_synced,count):getString(R.string.sync_part_failed,getString(listsPart?R.string.playlists:R.string.liked_songs),getString(SyncDiagnostics.message(code)));
                     String status=String.join("\n",outcome);getSharedPreferences(provider+"_library",0).edit().putString("sync_status",status).apply();
                     // Successful syncs stay quiet, like the desktop; only failures stay on screen.
-                    searchNotice=status.contains("：已同步")&&!status.contains("；")?"":getString(sourceLabel(provider))+"\n"+status;
+                    searchNotice=!partFailed[0]?"":getString(sourceLabel(provider))+"\n"+status;
+                    if(code!=null)partFailed[0]=true;
                     if(remaining[0]==0||!searchNotice.isEmpty())drawActions();if(!page.equals("detail")&&!page.equals("search"))showRows();
                 });
             });
