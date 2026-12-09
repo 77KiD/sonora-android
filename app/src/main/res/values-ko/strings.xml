@@ -315,5 +315,5 @@
     <string name="desktop_signed_out">컴퓨터가 이 곡의 서비스에 로그인하지 않았습니다.</string>
     <string name="desktop_failed">컴퓨터가 수행하지 않았습니다.</string>
     <string name="language">언어</string>
-    <string name="language_system">시스템 설정 따르기</string>
+    <string name="language_system">시스템</string>
 </resources>

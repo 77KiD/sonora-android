@@ -315,5 +315,5 @@
     <string name="desktop_signed_out">パソコンはこの曲のサービスにログインしていません。</string>
     <string name="desktop_failed">パソコンが実行しませんでした。</string>
     <string name="language">言語</string>
-    <string name="language_system">システムに従う</string>
+    <string name="language_system">システム</string>
 </resources>

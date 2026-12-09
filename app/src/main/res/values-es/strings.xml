@@ -315,5 +315,5 @@
     <string name="desktop_signed_out">El ordenador no ha iniciado sesión en el servicio de esta canción.</string>
     <string name="desktop_failed">El ordenador no lo hizo.</string>
     <string name="language">Idioma</string>
-    <string name="language_system">Según el sistema</string>
+    <string name="language_system">Sistema</string>
 </resources>

@@ -315,5 +315,5 @@
     <string name="desktop_signed_out">电脑上没有登录这首歌的服务。</string>
     <string name="desktop_failed">电脑没有照做。</string>
     <string name="language">语言</string>
-    <string name="language_system">跟随系统</string>
+    <string name="language_system">系统</string>
 </resources>

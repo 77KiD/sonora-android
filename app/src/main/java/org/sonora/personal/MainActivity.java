@@ -1133,7 +1133,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void desktopRemote(){
         LinearLayout box=vertical();box.setPadding(dp(22),dp(12),dp(22),dp(4));box.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(round(MUTED_BG,12));cover.setClipToOutline(true);box.addView(cover,new LinearLayout.LayoutParams(dp(150),dp(150)));
-        TextView title=text(getString(R.string.desktop_asking),16,TEXT);title.setTypeface(interBold);title.setGravity(Gravity.CENTER);title.setMaxLines(2);title.setPadding(0,dp(12),0,dp(2));box.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        TextView title=text(getString(R.string.desktop_asking),16,TEXT);title.setTypeface(interBold);title.setGravity(Gravity.CENTER);title.setMaxLines(2);
+        LinearLayout named=horizontal();named.setGravity(Gravity.CENTER);named.setPadding(0,dp(8),0,0);View even=new View(this);named.addView(even,new LinearLayout.LayoutParams(dp(40),dp(40)));named.addView(title,new LinearLayout.LayoutParams(-2,-2));box.addView(named,new LinearLayout.LayoutParams(-1,-2));
+        named.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int room=r-l-dp(80);if(room>0&&title.getMaxWidth()!=room)title.setMaxWidth(room);});
         TextView artist=text("",13,MUTED);artist.setGravity(Gravity.CENTER);artist.setMaxLines(1);box.addView(artist,new LinearLayout.LayoutParams(-1,-2));
         SeekBar bar=new SeekBar(this);bar.setMax(1000);LinearLayout.LayoutParams wide=new LinearLayout.LayoutParams(-1,-2);wide.topMargin=dp(10);box.addView(bar,wide);
         TextView time=text("",12,MUTED);time.setGravity(Gravity.CENTER);box.addView(time,new LinearLayout.LayoutParams(-1,-2));
@@ -1143,7 +1145,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout keys=horizontal();keys.setGravity(Gravity.CENTER);
         ImageView toggle=remoteKey(R.drawable.up_play,28,()->tell.accept("toggle"));
         ImageView heart=remoteKey(R.drawable.up_heart,20,()->io.execute(()->{try{DesktopLink.like(this);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);}));
-        keys.addView(remoteKey(R.drawable.up_previous,22,()->tell.accept("previous")));keys.addView(toggle);keys.addView(remoteKey(R.drawable.up_next,22,()->tell.accept("next")));keys.addView(heart);
+        keys.addView(remoteKey(R.drawable.up_previous,22,()->tell.accept("previous")));keys.addView(toggle);keys.addView(remoteKey(R.drawable.up_next,22,()->tell.accept("next")));heart.setLayoutParams(new LinearLayout.LayoutParams(dp(40),dp(40)));named.addView(heart);
         LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.topMargin=dp(4);box.addView(keys,row);
         android.app.AlertDialog shown=dialog().setTitle(DesktopLink.name(this)).setView(box).setNegativeButton(R.string.close,null).setPositiveButton(R.string.desktop_take,(d,w)->takeFromDesktop()).show();
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -1367,7 +1369,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.wave_live),getString(R.string.wave_live_detail),toggleSwitch(waveLive(),this::setWaveLive),null);
         settingSection(R.string.about_title);
         LinearLayout brand=horizontal();brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(0,dp(6),0,dp(10));
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_sonora);mark.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF111111));mark.setPadding(dp(12),dp(12),dp(12),dp(12));mark.setBackground(round(Color.WHITE,14));mark.setElevation(dp(1));
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_sonora);
         brand.addView(mark,new LinearLayout.LayoutParams(dp(60),dp(60)));
         TextView name=text("Sonora",22,TEXT);name.setTypeface(interBold);name.setPadding(dp(16),0,0,0);brand.addView(name);rows.addView(brand);
         String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}

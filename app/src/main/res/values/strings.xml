@@ -323,5 +323,5 @@
     <string name="desktop_signed_out">The computer is not signed in to this song\'s service.</string>
     <string name="desktop_failed">The computer did not do it.</string>
     <string name="language">Language</string>
-    <string name="language_system">System default</string>
+    <string name="language_system">System</string>
 </resources>
