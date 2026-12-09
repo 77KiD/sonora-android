@@ -124,6 +124,10 @@ final class DesktopLink {
     }
     /** `toggle`, `next`, `previous`, `play` or `pause`. */
     static void playback(Context context,String command)throws IOException{ask(context,of("playback",command));}
+    /** Switches shuffle on the computer. */
+    static void shuffle(Context context)throws IOException{ask(context,of("playback",of("shuffle","toggle")));}
+    /** Sets repeat on the computer: `off`, `all` or `one`. */
+    static void repeat(Context context,String mode)throws IOException{ask(context,of("playback",of("repeat",mode)));}
     static void seek(Context context,long seconds)throws IOException{ask(context,of("playback",of("seek-time",of("to",seconds))));}
     static void like(Context context)throws IOException{ask(context,of("like","toggle"));}
     /** Has the computer play a song from a link, from `seconds` into it. */

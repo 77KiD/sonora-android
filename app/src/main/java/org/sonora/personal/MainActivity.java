@@ -1132,7 +1132,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Shows what the computer plays and steers it: it is asked again every second while the window is open. */
     private void desktopRemote(){
         LinearLayout box=vertical();box.setPadding(dp(22),dp(12),dp(22),dp(4));box.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(round(MUTED_BG,12));cover.setClipToOutline(true);box.addView(cover,new LinearLayout.LayoutParams(dp(150),dp(150)));
+        ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(round(MUTED_BG,12));cover.setClipToOutline(true);
+        // Sideways there is no room to stack everything, so the cover stands beside the rest.
+        LinearLayout frame=box;
+        if(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE){
+            frame=horizontal();frame.setGravity(Gravity.CENTER_VERTICAL);frame.setPadding(dp(22),dp(12),dp(22),dp(4));box.setPadding(0,0,0,0);
+            frame.addView(cover,new LinearLayout.LayoutParams(dp(150),dp(150)));LinearLayout.LayoutParams rest=new LinearLayout.LayoutParams(0,-2,1);rest.leftMargin=dp(18);frame.addView(box,rest);
+        }else box.addView(cover,new LinearLayout.LayoutParams(dp(150),dp(150)));
         TextView title=text(getString(R.string.desktop_asking),16,TEXT);title.setTypeface(interBold);title.setGravity(Gravity.CENTER);title.setMaxLines(2);
         LinearLayout named=horizontal();named.setGravity(Gravity.CENTER);named.setPadding(0,dp(8),0,0);View even=new View(this);named.addView(even,new LinearLayout.LayoutParams(dp(40),dp(40)));named.addView(title,new LinearLayout.LayoutParams(-2,-2));box.addView(named,new LinearLayout.LayoutParams(-1,-2));
         named.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int room=r-l-dp(80);if(room>0&&title.getMaxWidth()!=room)title.setMaxWidth(room);});
@@ -1145,9 +1151,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout keys=horizontal();keys.setGravity(Gravity.CENTER);
         ImageView toggle=remoteKey(R.drawable.up_play,28,()->tell.accept("toggle"));
         ImageView heart=remoteKey(R.drawable.up_heart,20,()->io.execute(()->{try{DesktopLink.like(this);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);}));
-        keys.addView(remoteKey(R.drawable.up_previous,22,()->tell.accept("previous")));keys.addView(toggle);keys.addView(remoteKey(R.drawable.up_next,22,()->tell.accept("next")));heart.setLayoutParams(new LinearLayout.LayoutParams(dp(40),dp(40)));named.addView(heart);
+        String[] loop={"off"};
+        ImageView mix=remoteKey(R.drawable.up_shuffle,20,()->io.execute(()->{try{DesktopLink.shuffle(this);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);}));
+        ImageView again=remoteKey(R.drawable.up_repeat,20,()->{String to=loop[0].equals("off")?"all":loop[0].equals("all")?"one":"off";io.execute(()->{try{DesktopLink.repeat(this,to);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);});});
+        mix.setContentDescription(getString(R.string.shuffle));again.setContentDescription(getString(R.string.repeat));mix.setImageDrawable(tinted(R.drawable.up_shuffle,MUTED,20));again.setImageDrawable(tinted(R.drawable.up_repeat,MUTED,20));
+        mix.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(56)));again.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(56)));
+        keys.addView(mix);keys.addView(remoteKey(R.drawable.up_previous,22,()->tell.accept("previous")));keys.addView(toggle);keys.addView(remoteKey(R.drawable.up_next,22,()->tell.accept("next")));keys.addView(again);heart.setLayoutParams(new LinearLayout.LayoutParams(dp(40),dp(40)));named.addView(heart);
         LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.topMargin=dp(4);box.addView(keys,row);
-        android.app.AlertDialog shown=dialog().setTitle(DesktopLink.name(this)).setView(box).setNegativeButton(R.string.close,null).setPositiveButton(R.string.desktop_take,(d,w)->takeFromDesktop()).show();
+        android.app.AlertDialog shown=dialog().setTitle(DesktopLink.name(this)).setView(frame).setNegativeButton(R.string.close,null).setPositiveButton(R.string.desktop_take,(d,w)->takeFromDesktop()).show();
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar b,int progress,boolean user){if(user&&length[0]>0)time.setText(clock(progress*length[0])+" / "+clock(length[0]*1000));}
             @Override public void onStartTrackingTouch(SeekBar b){held[0]=true;}
@@ -1168,6 +1179,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     boolean playing="playing".equals(current.optString("state"))||"loading".equals(current.optString("state"));
                     toggle.setImageDrawable(tinted(playing?R.drawable.up_pause:R.drawable.up_play,TEXT,28));
                     heart.setImageDrawable(tinted(current.optBoolean("liked")?R.drawable.up_heart_filled:R.drawable.up_heart,TEXT,20));
+                    loop[0]=current.optString("repeat","off").toLowerCase(Locale.ROOT);
+                    mix.setImageDrawable(tinted(R.drawable.up_shuffle,current.optBoolean("shuffle")?TEXT:MUTED,20));
+                    again.setImageDrawable(tinted(loop[0].equals("one")?R.drawable.up_repeat_one:R.drawable.up_repeat,loop[0].equals("off")?MUTED:TEXT,20));
                     long at=current.optLong("position");
                     if(!held[0]){bar.setProgress(length[0]>0?(int)Math.min(1000,at*1000/length[0]):0);time.setText(clock(at*1000)+" / "+clock(length[0]*1000));}
                 });
