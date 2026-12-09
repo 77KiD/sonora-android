@@ -138,7 +138,11 @@ public final class PlaybackService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("playback",getString(R.string.notification_channel),NotificationManager.IMPORTANCE_LOW));
         session=new MediaSession(this,"Sonora");
         session.setCallback(new MediaSession.Callback(){
-            @Override public void onPlay(){resume();}
+            // A car that connects asks to go on: with nothing loaded, that is the songs played last.
+            @Override public void onPlay(){if(current==null||queue.isEmpty())AutoService.playSearch(getApplicationContext(),"");else resume();}
+            @Override public void onPlayFromMediaId(String id,Bundle extras){AutoService.play(getApplicationContext(),id);}
+            @Override public void onPlayFromSearch(String query,Bundle extras){AutoService.playSearch(getApplicationContext(),query);}
+            @Override public void onSkipToQueueItem(long id){int to=(int)id;if(to>=0&&to<queue.size()&&to!=index)skip(to-index);}
             @Override public void onPause(){pause();}
             @Override public void onSkipToNext(){skip(1);}
             @Override public void onSkipToPrevious(){skip(-1);}
@@ -767,11 +771,27 @@ public final class PlaybackService extends Service {
         long now=SystemClock.elapsedRealtime(),expected=sessionPosition+(sessionState==PlaybackState.STATE_PLAYING?now-sessionShownAt:0);
         if(state==sessionState&&Math.abs(position-expected)<1500)return;
         sessionState=state;sessionShownAt=now;sessionPosition=position;
-        long actions=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP;
-        session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(state,position,playing?1:0,now).build());
+        long actions=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP
+            |PlaybackState.ACTION_PLAY_FROM_MEDIA_ID|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM;
+        session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(state,position,playing?1:0,now).setActiveQueueItemId(index).build());
+    }
+    /** The queue a car lists, told again only when its songs or the place in it changed. */
+    private String queueShown="";
+    private void updateQueue(){
+        StringBuilder mark=new StringBuilder().append(queue.size()).append('@').append(index);
+        if(!queue.isEmpty())mark.append(queue.get(0).key()).append(queue.get(queue.size()-1).key());
+        if(mark.toString().equals(queueShown))return;
+        boolean moved=!queueShown.isEmpty();queueShown=mark.toString();
+        // The place alone changing only needs the state told again, which the caller does.
+        int from=Math.max(0,index-20),to=Math.min(queue.size(),index+80);
+        List<MediaSession.QueueItem> items=new ArrayList<>();
+        for(int i=from;i<to;i++){Track t=queue.get(i);
+            items.add(new MediaSession.QueueItem(new android.media.MediaDescription.Builder().setMediaId(t.key()).setTitle(t.title).setSubtitle(t.artist).build(),i));}
+        session.setQueue(items);session.setQueueTitle(getString(R.string.queue));
+        if(moved)sessionState=-1;
     }
     private void publish(int error){
-        updateSession();
+        updateQueue();updateSession();
         String shown=(current==null?"":current.key()+"|"+current.title+"|"+current.artist)+"|"+(playing||loading);
         if(!shown.equals(notified)){notified=shown;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification());}
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()).putExtra("error",error));SonoraWidget.update(this);
@@ -795,5 +815,8 @@ public final class PlaybackService extends Service {
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
     }
-    @Override public IBinder onBind(Intent intent){return null;}
+    /** The session a car steers. The car's own service binds here, which keeps this one alive while it is. */
+    MediaSession.Token token(){return session.getSessionToken();}
+    private final IBinder held=new Binder();
+    @Override public IBinder onBind(Intent intent){return held;}
 }
