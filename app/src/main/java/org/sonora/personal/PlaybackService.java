@@ -70,17 +70,9 @@ public final class PlaybackService extends Service {
     private void video(String action,long fade){if(player!=null)player.video(action,current,generation,fade);}
     /** Songs overlap this long when one side of the change is YouTube, as the Spotify account's own crossfade does. */
     private static final long FADE=6000;
-    /** Spotify songs play in the official Spotify app over Spotify Connect, as the desktop plays them in Soloist. */
-    private JSONObject spotify()throws Exception{
-        String name=android.provider.Settings.Global.getString(getContentResolver(),"device_name");
-        return new JSONObject().put("directory",new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath()).put("model",Build.MODEL).put("name",name==null?"":name);
-    }
-    private void spotify(String command,long at){
-        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call(command,spotify().put("position",at));}catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->fail(command+":"+code));}});
-    }
-    /** Stops whatever plays natively and pauses the Spotify app when Sonora had it playing. */
+    /** Stops whatever plays natively. */
     private void stopNative(){
-        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}try{NativeBridge.INSTANCE.call("connect_stop");}catch(Exception ignored){}});
+        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}});
     }
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService nativeWorker=Executors.newSingleThreadExecutor();
@@ -167,24 +159,6 @@ public final class PlaybackService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null){stopSelf();return START_NOT_STICKY;}
         String action=intent.getAction();
-        if("follow".equals(action)){
-            String device=intent.getStringExtra("device");
-            if(device==null||device.isEmpty()){unfollow();if(current==null)stopSelf();}else follow(device,intent.getStringExtra("name"));
-            return START_NOT_STICKY;
-        }
-        // While another device is followed, the buttons everywhere steer that device.
-        if(deskId!=null&&action!=null){
-            boolean taken=true;
-            switch(action){
-                case "toggle":case "widget_toggle":if(playing)pause();else resume();break;
-                case "pause":pause();break;
-                case "widget_play":resume();break;
-                case "next":case "widget_next":skip(1);break;
-                case "previous":case "widget_previous":skip(-1);break;
-                default:taken=false;
-            }
-            if(taken)return START_NOT_STICKY;
-        }
         if("queue".equals(action)){
             try{
                 List<Track> handed;synchronized(PlaybackService.class){handed=pending;pending=null;}
@@ -243,79 +217,6 @@ public final class PlaybackService extends Service {
         if(!playing&&!loading&&foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private void ensureForeground(){startForeground(NOTIFICATION,notification());foreground=true;}
-    // ---- Another device of the Spotify account, followed and steered from this phone ---------------
-    /** The device followed, or null: its song shows here, and play, pause, seek and skip go to it, as the
-     *  desktop's Sonora playing through Soloist. */
-    private String deskId;private boolean deskPending;private long deskPos,deskAt;private int deskGone;
-    /** The followed device's name and id, for Sonora's window; null while the phone plays its own songs. */
-    static volatile String following,followingId;
-    static void follow(Context context,String id,String name){
-        Intent i=new Intent(context,PlaybackService.class).setAction("follow").putExtra("device",id).putExtra("name",name);
-        if(active!=null)context.startService(i);else if(!id.isEmpty())context.startForegroundService(i);
-    }
-    private void desk(String command,String key,Object value){
-        nativeWorker.execute(()->{try{JSONObject data=new JSONObject();if(key!=null)data.put(key,value);NativeBridge.INSTANCE.call(command,data);}
-            catch(Exception e){android.util.Log.w("Sonora","sync "+command+" "+SyncDiagnostics.code(e));}});
-    }
-    private void follow(String id,String name){
-        // What the phone itself played stops; its queue stays for when the device is let go.
-        if(deskId==null&&(playing||loading))savePlace();
-        generation++;main.removeCallbacks(settle);main.removeCallbacks(parkLater);skipping=false;parked=-1;resumeOnFocus=false;interruptedAt=0;
-        dropAhead();releaseMedia();video("close");pagePlays=false;
-        if(deskId!=null)desk("connect_unfollow",null,null); // Another device was followed: it is let go, not stopped.
-        stopNative();audio.abandonAudioFocusRequest(focus);releaseWake();
-        deskId=id;followingId=id;following=name==null||name.isEmpty()?"Spotify":name;deskGone=0;deskPending=false;playing=false;loading=true;position=0;
-        ensureForeground();
-        android.util.Log.i("Sonora","following "+following);
-        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("connect_follow",spotify().put("device",id));}
-            catch(Exception e){android.util.Log.w("Sonora","cannot follow: "+SyncDiagnostics.code(e));main.post(()->{if(id.equals(deskId)){unfollow();publish(R.string.sync_device_lost);}});}});
-        publish(0);
-    }
-    /** Lets the followed device go without stopping it; the phone's own queue is back, not playing. */
-    private void unfollow(){
-        if(deskId==null)return;
-        android.util.Log.i("Sonora","following ended");
-        deskId=null;following=null;followingId=null;desk("connect_unfollow",null,null);
-        playing=false;loading=false;position=0;current=queue.isEmpty()?null:queue.get(Math.max(0,Math.min(index,queue.size()-1)));duration=current==null?0:current.duration;
-        updateMetadata();publish(0);
-        if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
-    }
-    /** Once a second: the song's time moves on by the clock, and the device's state is read again. */
-    private void deskTick(){
-        long now=SystemClock.elapsedRealtime();
-        if(playing)position=Math.min(duration>0?duration:Long.MAX_VALUE,deskPos+now-deskAt);
-        if(!deskPending){
-            deskPending=true;String id=deskId;
-            nativeWorker.execute(()->{
-                JSONObject state=null;
-                try{state=NativeBridge.INSTANCE.call("connect_watch",spotify());}catch(Exception e){android.util.Log.w("Sonora","sync watch "+SyncDiagnostics.code(e));}
-                JSONObject got=state;main.post(()->{deskPending=false;if(id.equals(deskId))deskState(got);});
-            });
-        }
-        sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.update(this);
-    }
-    private void deskState(JSONObject s){
-        // A device that stays off Spotify Connect is let go.
-        if(s==null||!s.optBoolean("online")){if(++deskGone>=20){unfollow();publish(R.string.sync_device_lost);}return;}
-        deskGone=0;
-        long now=SystemClock.elapsedRealtime(),expected=deskPos+(playing?now-deskAt:0);
-        boolean was=playing,changed=loading;loading=false;
-        String uri=s.optString("track");
-        if(uri.isEmpty())playing=false; // The device is there, with nothing playing on it.
-        else{
-            long length=s.optLong("duration");
-            if(current==null||!current.source.equals("spotify")||!current.id.equals(uri)||(current.title.isEmpty()&&!s.optString("title").isEmpty())){
-                current=new Track(uri,s.optString("title"),s.optString("artist"),"","spotify",length,s.optString("artwork"));changed=true;
-                android.util.Log.i("Sonora","following: "+current.title);
-            }
-            if(length!=duration){duration=length;changed=true;}
-            playing=s.optBoolean("playing");deskPos=s.optLong("position");deskAt=now;position=deskPos;
-            // The device was sought from somewhere else.
-            if(Math.abs(deskPos-expected)>1500)changed=true;
-        }
-        if(changed)updateMetadata();
-        if(changed||was!=playing)publish(0);
-    }
     private void releaseMedia(){if(media!=null){media.release();media=null;}if(song!=null){song.close();song=null;}gain=1;}
     // ---- A YouTube song as sound only ---------------------------------------------------------------
     /** Whether the YouTube song now playing plays in the player page, for its picture; else its audio stream plays
@@ -478,8 +379,6 @@ public final class PlaybackService extends Service {
         if(queue.isEmpty())return;
         // A song of YouTube Music's does not play once its account is signed out.
         if(queue.get(index).source.equals("youtube")&&!YouTubeAccount.signedIn(this)){current=queue.get(index);fail("youtube_signed_out");return;}
-        // A song started on the phone ends the following of another device, which goes on playing by itself.
-        if(deskId!=null){deskId=null;following=null;followingId=null;desk("connect_unfollow",null,null);android.util.Log.i("Sonora","following ended by a song here");}
         int token=++generation;
         android.util.Log.i("Sonora","play "+index+"/"+queue.size()+" "+queue.get(index).key()+" "+queue.get(index).title);
         dropAhead();releaseMedia();
@@ -518,19 +417,18 @@ public final class PlaybackService extends Service {
         main.postDelayed(()->{if(token==generation&&loading)fail("load_timeout");},45000);
     }
     // ---- Spotify's App Remote ----------------------------------------------------------------------
-    /** Whether the Spotify song plays through the App Remote, which then reports its state; else through Connect. */
+    /** Whether the Spotify app took the song through its App Remote, which then reports its state. */
     private boolean viaRemote,remoteSeen,remoteAsking;private String remoteUri="";private long remotePosition,remoteAt;
-    /** Plays through Spotify's own App Remote when the app lets Sonora connect, and over Spotify Connect otherwise. */
+    /** Plays in the Spotify app on this phone, through its own App Remote. */
     private void playSpotify(String id,String title,int token,long at){
         viaRemote=false;remoteSeen=false;remoteAsking=true;
         SpotifyRemote.connect(this,false,ok->main.post(()->{
             if(token!=generation)return;
-            if(!ok){if(SpotifyWeb.enabled(this)){remoteAgain(id,title,token,at,0);return;}remoteAsking=false;connectPlay(id,title,token,0,at);return;}
+            if(!ok){remoteAgain(id,title,token,at,0);return;}
             SpotifyRemote.play(id,at,took->{
                 if(token!=generation)return;
-                if(!took&&SpotifyWeb.enabled(this)){remoteAgain(id,title,token,at,0);return;}
+                if(!took){remoteAgain(id,title,token,at,0);return;}
                 remoteAsking=false;
-                if(!took){connectPlay(id,title,token,0,at);return;}
                 viaRemote=true;sent=token;remoteUri=id;
                 android.util.Log.i("Sonora","spotify remote accepted after "+(SystemClock.elapsedRealtime()-asked)+"ms");
             });
@@ -556,7 +454,7 @@ public final class PlaybackService extends Service {
     }
     /** What the Spotify app says it plays, as it changes. */
     private void remoteState(SpotifyRemote.State s){
-        if(deskId!=null||!viaRemote||current==null||!current.source.equals("spotify")||skipping)return;
+        if(!viaRemote||current==null||!current.source.equals("spotify")||skipping)return;
         // A song Spotify relinked to another id is still ours: it is known by its title until it first plays.
         boolean mine=s.uri.equals(remoteUri)||(!remoteSeen&&!s.title.isEmpty()&&s.title.equalsIgnoreCase(current.title));
         if(!mine){
@@ -575,39 +473,8 @@ public final class PlaybackService extends Service {
         if(playing&&!now&&!loading&&audio.isMusicActive()){playing=false;savePlace();interrupted();}
         boolean changed=playing!=now;playing=now;if(now)loading=false;if(changed)publish(0);
     }
-    /** Asks the Spotify app to play; an app gone to sleep is woken in the background and asked again while it starts up. */
-    private void connectPlay(String id,String title,int token,int attempt,long at){
-        asking=true;
-        nativeWorker.execute(()->{
-            try{NativeBridge.INSTANCE.call("connect_play",spotify().put("id",id).put("title",title).put("position",at));main.post(()->{asking=false;sent=token;android.util.Log.i("Sonora","spotify accepted after "+(SystemClock.elapsedRealtime()-asked)+"ms, attempt "+attempt);});}
-            catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{
-                asking=false;
-                if(token!=generation)return;
-                boolean offline=code.endsWith("spotify_app_offline");
-                // A stopped app is started with a play key (a pause key alone starts its process, not its player), and a
-                // pause right after keeps its own song from sounding; this is done once, before Sonora asks it to play,
-                // so the app's own song is never taken for ours. Later the silent pause key is enough to nudge it.
-                if(attempt%5==4&&offline)wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
-                // Asked again often, so the song starts as soon as the woken app is back on Spotify Connect;
-                // an app the phone closed can take half a minute to start again.
-                boolean retry=attempt==0?offline&&startSpotify(token):attempt<20;
-                if(retry){main.postDelayed(()->{if(token==generation)connectPlay(id,title,token,attempt+1,at);},attempt==0?2000:1500);return;}
-                fail("spotify_play:"+code);
-            });}
-        });
-    }
-    /**
-     * Starts a stopped Spotify app's player: a play key, then pause keys while its own song may be getting going.
-     * No pause is sent once Sonora's own play is on its way or done, so it never stops our song.
-     */
-    private boolean startSpotify(int token){
-        if(!wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PLAY))return false;
-        for(long delay:WAKE_PAUSES)main.postDelayed(()->{if(token==generation&&!asking&&sent!=token)wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);},delay);
-        return true;
-    }
-    private static final long[] WAKE_PAUSES={500,1500,3000};
-    /** A play request is with Spotify now; the generation whose play Spotify accepted. */
-    private boolean asking;private int sent=-1;private long asked;
+    /** The generation whose play Spotify accepted, and when it was asked. */
+    private int sent=-1;private long asked;
     private boolean wakeSpotify(int key){
         try{getPackageManager().getPackageInfo("com.spotify.music",0);}catch(Exception e){return false;}
         for(int act:new int[]{android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP})
@@ -636,7 +503,6 @@ public final class PlaybackService extends Service {
     private boolean skipping;
     private final Runnable settle=this::playCurrent;
     private void skip(int direction){android.util.Log.i("Sonora","skip "+direction);
-        if(deskId!=null){desk("connect_skip","forward",direction>0);return;}
         if(queue.isEmpty())return;
         if(direction<0&&position>3000&&!skipping){seekTo(0);return;}
         if(!skipping)silence();
@@ -744,32 +610,10 @@ public final class PlaybackService extends Service {
         int next=upcoming();Track to=queue.get(next);
         if(!to.source.equals("spotify"))return;
         queuePending=true;int token=generation;
-        if(viaRemote){SpotifyRemote.queue(to.id,queued->{queuePending=false;if(token==generation&&queued&&upcoming==next)queuedNext=next;else if(token==generation&&!queued)queuedNext=-2;});return;}
-        nativeWorker.execute(()->{
-            boolean done;
-            try{NativeBridge.INSTANCE.call("connect_next",new JSONObject().put("id",to.id).put("title",to.title));done=true;}
-            catch(Exception e){done=false;SyncDiagnostics.record(this,"playback","spotify","connect_next:"+SyncDiagnostics.code(e),-1,"queue");}
-            boolean queued=done;
-            main.post(()->{queuePending=false;if(token==generation&&queued&&upcoming==next)queuedNext=next;else if(token==generation&&!queued)queuedNext=-2;});
-        });
+        if(!viaRemote){queuePending=false;queuedNext=-2;return;}
+        SpotifyRemote.queue(to.id,queued->{queuePending=false;if(token==generation&&queued&&upcoming==next)queuedNext=next;else if(token==generation&&!queued)queuedNext=-2;});
     }
     private static final long READY_EVERY=20000;
-    /**
-     * While a song from elsewhere plays and the next one is Spotify's, checks now and then that the Spotify app is
-     * on Spotify Connect, and wakes it silently if the phone closed it, so the next song starts without a wait.
-     */
-    private void maybeWake(){
-        if(!playing||loading||current==null||current.source.equals("spotify")||readyPending||queue.size()<2)return;
-        long now=SystemClock.elapsedRealtime();if(now-readyChecked<READY_EVERY)return;
-        if(!queue.get(upcoming()).source.equals("spotify"))return;
-        readyChecked=now;readyPending=true;
-        nativeWorker.execute(()->{
-            boolean online=true;
-            try{online=NativeBridge.INSTANCE.call("connect_ready",spotify()).optBoolean("online",true);}catch(Exception ignored){}
-            boolean asleep=!online;
-            main.post(()->{readyPending=false;if(asleep){wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+8000;}});
-        });
-    }
     /** The Spotify app moved on to the song Sonora set next: follow it without sending a play. */
     private void advanced(){
         remember();index=queuedNext;queuedNext=-1;upcoming=-1;generation++;
@@ -801,20 +645,17 @@ public final class PlaybackService extends Service {
         updateMetadata();publish(0);
     }
     private void pause(){
-        if(deskId!=null){desk("connect_pause",null,null);playing=false;publish(0);return;}
         resumeOnFocus=false;interruptedAt=0;savePlace();
         if(skipping){main.removeCallbacks(settle);skipping=false;playing=false;loading=false;releaseWake();publish(0);return;}
         if(current!=null&&pagePlays){video("pause");main.removeCallbacks(parkLater);main.postDelayed(parkLater,PARK_AFTER);playing=false;loading=false;releaseWake();publish(0);return;}
         if(loading){generation++;dropAhead();releaseMedia();}
         if(media!=null)try{media.pause();}catch(IllegalStateException ignored){}
-        // The pause key reaches the app on this phone even when Spotify refuses the Connect command (a 403 was seen).
+        // The pause key reaches the app on this phone when its App Remote is not there to ask.
         if(current!=null&&current.source.equals("spotify")&&!(viaRemote&&SpotifyRemote.pause()))wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
-        if(current!=null&&current.source.equals("spotify"))nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("connect_pause");}catch(Exception ignored){}});
         playing=false;loading=false;releaseWake();audio.abandonAudioFocusRequest(focus);publish(0);
         if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private void resume(){
-        if(deskId!=null){desk("connect_resume",null,null);return;}
         interruptedAt=0;main.removeCallbacks(parkLater);
         if(current==null)return;
         if(skipping){playCurrent();return;}
@@ -833,12 +674,8 @@ public final class PlaybackService extends Service {
                 int token=generation;loading=true;long at=position;remoteAsking=true;
                 SpotifyRemote.play(current.id,at,took->{if(token!=generation)return;remoteAsking=false;if(took){viaRemote=true;remoteSeen=false;remoteUri=current.id;}else{startAt=at;playCurrent();}});
             }
-            else{
-                // An app that has let our song go (it was closed, or played something else) gets it again from the start.
-                int token=generation;loading=true;
-                long at=position;
-                nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("connect_resume",spotify());}catch(Exception e){main.post(()->{if(token==generation){startAt=at;playCurrent();}});}});
-            }
+            // An app that has let our song go (it was closed, or played something else) gets it again from its place.
+            else{startAt=position;playCurrent();}
             publish(0);return;
         }
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
@@ -850,15 +687,11 @@ public final class PlaybackService extends Service {
         publish(0);
     }
     private void seekTo(long value){
-        if(deskId!=null){
-            long to=Math.max(0,duration>0?Math.min(duration,value):value);position=to;deskPos=to;deskAt=SystemClock.elapsedRealtime();
-            desk("connect_seek","position",to);publish(0);return;
-        }
         if(current==null||loading)return;
         long p=Math.max(0,value);
         if(duration>0)p=Math.min(duration,p);position=p;
         if(pagePlays){if(parked>=0)parked=p;else video("seek");publish(0);return;}
-        if(current.source.equals("spotify")){if(viaRemote&&SpotifyRemote.seek(p)){remotePosition=p;remoteAt=SystemClock.elapsedRealtime();}else if(!SpotifyWeb.enabled(this))spotify("connect_seek",p);}
+        if(current.source.equals("spotify")){if(viaRemote&&SpotifyRemote.seek(p)){remotePosition=p;remoteAt=SystemClock.elapsedRealtime();}}
         else if(media!=null)try{media.seekTo(p,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
         publish(0);
     }
@@ -871,38 +704,14 @@ public final class PlaybackService extends Service {
         if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private final Runnable tick=new Runnable(){@Override public void run(){
-        if(deskId!=null){deskTick();main.postDelayed(this,1000);return;}
         if((playing||loading)&&current!=null)acquireWake();
         // Similar songs are looked up while the queue's last song plays, so they are ready when it ends.
         if(radioSeed!=null&&!radioPending&&radioFails<3&&radioStaged.isEmpty()&&atEnd()&&(playing||loading))extendRadio(null,null);
         if(media!=null&&playing)try{position=media.getCurrentPosition();}catch(IllegalStateException ignored){}
         long tickNow=SystemClock.elapsedRealtime();
         if((playing||loading)&&tickNow-savedAt>10000)savePlace();
-        // Spotify's state is asked every 1.5 s, and every tick only while a song starts or ends.
-        boolean statusDue=loading||duration-position<15000||tickNow-statusAsked>=1500;
         if(viaRemote&&playing&&current!=null&&current.source.equals("spotify"))position=Math.min(duration>0?duration:Long.MAX_VALUE,remotePosition+tickNow-remoteAt);
-        if(!viaRemote&&!remoteAsking&&!SpotifyWeb.enabled(PlaybackService.this)&&current!=null&&current.source.equals("spotify")&&(playing||loading)&&!statusPending&&!skipping&&statusDue){statusAsked=tickNow;
-            statusPending=true;int token=generation;
-            nativeWorker.execute(()->{
-                try{JSONObject state=NativeBridge.INSTANCE.call("connect_status");main.post(()->{
-                    statusPending=false;if(token!=generation)return;
-                    if(state.optBoolean("failed")){fail("spotify_connect_lost");return;}
-                    if(state.optBoolean("advanced")&&queuedNext>=0&&queuedNext<queue.size()){advanced();}
-                    else if(state.optBoolean("ended")){android.util.Log.i("Sonora","ended spotify "+state);ended();return;}
-                    boolean now=state.optBoolean("playing");if(now&&loading)android.util.Log.i("Sonora","spotify sounding after "+(SystemClock.elapsedRealtime()-asked)+"ms");position=state.optLong("position");
-                    long length=state.optLong("duration");if(length>0&&length!=duration){duration=length;updateMetadata();}
-                    String title=state.optString("title");if(!title.isEmpty()&&!title.equals(current.title)){
-                        current=new Track(current.id,title,state.optString("artist"),current.album,"spotify",duration,state.optString("artwork"));
-                        queue.set(index,current);updateMetadata();
-                    }
-                    // The Spotify app stops for another app's sound by itself; Sonora takes the song up again after it.
-                    if(playing&&!now&&!loading&&audio.isMusicActive()){playing=false;savePlace();interrupted();}
-                    boolean changed=playing!=now;playing=now;if(now)loading=false;if(changed)publish(0);
-                });}catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{statusPending=false;if(token==generation)fail("spotify_status:"+code);});}
-            });
-        }
         maybeQueue();
-        maybeWake();
         maybeFade();
         maybeAhead();
         // While nothing plays, every change goes out through publish(), so the tick tells no one anything and slows
@@ -980,7 +789,7 @@ public final class PlaybackService extends Service {
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
         savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();
-        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}try{NativeBridge.INSTANCE.call("connect_stop");}catch(Exception ignored){}NativeBridge.INSTANCE.releaseAudio();});nativeWorker.shutdown();
+        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}NativeBridge.INSTANCE.releaseAudio();});nativeWorker.shutdown();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();

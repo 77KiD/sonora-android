@@ -23,7 +23,7 @@ import java.util.List;
 final class SpotifyWeb {
     static final String REDIRECT="sonora://spotify-callback";
     private static final String AUTHORIZE="https://accounts.spotify.com/authorize",TOKEN="https://accounts.spotify.com/api/token",API="https://api.spotify.com/v1";
-    private static final String SCOPES="user-library-read playlist-read-private playlist-read-collaborative";
+    private static final String SCOPES="user-library-read playlist-read-private playlist-read-collaborative user-read-recently-played user-top-read";
     // Kept apart from the encrypted sign in, which clears its own file whole when it is dropped.
     private static final String PREFS="spotify_client",CLIENT="client_id";
     private static final Object RENEWING=new Object();
@@ -158,6 +158,7 @@ final class SpotifyWeb {
     /** A playlist's songs, in its order and with its repeats. Spotify hands these out only for the user's own
      *  playlists; one they merely follow answers with nothing to read, which is an empty list here. */
     static List<Track> playlist(Context context,String id)throws Exception{
+        if(id.startsWith("spotify:album:"))return album(context,id.substring("spotify:album:".length()));
         String bare=id.startsWith("spotify:playlist:")?id.substring("spotify:playlist:".length()):id;List<Track> found=new ArrayList<>();
         for(int offset=0;offset<20000;offset+=100){
             JSONObject page;
@@ -168,6 +169,49 @@ final class SpotifyWeb {
             if(items==null||items.length()<100||page.isNull("next"))break;
         }
         return found;
+    }
+    /** An album's songs, in its order. Its songs come without the album they are on, which is put back here. */
+    private static List<Track> album(Context context,String bare)throws Exception{
+        JSONObject album=get(context,"/albums/"+enc(bare));List<Track> found=new ArrayList<>();
+        JSONObject tracks=album.optJSONObject("tracks");JSONArray items=tracks==null?null:tracks.optJSONArray("items");
+        JSONObject about=new JSONObject().put("name",album.optString("name")).put("images",album.optJSONArray("images"));
+        for(int i=0;items!=null&&i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o==null)continue;Track t=song(o.put("album",about),"");if(t!=null)found.add(t);}
+        return found;
+    }
+    private static JSONObject shelf(String title,JSONArray items)throws Exception{return new JSONObject().put("title",title).put("items",items);}
+    private static JSONObject card(Track t)throws Exception{return new JSONObject().put("kind","track").put("track",t.json());}
+    /**
+     * A home page for Spotify, put together from what the Web API tells of the account: its playlists as the
+     * shortcuts, what was played lately, the songs played most, and the albums kept. Spotify's own home page, with
+     * its mixes made for the account, is not handed to an app. A part Spotify refuses (the account signed in
+     * before Sonora asked for it) is left out.
+     */
+    static JSONObject home(Context context)throws Exception{
+        JSONArray sections=new JSONArray(),quick=new JSONArray();int refused=0;
+        JSONArray lists=new JSONArray();
+        try{JSONArray all=playlists(context);for(int i=0;i<all.length();i++)lists.put(new JSONObject(all.getJSONObject(i).toString()).put("kind","playlist"));}catch(java.io.IOException e){refused++;}
+        if(lists.length()>0)sections.put(shelf("",lists));
+        try{
+            JSONArray items=get(context,"/me/player/recently-played?limit=50").optJSONArray("items"),cards=new JSONArray();java.util.Set<String> seen=new java.util.HashSet<>();
+            for(int i=0;items!=null&&i<items.length()&&cards.length()<20;i++){Track t=row(items.optJSONObject(i));if(t!=null&&seen.add(t.key()))cards.put(card(t));}
+            if(cards.length()>0)sections.put(shelf(context.getString(R.string.spotify_home_recent),cards));
+        }catch(java.io.IOException e){refused++;}
+        try{
+            JSONArray items=get(context,"/me/top/tracks?limit=30&time_range=short_term").optJSONArray("items"),cards=new JSONArray();
+            for(int i=0;items!=null&&i<items.length();i++){Track t=song(items.optJSONObject(i),"");if(t==null)continue;if(quick.length()<20)quick.put(t.json());cards.put(card(t));}
+            if(cards.length()>0)sections.put(shelf(context.getString(R.string.spotify_home_top),cards));
+        }catch(java.io.IOException e){refused++;}
+        try{
+            JSONArray items=get(context,"/me/albums?limit=20").optJSONArray("items"),cards=new JSONArray();
+            for(int i=0;items!=null&&i<items.length();i++){JSONObject row=items.optJSONObject(i),o=row==null?null:row.optJSONObject("album");if(o==null||o.optString("id").isEmpty())continue;
+                JSONArray images=o.optJSONArray("images"),artists=o.optJSONArray("artists");JSONObject first=artists==null?null:artists.optJSONObject(0);
+                cards.put(new JSONObject().put("kind","album").put("id","spotify:album:"+o.optString("id")).put("title",o.optString("name")).put("source","spotify")
+                    .put("owner",first==null?"":first.optString("name")).put("artwork",images==null||images.length()==0?"":images.optJSONObject(0).optString("url")));}
+            if(cards.length()>0)sections.put(shelf(context.getString(R.string.spotify_home_albums),cards));
+        }catch(java.io.IOException e){refused++;}
+        if(lists.length()>0)sections.put(shelf(context.getString(R.string.your_playlists),lists));
+        if(sections.length()==0&&refused>0)throw new java.io.IOException("home_refused");
+        return new JSONObject().put("quick_picks",quick).put("sections",sections);
     }
     /** Songs by name; Spotify answers an app of this kind with ten at most. */
     static List<Track> search(Context context,String query)throws Exception{

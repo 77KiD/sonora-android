@@ -407,6 +407,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Each service's home page as the service itself lays it out, kept for half an hour. */
     private final Map<String,JSONObject> homeFeeds=new HashMap<>();private final Map<String,Long> homeRead=new HashMap<>();
     private final Set<String> homeLoading=new HashSet<>(),homeFailed=new HashSet<>(),homeGuest=new HashSet<>();
+    /** When a home page last failed to load: it is not asked for again at every redraw, only after a while. */
+    private final Map<String,Long> homeFailedAt=new HashMap<>();
     /** Draws the service's home page; false when there is none to draw and the library's own page shows. */
     private boolean providerHome(String provider){
         if(provider.equals("spotify")&&!account.ready)return false;
@@ -426,13 +428,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** The service's home page as last read, or null while it is being read; a page gone old is read again. */
     private JSONObject homeFeed(String provider){
         boolean spotify=provider.equals("spotify");
-        // Spotify's Web API has no home page to give: asking only fails, again at every redraw.
-        if(spotify)return null;
+        if(spotify&&!account.ready)return null;
         JSONObject feed=homeFeeds.get(provider);Long read=homeRead.get(provider);
         boolean old=read==null||System.currentTimeMillis()-read>30*60*1000L;
         // A page read before the YouTube account was back is a guest's page: it is read again as the account's.
         boolean signed=spotify||youtube.ready;if(!spotify&&feed!=null&&signed&&homeGuest.contains(provider))old=true;
-        if((feed==null||old)&&homeLoading.add(provider)){
+        Long failed=homeFailedAt.get(provider);boolean wait=failed!=null&&System.currentTimeMillis()-failed<60_000;
+        if((feed==null||old)&&!wait&&homeLoading.add(provider)){
             io.execute(()->{
                 JSONObject got=null;
                 try{got=spotify?SpotifyLibrary.home(this):youtube.home();}catch(Exception e){android.util.Log.w("Sonora","home "+provider+" "+SyncDiagnostics.code(e));}
@@ -440,8 +442,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 if(got!=null){StringBuilder names=new StringBuilder();JSONArray all=got.optJSONArray("sections");for(int i=0;all!=null&&i<all.length();i++)names.append(all.optJSONObject(i).optString("title")).append("(").append(all.optJSONObject(i).optJSONArray("items").length()).append(") ");android.util.Log.i("Sonora","home "+provider+": quick "+(got.optJSONArray("quick_picks")==null?0:got.optJSONArray("quick_picks").length())+", "+names);}
                 main.post(()->{
                     homeLoading.remove(provider);
-                    if(found!=null&&found.optJSONArray("sections")!=null&&found.optJSONArray("sections").length()>0){homeFeeds.put(provider,found);homeRead.put(provider,System.currentTimeMillis());if(signed)homeGuest.remove(provider);else homeGuest.add(provider);homeFailed.remove(provider);}
-                    else homeFailed.add(provider);
+                    if(found!=null&&found.optJSONArray("sections")!=null&&found.optJSONArray("sections").length()>0){homeFeeds.put(provider,found);homeRead.put(provider,System.currentTimeMillis());if(signed)homeGuest.remove(provider);else homeGuest.add(provider);homeFailed.remove(provider);homeFailedAt.remove(provider);}
+                    else{homeFailed.add(provider);homeFailedAt.put(provider,System.currentTimeMillis());}
                     if(alive&&page.equals("home")&&(source.equals(provider)||source.equals("all"))){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
                 });
             });
@@ -543,7 +545,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<JSONObject> out=new ArrayList<>();JSONArray sections=feed==null?null:feed.optJSONArray("sections");
         for(int i=0;sections!=null&&i<sections.length()&&out.size()<MIXED;i++){JSONObject section=sections.optJSONObject(i);if(section==null)continue;
             String title=section.optString("title");
-            if(title.isEmpty()||title.equals("From your library")||title.equals("Your playlists")||title.equals("Recently played"))continue;
+            if(title.isEmpty()||title.equals("From your library")||title.equals("Your playlists")||title.equals("Recently played")||title.equals(getString(R.string.your_playlists))||title.equals(getString(R.string.spotify_home_recent)))continue;
             out.add(section);}
         return out;
     }
@@ -808,7 +810,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         showVideo();
         Track track=PlaybackService.current;boolean has=track!=null;
         String key=has?track.key():"";if(!key.equals(highlighted)){highlighted=key;if(!visible.isEmpty()){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}}
-        nowTitle.setText(has?track.title:getString(R.string.nothing_playing));String device=PlaybackService.following;nowArtist.setText(has?track.artist+" · "+(device!=null?device:getString(sourceLabel(track.source))):device!=null?device:"");
+        nowTitle.setText(has?track.title:getString(R.string.nothing_playing));nowArtist.setText(has?track.artist+" · "+getString(sourceLabel(track.source)):"");
         if(has&&!(track.id+"|"+track.artwork).equals(nowCover.getTag(R.id.artwork_key)))Artwork.load(this,nowCover,track,io);
         boolean liked=has&&library.favorite(track);if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.invalidate();}
         String state=PlaybackService.playing||PlaybackService.loading?"pause":"play";
@@ -864,42 +866,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // A server the user has signed in to shows its music like any other service.
         for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))list.addView(menuRow(R.drawable.up_queue,TEXT,getString(MediaServer.label(kind)),source.equals(kind),()->{window.dismiss();selectSource(kind);}));
         list.addView(menuRule());
-        list.addView(menuRow(R.drawable.up_external,PlaybackService.following!=null?0xff1ed760:MUTED,getString(R.string.play_devices),PlaybackService.following!=null,()->{window.dismiss();playDevices();}));
         list.addView(menuRow(R.drawable.up_user,MUTED,getString(R.string.manage_accounts),false,()->{window.dismiss();open("accounts");}));
         list.addView(menuRule());
         list.addView(menuRow(R.drawable.up_settings,MUTED,getString(R.string.settings),false,()->{window.dismiss();open("settings");}));
         window.showAsDropDown(anchor,0,dp(6),Gravity.END);
-    }
-    /** The Spotify account's devices: this phone, which plays its own songs, or another one, such as the desktop's
-     *  Sonora, whose song then shows here and is steered from here. */
-    private void playDevices(){
-        if(!new java.io.File(getNoBackupFilesDir(),"spotify").isDirectory()){Toast.makeText(this,R.string.sync_need_spotify,Toast.LENGTH_LONG).show();return;}
-        io.execute(()->{
-            org.json.JSONObject found=null;
-            try{
-                String name=android.provider.Settings.Global.getString(getContentResolver(),"device_name");
-                found=NativeBridge.INSTANCE.call("connect_devices",new org.json.JSONObject().put("directory",new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath()).put("model",Build.MODEL).put("name",name==null?"":name));
-            }catch(Exception e){android.util.Log.w("Sonora","sync devices "+SyncDiagnostics.code(e));}
-            org.json.JSONObject got=found;
-            main.post(()->{
-                if(!alive)return;
-                List<String> ids=new ArrayList<>(),labels=new ArrayList<>();ids.add("");labels.add(getString(R.string.this_phone));
-                org.json.JSONArray devices=got==null?null:got.optJSONArray("devices");
-                for(int i=0;devices!=null&&i<devices.length();i++){org.json.JSONObject d=devices.optJSONObject(i);
-                    if(d==null||d.optBoolean("phone"))continue;
-                    String label=d.optString("name");
-                    if(d.optBoolean("active")){String song=got.optString("title");boolean sounding=got.optBoolean("playing");label+="\n"+(song.isEmpty()?getString(sounding?R.string.device_playing_now:R.string.device_paused_now):getString(sounding?R.string.device_playing:R.string.device_paused,song));}
-                    ids.add(d.optString("id"));labels.add(label);
-                }
-                if(got==null)Toast.makeText(this,R.string.sync_devices_failed,Toast.LENGTH_LONG).show();
-                else if(ids.size()==1)Toast.makeText(this,R.string.sync_no_devices,Toast.LENGTH_LONG).show();
-                int chosen=Math.max(0,ids.indexOf(PlaybackService.followingId==null?"":PlaybackService.followingId));
-                dialog().setTitle(R.string.play_devices).setSingleChoiceItems(labels.toArray(new String[0]),chosen,(d,which)->{
-                    d.dismiss();String id=ids.get(which),label=labels.get(which);int cut=label.indexOf('\n');
-                    PlaybackService.follow(this,id,cut<0?label:label.substring(0,cut));
-                }).setNegativeButton(android.R.string.cancel,null).show();
-            });
-        });
     }
     /** A row of a menu as the desktop draws it: a mark, a name, and a tick when it is the one chosen. */
     private View menuRow(int mark,int tint,String label,boolean chosen,Runnable action){
