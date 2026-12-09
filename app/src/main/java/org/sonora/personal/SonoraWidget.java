@@ -25,15 +25,20 @@ public final class SonoraWidget extends AppWidgetProvider {
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
     private static final LruCache<String,Bitmap> ROUNDED=new LruCache<>(4096){@Override protected int sizeOf(String key,Bitmap b){return b.getByteCount()/1024;}};
     private static volatile String drawn="";
+    private static volatile long step=-1;
+    /** The shade behind each song's cover, worked out once. */
+    private static final LruCache<String,Integer> TINTS=new LruCache<>(64);
 
-    /** Redraws when what the widget shows has changed; progress moves in five-second steps. */
+    /** Redraws when what the widget shows has changed. Time passing alone, in five-second steps, moves only the
+     *  progress: nothing else is sent to the launcher then, and no picture. */
     static void update(Context context){
         Track track=PlaybackService.current;
-        String state=track==null?"none":track.key()+"|"+(PlaybackService.playing||PlaybackService.loading)+"|"+PlaybackService.position/5000+"|"+PlaybackService.duration+"|"+new Library(context).favorite(track);
+        String state=track==null?"none":track.key()+"|"+PlaybackService.playing+"|"+PlaybackService.loading+"|"+PlaybackService.duration+"|"+new Library(context).favorite(track);
         state+="|"+PlaybackService.shuffle+"|"+PlaybackService.repeat;
-        if(state.equals(drawn))return;
-        drawn=state;
-        Context app=context.getApplicationContext();worker.execute(()->render(app));
+        long now=PlaybackService.position/5000;
+        Context app=context.getApplicationContext();
+        if(!state.equals(drawn)){drawn=state;step=now;worker.execute(()->render(app));}
+        else if(now!=step){step=now;worker.execute(()->progress(app));}
     }
     static void refresh(Context context){drawn="";update(context);}
 
@@ -41,17 +46,59 @@ public final class SonoraWidget extends AppWidgetProvider {
     @Override public void onAppWidgetOptionsChanged(Context context,AppWidgetManager manager,int id,Bundle options){refresh(context);}
     @Override public void onReceive(Context context,Intent intent){
         if(FAVORITE.equals(intent.getAction())){
-            Track track=shown(new Library(context));
-            if(track!=null)new Library(context).toggleFavorite(track);
+            Library library=new Library(context);Track track=shown(context,library.history("all"));
+            if(track!=null)library.toggleFavorite(track);
             refresh(context);return;
         }
         super.onReceive(context,intent);
     }
 
-    /** The song playing, or else the last one played. */
-    private static Track shown(Library library){
+    /** Whether the service a song is from is signed in; the phone's own songs always count. */
+    private static boolean signedIn(Context context,String source){
+        return source.equals("spotify")?SpotifyWeb.ready(context):source.equals("youtube")?YouTubeAccount.signedIn(context):!MediaServer.is(source)||MediaServer.ready(context,source);
+    }
+    private static int label(String source){return source.equals("spotify")?R.string.spotify:source.equals("youtube")?R.string.youtube:MediaServer.is(source)?MediaServer.label(source):R.string.local;}
+    /** The song playing, or else the last one played from a service still signed in. */
+    private static Track shown(Context context,List<Track> history){
         Track track=PlaybackService.current;if(track!=null)return track;
-        List<Track> history=library.history("all");return history.isEmpty()?null:history.get(0);
+        for(Track t:history)if(signedIn(context,t.source))return t;
+        return null;
+    }
+    /** The layouts a widget may be shown in, by the room it has: the bar, the bar with shuffle and repeat, and the
+     *  full player. */
+    private static final int BAR=0,WIDE_BAR=1,FULL=2;
+    private static final android.util.SizeF[] ROOM=android.os.Build.VERSION.SDK_INT>=31?new android.util.SizeF[]{new android.util.SizeF(180,50),new android.util.SizeF(300,50),new android.util.SizeF(180,140),new android.util.SizeF(300,140)}:null;
+    /** The launcher takes the layout whose size is nearest the widget's among those that fit, so the full player is
+     *  offered at both widths: a wide widget would otherwise be nearer the wide bar and show that. */
+    private static final int[] ROOM_KIND={BAR,WIDE_BAR,FULL,FULL};
+    private static int kind(Bundle options){
+        boolean small=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,180)<140;
+        return !small?FULL:options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0)>=300?WIDE_BAR:BAR;
+    }
+    private interface Maker{RemoteViews make(int kind);}
+    /** From Android 12 the launcher is given every layout at once and picks by the widget's size itself, so a
+     *  resize shows the right one straight away; before that the one for the size last reported is given. */
+    private static RemoteViews sized(Bundle options,Maker maker){
+        if(android.os.Build.VERSION.SDK_INT>=31){
+            java.util.Map<android.util.SizeF,RemoteViews> all=new java.util.HashMap<>();
+            for(int i=0;i<ROOM.length;i++)all.put(ROOM[i],maker.make(ROOM_KIND[i]));
+            return new RemoteViews(all);
+        }
+        return maker.make(kind(options));
+    }
+    private static RemoteViews blank(Context context,int kind){return new RemoteViews(context.getPackageName(),kind==FULL?R.layout.widget_large:R.layout.widget_small);}
+    /** Only how far the song is: the bar, and the time beside it where it shows. */
+    private static void progress(Context context){
+        AppWidgetManager manager=AppWidgetManager.getInstance(context);
+        int[] ids=manager.getAppWidgetIds(new ComponentName(context,SonoraWidget.class));
+        if(ids.length==0||PlaybackService.current==null)return;
+        long position=PlaybackService.position,duration=PlaybackService.duration;
+        for(int id:ids)manager.partiallyUpdateAppWidget(id,sized(manager.getAppWidgetOptions(id),kind->{
+            RemoteViews views=blank(context,kind);
+            views.setProgressBar(R.id.widget_progress,1000,duration>0?(int)Math.min(1000,position*1000/duration):0,false);
+            if(kind==FULL)views.setTextViewText(R.id.widget_elapsed,time(position));
+            return views;
+        }));
     }
 
     private static void render(Context context){
@@ -59,23 +106,27 @@ public final class SonoraWidget extends AppWidgetProvider {
         int[] ids=manager.getAppWidgetIds(new ComponentName(context,SonoraWidget.class));
         if(ids.length==0)return;
         Library library=new Library(context);
-        Track track=shown(library);
-        boolean live=PlaybackService.current!=null,playing=live&&(PlaybackService.playing||PlaybackService.loading);
+        List<Track> history=library.history("all");
+        Track track=shown(context,history);
+        boolean live=PlaybackService.current!=null,loading=live&&PlaybackService.loading,playing=live&&(PlaybackService.playing||loading);
         long position=live?PlaybackService.position:0,duration=live?PlaybackService.duration:track==null?0:track.duration;
         List<Track> recent=new ArrayList<>();
-        for(Track t:library.history("all")){if(recent.size()==RECENT.length)break;if(track==null||!t.key().equals(track.key()))recent.add(t);}
+        for(Track t:history){if(recent.size()==RECENT.length)break;if(signedIn(context,t.source)&&(track==null||!t.key().equals(track.key())))recent.add(t);}
         Bitmap art=track==null?null:Artwork.bitmap(context,track);
         Bitmap cover=art==null?null:rounded(track.key()+"|cover",art,240,36);
-        int color=art==null?BASE:tint(art);
+        int color=BASE;
+        if(art!=null){Integer known=TINTS.get(track.key());if(known==null){known=tint(art);TINTS.put(track.key(),known);}color=known;}
+        int shade=color;
         Bitmap[] covers=new Bitmap[recent.size()];
         for(int i=0;i<covers.length;i++){Bitmap b=Artwork.bitmap(context,recent.get(i));covers[i]=b==null?placeholder():rounded(recent.get(i).key()+"|recent",b,144,24);}
-        for(int id:ids){
-            Bundle options=manager.getAppWidgetOptions(id);
-            boolean small=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,180)<140;
-            RemoteViews views=new RemoteViews(context.getPackageName(),small?R.layout.widget_small:R.layout.widget_large);
-            views.setInt(R.id.widget_bg,"setColorFilter",color);
+        boolean favorite=track!=null&&library.favorite(track);
+        JSONArray queue=new JSONArray();for(Track t:recent)queue.put(t.json());
+        String source=track==null?"":context.getString(label(track.source));
+        for(int id:ids)manager.updateAppWidget(id,sized(manager.getAppWidgetOptions(id),kind->{
+            boolean small=kind!=FULL;
+            RemoteViews views=blank(context,kind);
+            views.setInt(R.id.widget_bg,"setColorFilter",shade);
             views.setTextViewText(R.id.widget_title,track==null?context.getString(R.string.app_name):track.title);
-            String source=track==null?"":context.getString(track.source.equals("spotify")?R.string.spotify:track.source.equals("youtube")?R.string.youtube:R.string.local);
             if(small)views.setTextViewText(R.id.widget_artist,track==null?context.getString(R.string.widget_empty):track.artist+" · "+source);
             else{
                 views.setTextViewText(R.id.widget_artist,track==null?context.getString(R.string.widget_empty):track.artist);
@@ -85,14 +136,15 @@ public final class SonoraWidget extends AppWidgetProvider {
             if(cover!=null){views.setImageViewBitmap(R.id.widget_cover,cover);views.setInt(R.id.widget_cover,"setColorFilter",0);views.setViewPadding(R.id.widget_cover,0,0,0,0);}
             else{views.setImageViewResource(R.id.widget_cover,R.drawable.up_music);views.setInt(R.id.widget_cover,"setColorFilter",0xFF919191);int p=small?12:26;views.setViewPadding(R.id.widget_cover,p,p,p,p);}
             views.setImageViewResource(R.id.widget_toggle,playing?R.drawable.up_pause:R.drawable.up_play);
-            views.setContentDescription(R.id.widget_toggle,context.getString(playing?R.string.pause:R.string.play));
+            // A song still on its way shows its button dimmed until it sounds.
+            views.setInt(R.id.widget_toggle,"setImageAlpha",loading?90:255);
+            views.setContentDescription(R.id.widget_toggle,context.getString(loading?R.string.loading:playing?R.string.pause:R.string.play));
             views.setProgressBar(R.id.widget_progress,1000,duration>0?(int)Math.min(1000,position*1000/duration):0,false);
             views.setOnClickPendingIntent(R.id.widget_previous,service(context,"widget_previous",1,null));
             views.setOnClickPendingIntent(R.id.widget_toggle,service(context,"widget_toggle",2,null));
             views.setOnClickPendingIntent(R.id.widget_next,service(context,"widget_next",3,null));
             // Shuffle and repeat, lit when on; repeat shows which of its two modes.
-            boolean roomy=!small||options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0)>=300;
-            int shown=roomy?android.view.View.VISIBLE:android.view.View.GONE;
+            int shown=kind!=BAR?android.view.View.VISIBLE:android.view.View.GONE;
             views.setViewVisibility(R.id.widget_shuffle,shown);views.setViewVisibility(R.id.widget_repeat,shown);
             views.setInt(R.id.widget_shuffle,"setImageAlpha",PlaybackService.shuffle?255:110);
             views.setImageViewResource(R.id.widget_repeat,PlaybackService.repeat==2?R.drawable.up_repeat_one:R.drawable.up_repeat);
@@ -106,10 +158,8 @@ public final class SonoraWidget extends AppWidgetProvider {
             if(!small){
                 views.setViewVisibility(R.id.widget_progress_row,duration>0?android.view.View.VISIBLE:android.view.View.INVISIBLE);
                 views.setTextViewText(R.id.widget_elapsed,time(position));views.setTextViewText(R.id.widget_total,time(duration));
-                boolean favorite=track!=null&&library.favorite(track);
                 views.setImageViewResource(R.id.widget_favorite,favorite?R.drawable.up_heart_filled:R.drawable.up_heart);
                 views.setOnClickPendingIntent(R.id.widget_favorite,PendingIntent.getBroadcast(context,4,new Intent(context,SonoraWidget.class).setAction(FAVORITE),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
-                JSONArray queue=new JSONArray();for(Track t:recent)queue.put(t.json());
                 for(int i=0;i<RECENT.length;i++){
                     if(i<covers.length){
                         views.setViewVisibility(RECENT[i],android.view.View.VISIBLE);views.setImageViewBitmap(RECENT[i],covers[i]);
@@ -118,8 +168,8 @@ public final class SonoraWidget extends AppWidgetProvider {
                     }else views.setViewVisibility(RECENT[i],android.view.View.INVISIBLE);
                 }
             }
-            manager.updateAppWidget(id,views);
-        }
+            return views;
+        }));
     }
 
     private static PendingIntent service(Context context,String action,int code,Intent extras){
