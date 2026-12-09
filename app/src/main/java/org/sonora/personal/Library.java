@@ -40,8 +40,35 @@ final class Library {
         keptLocal=tracks;return new ArrayList<>(tracks);
     }
     synchronized void save(List<Track> tracks) {
+        // A song taken out of the library leaves the recently played list with it.
+        java.util.Set<String> gone=new java.util.HashSet<>();for(Track t:read())gone.add(t.id);for(Track t:tracks)gone.remove(t.id);
         JSONArray a=new JSONArray(); for(Track t:tracks) a.put(t.json());
         forget();context.getSharedPreferences("library",0).edit().putString("tracks",a.toString()).apply();
+        dropHistory(gone);
+    }
+    /** Takes the phone's own songs named by `gone` out of the recently played list, and says whether any were there. */
+    private synchronized boolean dropHistory(java.util.Set<String> gone){
+        if(gone.isEmpty())return false;
+        List<Track> tracks=history("all");if(!tracks.removeIf(t->t.source.equals("local")&&gone.contains(t.id)))return false;
+        JSONArray a=new JSONArray();for(Track t:tracks)a.put(t.json());
+        forget();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();SonoraWidget.refresh(context);
+        return true;
+    }
+    /**
+     * Takes out of the recently played list the phone's own songs whose files are no longer there, deleted outside
+     * Sonora, and says whether any were. It opens each file, so it is for a background thread.
+     */
+    boolean clearMissing(){
+        java.util.Set<String> gone=new java.util.HashSet<>();
+        for(Track t:history("all"))if(t.source.equals("local")&&missing(t.id))gone.add(t.id);
+        return dropHistory(gone);
+    }
+    /** Whether the file is known to be gone. One that cannot be asked about, for want of a permission, counts as there. */
+    private boolean missing(String id){
+        if(id.startsWith("content://media/")&&context.checkSelfPermission(android.os.Build.VERSION.SDK_INT>=33?android.Manifest.permission.READ_MEDIA_AUDIO:android.Manifest.permission.READ_EXTERNAL_STORAGE)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return false;
+        try(android.content.res.AssetFileDescriptor file=context.getContentResolver().openAssetFileDescriptor(Uri.parse(id),"r")){return false;}
+        catch(java.io.FileNotFoundException e){return true;}
+        catch(Exception e){return false;}
     }
     synchronized void add(List<Track> added) {
         LinkedHashMap<String,Track> all=new LinkedHashMap<>();
