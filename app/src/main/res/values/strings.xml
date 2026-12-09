@@ -154,8 +154,8 @@
     <string name="open_sidebar">開啟側邊欄</string>
     <string name="full_screen">全螢幕播放</string>
     <string name="exit_full_screen">離開全螢幕</string>
-    <string name="wave_live">波形跟著音樂跳動</string>
-    <string name="wave_live_detail">全螢幕播放器的波形改依手機正在播放的聲音變化。Android 需要「麥克風」權限才能讀取播放中的聲音，Sonora 不會錄音，也不會傳送任何聲音。</string>
+    <string name="wave_live">音訊錄製</string>
+    <string name="wave_live_detail">動態音訊隨音樂跳動</string>
     <string name="wave_live_denied">沒有麥克風權限，波形維持原本的動態效果。</string>
     <string name="wave_live_failed">這支手機無法讀取播放中的聲音，波形維持原本的動態效果。</string>
     <string name="manage_accounts">管理帳號</string>
