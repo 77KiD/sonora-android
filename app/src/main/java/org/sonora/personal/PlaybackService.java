@@ -472,8 +472,16 @@ public final class PlaybackService extends Service {
         if(s.duration>0&&s.duration!=duration){duration=s.duration;updateMetadata();}
         // A song the app stops at its very end, with nothing after it, has ended.
         if(!now&&playing&&duration>0&&s.position>=duration-1500){android.util.Log.i("Sonora","ended spotify at its end");ended();return;}
-        // The Spotify app stops for another app's sound by itself; Sonora takes the song up again after it.
-        if(playing&&!now&&!loading&&audio.isMusicActive()){playing=false;savePlace();interrupted();}
+        // The Spotify app stops for another app's sound by itself; Sonora takes the song up again after it. A pause
+        // asked for elsewhere, on the computer or in the Spotify app, looks the same at first, while Spotify's own
+        // sound still fades: only sound that goes on after that is another app's.
+        if(playing&&!now&&!loading){
+            int token=generation;
+            main.postDelayed(()->{
+                if(token!=generation||current==null||playing||loading||interruptedAt!=0)return;
+                if(audio.isMusicActive()||audio.getMode()!=AudioManager.MODE_NORMAL){savePlace();interrupted();}
+            },1500);
+        }
         boolean changed=playing!=now;playing=now;if(now)loading=false;if(changed)publish(0);
     }
     /** The generation whose play Spotify accepted, and when it was asked. */
