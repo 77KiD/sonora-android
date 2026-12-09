@@ -37,7 +37,9 @@ if (-not $SkipNative) {
 if ($Release) { & .\gradlew.bat assembleRelease lintRelease } else { & .\gradlew.bat assembleDebug lintDebug }
 $built = if ($Release) { 'app/build/outputs/apk/release/app-release-unsigned.apk' } else { 'app/build/outputs/apk/debug/app-debug.apk' }
 if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
-$destination = Join-Path $PSScriptRoot $(if ($Release) { 'Sonora-Personal-0.4.1-release.apk' } else { 'Sonora-Personal-0.4.1.apk' })
+# The version comes from app/build.gradle, which writes it here while it builds.
+$version = (Get-Content -LiteralPath 'app/build/version.txt' -Raw).Trim()
+$destination = Join-Path $PSScriptRoot $(if ($Release) { "Sonora-Personal-$version-release.apk" } else { "Sonora-Personal-$version.apk" })
 # Signed with Sonora's own release key (scripts/new-signing-key.ps1). The rotation record carries the old debug
 # key's consent, so the APK installs over a debug-signed one; Android 8.0-8.1 still check the old key.
 $signing = Join-Path $env:USERPROFILE '.sonora-signing'

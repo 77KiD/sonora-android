@@ -1,4 +1,17 @@
 plugins { id 'com.android.application' }
+// The version is `versionBase` as it stood at commit number `versionSince`, and its last figure goes up by one
+// for every ten commits after that. To name a version by hand, set `versionBase` to it and `versionSince` to the
+// number of commits it starts at (`git rev-list --count HEAD`, plus one for the commit that changes this).
+def versionBase = [0, 5, 0]
+def versionSince = 39
+def commits = versionSince
+try { commits = providers.exec { commandLine 'git', 'rev-list', '--count', 'HEAD'; ignoreExitValue = true }.standardOutput.asText.get().trim() as int } catch (ignored) { }
+def versionSteps = Math.max(0, commits - versionSince).intdiv(10)
+def versionText = "${versionBase[0]}.${versionBase[1]}.${versionBase[2] + versionSteps}"
+// build.ps1 names the APK after this.
+def versionStamp = layout.buildDirectory.file('version.txt').get().asFile
+versionStamp.parentFile.mkdirs()
+versionStamp.text = versionText
 android {
     namespace 'org.sonora.personal'
     compileSdk 36
@@ -6,8 +19,8 @@ android {
         applicationId 'org.sonora.personal'
         minSdk 26
         targetSdk 36
-        versionCode 5
-        versionName '0.4.1-personal'
+        versionCode 6 + versionSteps
+        versionName "${versionText}-personal"
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     // build.ps1 -Release: unused code and resources are dropped and the app is not debuggable. It signs the result itself.

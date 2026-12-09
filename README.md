@@ -51,4 +51,4 @@
 .\build.ps1 -SkipNative
 ```
 
-輸出 `Sonora-Personal-0.4.1.apk`，最低 Android 8.0，預設只含 ARM64；模擬器用 `.\build.ps1 -Architectures arm64-v8a,x86_64`。要給別人的版本，建置前先執行 `.\gradlew.bat clean`：增量建置會在 APK 裡留下空洞，檔案會大上好幾倍。覆蓋安裝請保留原簽章金鑰。
+輸出 `Sonora-Personal-<版本>.apk`（版本由 `app/build.gradle` 決定，每 10 次提交自動加一），最低 Android 8.0，預設只含 ARM64；模擬器用 `.\build.ps1 -Architectures arm64-v8a,x86_64`。要給別人的版本，建置前先執行 `.\gradlew.bat clean`：增量建置會在 APK 裡留下空洞，檔案會大上好幾倍。覆蓋安裝請保留原簽章金鑰。
