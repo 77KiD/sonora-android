@@ -10,24 +10,13 @@ crate-type = ["cdylib"]
 [dependencies]
 anyhow = "1"
 jni = "0.21"
-librespot-core = { path = "vendor/librespot/core", default-features = false, features = ["rustls-tls-webpki-roots"] }
-librespot-metadata = { path = "vendor/librespot/metadata", default-features = false, features = ["rustls-tls-webpki-roots"] }
-futures = "0.3"
 ytmusic = { git = "https://github.com/sonorahq/ytmusic-rs", rev = "f6257099c282ee1f83a2bc8197fd2ceb97126e8e" }
 rquickjs = { version = "0.12", features = ["bindgen"] }
 reqwest12 = { package = "reqwest", version = "0.12", default-features = false }
-reqwest13 = { package = "reqwest", version = "0.13", default-features = false }
-spotifyapis = { path = "../../sonora-zh-tw/crates/spotifyapis" }
-librespot-playback = { path = "vendor/librespot/playback", default-features = false, features = ["rustls-tls-webpki-roots"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
 serde_json = "1"
 log = "0.4"
 android_logger = { version = "0.15", default-features = false }
-prost = "0.14"
-http = "1"
-# Android has no root store rustls-native-certs can read; the Dealer WebSocket needs bundled roots.
-tokio-tungstenite = { version = "0.30", default-features = false, features = ["rustls-tls-webpki-roots"] }
-percent-encoding = "2"
 
 [profile.release]
 opt-level = "s"

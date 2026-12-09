@@ -21,15 +21,13 @@
 
 為 Android 新增的上游相容變更僅包含：`spotifyapis::Session::access_token` 供播放橋接使用，以及 Android HTTP client 使用正常驗證的 Mozilla 根憑證。Windows 原有 HTTP 行為保留；相應 lockfile 已透過 Cargo 更新。
 
-Spotify 網頁授權的 loopback 僅在手機本機使用；Android 把精確的 callback 傳給原核心監聽器，再由原核心驗證 state／PKCE。沒有將 callback、token 或 cookie 寫入診斷輸出。
-
 ## 已驗證及限制
 
 - Android 16 x86_64 上實際執行原 `ytmusic-rs` 搜尋，`Beethoven` 回傳 40 首，有原核心解析的藝人、專輯與長度。
 - Spotify 在 Sonora 內顯示 `accounts.spotify.com` 的 Welcome back／Email／Continue 表單；取消並再次開啟成功，沒有跳至官方 App。
 - ARM64 與 x86_64 release 庫皆已編譯；APK 建置、Lint、簽章及覆蓋安裝已檢查。
 - 個人帳號播放清單、品牌頻道選擇、Spotify 完整授權及授權後播放仍需要真實帳號驗證。此環境沒有使用者帳號，不會把顯示登入表單當成登入成功。
-- **播放引擎尚未完整移植**：Spotify 音訊仍是既有 librespot／AudioTrack，YouTube 音訊仍是可見內嵌播放器，背景會暫停。本次直接移植的範圍是帳號、搜尋、音樂庫及 OAuth。
+- **Spotify**：只以使用者自己的 Client ID 登入；音樂庫、搜尋與首頁走 Web API，播放交給手機上的 Spotify App（App Remote）。原生函式庫不再含 librespot，也不處理任何音訊。
 - 同步為讀取快照；App 收藏不會寫回平台，也沒有跨平台播放清單編輯。
 - 詳細結果見 [verification/integration-0.4.md](verification/integration-0.4.md)。
 
@@ -37,20 +35,20 @@ Spotify 網頁授權的 loopback 僅在手機本機使用；Android 把精確的
 
 舊版 Android 憑證及起始 cookie 使用 Android Keystore AES-GCM 保存。原核心的 Spotify refresh grant 與 YouTube 旋轉 cookie store 保存在 App 的 `noBackupFilesDir`；這些檔案由上游程式直接管理，依賴 Android 私有目錄與裝置儲存保護，並非全部另外做 App 層 AES 加密。APK 不含使用者登入資料。
 
-介面沿用原 Sonora 字型、圖示、配色及手機排版；GPUI 元件仍未直接在 Android 執行。Sonora／ytmusic-rs：GPL-3.0-or-later，見 `COPYING`。librespot：MIT，固定版本見 `native/Cargo.toml`。字型與第三方授權位於 `app/src/main/assets/`。
+介面沿用原 Sonora 字型、圖示、配色及手機排版；GPUI 元件仍未直接在 Android 執行。Sonora／ytmusic-rs：GPL-3.0-or-later，見 `COPYING`。字型與第三方授權位於 `app/src/main/assets/`。
 
 ## 重建
 
-需要 Java 17、Android SDK 36、NDK、Rust stable、ARM64／x86_64 Android targets，以及 libclang（QuickJS 的 Android bindgen）。本機使用工作區內可攜式 libclang 18.1.1；也可設定 `LIBCLANG_PATH` 指向自己的 libclang.dll 目錄。
+需要 Java 17、Android SDK 36、NDK、Rust stable、ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen）。本機使用工作區內可攜式 libclang 18.1.1；也可設定 `LIBCLANG_PATH` 指向自己的 libclang.dll 目錄。
 
 ```powershell
 .\build.ps1
 ```
 
-須保留旁邊的 `../sonora-zh-tw` 原專案，因為 `spotifyapis` 直接以 path dependency 引用它。只改 Java／畫面時可沿用已編譯的原生庫：
+只改 Java／畫面時可沿用已編譯的原生庫：
 
 ```powershell
 .\build.ps1 -SkipNative
 ```
 
-輸出 `Sonora-Personal-0.4.0.apk`，最低 Android 8.0，ARM64／x86_64。覆蓋安裝請保留原簽章金鑰。
+輸出 `Sonora-Personal-0.4.1.apk`，最低 Android 8.0，預設只含 ARM64；模擬器用 `.\build.ps1 -Architectures arm64-v8a,x86_64`。要給別人的版本，建置前先執行 `.\gradlew.bat clean`：增量建置會在 APK 裡留下空洞，檔案會大上好幾倍。覆蓋安裝請保留原簽章金鑰。

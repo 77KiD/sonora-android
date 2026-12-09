@@ -12,7 +12,6 @@ import java.util.concurrent.*;
 /** Shows Spotify's site; PKCE, state, token exchange and grant storage stay in upstream Rust. */
 public final class SpotifyLoginActivity extends Activity {
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService callbacks=Executors.newSingleThreadExecutor();
     private WebView browser;
     private TextView status;
     private SpotifyAccount account;
@@ -31,9 +30,6 @@ public final class SpotifyLoginActivity extends Activity {
                 if(!forwarded){forwarded=true;status.setText(R.string.spotify_connecting);account.finishWeb(uri,(success,message)->{if(closed)return;if(success){setResult(RESULT_OK,new Intent());finish();}else status.setText(message==0?R.string.spotify_web_failed:message);});}
                 return true;
             }
-            if("http".equals(uri.getScheme())&&"127.0.0.1".equals(uri.getHost())&&uri.getPort()==8989&&"/login".equals(uri.getPath())){
-                if(!forwarded){forwarded=true;status.setText(R.string.spotify_connecting);callbacks.execute(()->{try{NativeBridge.INSTANCE.call("spotify_oauth_callback",new JSONObject().put("url",uri.toString()));}catch(Exception e){main.post(()->{if(!closed)status.setText(R.string.spotify_web_failed);});}});}return true;
-            }
             String host=uri.getHost();boolean allowed="https".equals(uri.getScheme())&&host!=null&&(host.equals("spotify.com")||host.endsWith(".spotify.com")||host.equals("google.com")||host.endsWith(".google.com")||host.equals("appleid.apple.com"));
             if(allowed){status.setText(host);return false;}return true;
         }});
@@ -42,5 +38,5 @@ public final class SpotifyLoginActivity extends Activity {
         if(!account.web()){finish();return;}
         try{loaded=true;browser.loadUrl(SpotifyWeb.authorizeUrl(this));}catch(Exception e){status.setText(R.string.spotify_web_failed);}
     }
-    @Override public void onDestroy(){closed=true;main.removeCallbacksAndMessages(null);browser.stopLoading();browser.destroy();callbacks.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){closed=true;main.removeCallbacksAndMessages(null);browser.stopLoading();browser.destroy();super.onDestroy();}
 }

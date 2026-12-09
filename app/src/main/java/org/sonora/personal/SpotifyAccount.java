@@ -49,7 +49,7 @@ final class SpotifyAccount {
     private void forgetOld(){
         worker.execute(()->{try{
             if(store.read()==null&&pendingStore.read()==null&&!new java.io.File(directory()).isDirectory())return;
-            try{NativeBridge.INSTANCE.call("logout");NativeBridge.INSTANCE.call("spotify_oauth_forget",new JSONObject().put("directory",directory()));}catch(Exception ignored){}
+            java.io.File old=new java.io.File(directory());java.io.File[] kept=old.listFiles();if(kept!=null)for(java.io.File f:kept)f.delete();old.delete();
             store.clear();pendingStore.clear();
         }catch(Exception ignored){}});
     }

@@ -1,4 +1,4 @@
-param([switch]$SkipNative, [string[]]$Architectures = @('arm64-v8a','x86_64'))
+param([switch]$SkipNative, [string[]]$Architectures = @('arm64-v8a'))
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $sdk = $env:ANDROID_HOME

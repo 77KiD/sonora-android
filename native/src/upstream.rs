@@ -1,7 +1,6 @@
-//! Android bindings for the actual upstream YouTube library and Spotify OAuth implementation.
+//! Android bindings for the actual upstream YouTube library.
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use spotifyapis::{Session as SpotifySession, auth::OAuth};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -13,35 +12,8 @@ use std::{
 };
 use ytmusic::YtMusic;
 
-pub const SPOTIFY_CLIENT: &str = "65b708073fc0480ea92a077233ca87bd";
-pub const SPOTIFY_REDIRECT: &str = "http://127.0.0.1:8989/login";
 static YOUTUBE: OnceLock<Mutex<HashMap<u64, Arc<YtMusic>>>> = OnceLock::new();
 static NEXT: AtomicU64 = AtomicU64::new(1);
-static OAUTH_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
-static OAUTH_URL: Mutex<String> = Mutex::new(String::new());
-static SPOTIFY_API: tokio::sync::Mutex<Option<(PathBuf, Arc<SpotifySession>)>> =
-    tokio::sync::Mutex::const_new(None);
-
-/// Shares the original OAuth session across concurrent library reads, including refresh rotation.
-pub async fn spotify_session(data: &Value) -> Result<Arc<SpotifySession>> {
-    let path = PathBuf::from(
-        data["directory"]
-            .as_str()
-            .context("private directory missing")?,
-    )
-    .join("spotify-oauth.json");
-    let mut kept = SPOTIFY_API.lock().await;
-    if let Some((current, session)) = kept.as_ref() {
-        if current == &path && session.has_current_grant() {
-            return Ok(session.clone());
-        }
-    }
-    let grant = OAuth::restore(path.clone(), SPOTIFY_CLIENT)?.context("spotify_library_relogin")?;
-    let session = Arc::new(SpotifySession::new(grant));
-    tokio::time::timeout(Duration::from_secs(30), session.access_token()).await??;
-    *kept = Some((path, session.clone()));
-    Ok(session)
-}
 
 fn sessions() -> &'static Mutex<HashMap<u64, Arc<YtMusic>>> {
     YOUTUBE.get_or_init(Default::default)
@@ -450,124 +422,6 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
             }
         };
         return Ok(json!({"tracks":tracks.into_iter().filter_map(track).collect::<Vec<_>>()}));
-    }
-    if command == "spotify_oauth_url" {
-        return Ok(
-            json!({"url":OAUTH_URL.lock().map_err(|_|anyhow::anyhow!("OAuth lock"))?.clone()}),
-        );
-    }
-    if command == "spotify_oauth_cancel" {
-        if let Some(path) = OAUTH_PATH
-            .lock()
-            .map_err(|_| anyhow::anyhow!("OAuth lock"))?
-            .as_ref()
-        {
-            OAuth::cancel_login(path);
-        }
-        spotifyapis::auth::release(SPOTIFY_REDIRECT);
-        return Ok(json!({}));
-    }
-    if command == "spotify_oauth_forget" {
-        let path = PathBuf::from(
-            data["directory"]
-                .as_str()
-                .context("private directory missing")?,
-        )
-        .join("spotify-oauth.json");
-        OAuth::forget(&path);
-        return Ok(json!({}));
-    }
-    if command == "spotify_oauth_restore" {
-        let path = PathBuf::from(
-            data["directory"]
-                .as_str()
-                .context("private directory missing")?,
-        )
-        .join("spotify-oauth.json");
-        let Some(grant) = OAuth::restore(path, SPOTIFY_CLIENT)? else {
-            return Ok(json!({"token":""}));
-        };
-        let session = SpotifySession::new(grant);
-        let token = tokio::time::timeout(Duration::from_secs(30), session.access_token()).await??;
-        return Ok(json!({"token":token,"client_id":SPOTIFY_CLIENT}));
-    }
-    if command == "spotify_oauth_login" {
-        let path = PathBuf::from(
-            data["directory"]
-                .as_str()
-                .context("private directory missing")?,
-        )
-        .join("spotify-oauth.json");
-        *OAUTH_PATH
-            .lock()
-            .map_err(|_| anyhow::anyhow!("OAuth lock"))? = Some(path.clone());
-        OAUTH_URL
-            .lock()
-            .map_err(|_| anyhow::anyhow!("OAuth lock"))?
-            .clear();
-        // Exactly the OAuth implementation used by the desktop provider: PKCE, state and loopback.
-        let result = tokio::time::timeout(
-            Duration::from_secs(15 * 60),
-            OAuth::login(
-                path,
-                SPOTIFY_CLIENT,
-                SPOTIFY_REDIRECT,
-                "Sonora 登入成功，請返回 App。",
-                |url| {
-                    if let Ok(mut current) = OAUTH_URL.lock() {
-                        *current = url.to_owned();
-                    }
-                },
-            ),
-        )
-        .await;
-        let grant = match result {
-            Ok(Ok(grant)) => grant,
-            Ok(Err(error))
-                if matches!(
-                    error.downcast_ref(),
-                    Some(spotifyapis::auth::AuthError::Cancelled)
-                ) =>
-            {
-                bail!("spotify_auth_cancelled")
-            }
-            _ => bail!("spotify_auth_failed"),
-        };
-        let session = SpotifySession::new(grant);
-        let token = session.access_token().await?;
-        return Ok(json!({"token":token,"client_id":SPOTIFY_CLIENT,"expires_in":300}));
-    }
-    if command == "spotify_oauth_callback" {
-        // Forward only this exact loopback callback to the upstream listener, which validates state.
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let uri = http::Uri::try_from(data["url"].as_str().context("callback missing")?)?;
-        if uri.scheme_str() != Some("http")
-            || uri.host() != Some("127.0.0.1")
-            || uri.port_u16() != Some(8989)
-            || uri.path() != "/login"
-        {
-            bail!("invalid callback")
-        }
-        let target = uri.path_and_query().context("callback missing")?.as_str();
-        if target.len() > 7000 {
-            bail!("callback too large")
-        }
-        let mut socket = tokio::net::TcpStream::connect("127.0.0.1:8989").await?;
-        socket
-            .write_all(
-                format!(
-                    "GET {target} HTTP/1.1\r\nHost: 127.0.0.1:8989\r\nConnection: close\r\n\r\n"
-                )
-                .as_bytes(),
-            )
-            .await?;
-        let mut reply = Vec::new();
-        tokio::time::timeout(
-            Duration::from_secs(45),
-            socket.take(8192).read_to_end(&mut reply),
-        )
-        .await??;
-        return Ok(json!({}));
     }
     bail!("unknown upstream command")
 }

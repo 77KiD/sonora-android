@@ -70,12 +70,7 @@ public final class PlaybackService extends Service {
     private void video(String action,long fade){if(player!=null)player.video(action,current,generation,fade);}
     /** Songs overlap this long when one side of the change is YouTube, as the Spotify account's own crossfade does. */
     private static final long FADE=6000;
-    /** Stops whatever plays natively. */
-    private void stopNative(){
-        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}});
-    }
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService nativeWorker=Executors.newSingleThreadExecutor();
     private final ArrayList<Track> queue=new ArrayList<>();
     private MediaPlayer media;
     private MediaSession session;
@@ -136,8 +131,8 @@ public final class PlaybackService extends Service {
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
             if(change==AudioManager.AUDIOFOCUS_LOSS){boolean was=playing||loading;resumeOnFocus=false;pause();if(was)interrupted();}
             else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){boolean resume=playing||loading;pause();resumeOnFocus=resume;}
-            else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){if(media!=null)media.setVolume(0.2f*gain,0.2f*gain);if(aheadMedia!=null)aheadMedia.setVolume(0.2f*aheadSong.gain,0.2f*aheadSong.gain);NativeBridge.INSTANCE.duck(true);}
-            else if(change==AudioManager.AUDIOFOCUS_GAIN){if(media!=null)media.setVolume(gain,gain);if(aheadMedia!=null)aheadMedia.setVolume(aheadSong.gain,aheadSong.gain);NativeBridge.INSTANCE.duck(false);if(resumeOnFocus){resumeOnFocus=false;resume();}}
+            else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){if(media!=null)media.setVolume(0.2f*gain,0.2f*gain);if(aheadMedia!=null)aheadMedia.setVolume(0.2f*aheadSong.gain,0.2f*aheadSong.gain);}
+            else if(change==AudioManager.AUDIOFOCUS_GAIN){if(media!=null)media.setVolume(gain,gain);if(aheadMedia!=null)aheadMedia.setVolume(aheadSong.gain,aheadSong.gain);if(resumeOnFocus){resumeOnFocus=false;resume();}}
         },main).build();
         wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"sonora:playback");wake.setReferenceCounted(false);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("playback",getString(R.string.notification_channel),NotificationManager.IMPORTANCE_LOW));
@@ -388,7 +383,6 @@ public final class PlaybackService extends Service {
         pagePlays=youtube&&(videoWanted()||current.key().equals(pageFor));
         // A YouTube song after another plays in the same player.
         if(!pagePlays){video("close");if(player!=null)player.retire();}
-        stopNative();
         ensureForeground();
         new Library(this).record(current);
         if(pagePlays){
@@ -517,7 +511,7 @@ public final class PlaybackService extends Service {
     /** Stops what plays now, at once: a Spotify song is paused in the app directly, not over the network. */
     private void silence(){
         if(current==null)return;
-        if(current.source.equals("spotify")&&(playing||loading)){wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);stopNative();}
+        if(current.source.equals("spotify")&&(playing||loading)){wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);}
         else if(pagePlays)video("pause");
         else if(media!=null)try{media.pause();}catch(IllegalStateException ignored){}
     }
@@ -555,15 +549,12 @@ public final class PlaybackService extends Service {
         if(radioSeed==null){if(after!=null)after.run();return;}
         radioPending=true;int token=radioToken;boolean tube=YouTubeAccount.signedIn(this);
         Track from=radioNext!=null&&radioFrom!=null?radioFrom:lastStationSong();String continuation=radioNext;
-        String spotifyDirectory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath(),device=deviceHex();
         radioWorker.execute(()->{
             List<Track> found=new ArrayList<>();String next=null;
             try{
-                if(from.source.equals("spotify")){
-                    JSONObject r=NativeBridge.INSTANCE.call("spotify_radio",new JSONObject().put("id",from.id).put("directory",spotifyDirectory).put("device_id",device));
-                    found=YouTubeAccount.tracks(r.getJSONArray("tracks"));
-                }else if(!tube){
-                    // Signed out of YouTube Music, no station is asked of it: what was handed over follows instead.
+                if(from.source.equals("spotify")||!tube){
+                    // Spotify gives an app of the user's own no station, and signed out of YouTube Music none is
+                    // asked of it: what was handed over follows instead.
                 }else if(from.source.equals("youtube")){
                     JSONObject data=new JSONObject().put("id",from.id);if(continuation!=null)data.put("continuation",continuation);
                     long session=YouTubeAccount.live;if(session!=0)data.put("session",session);
@@ -589,11 +580,6 @@ public final class PlaybackService extends Service {
     private Track lastStationSong(){
         for(int i=queue.size()-1;i>=0;i--){Track t=queue.get(i);if(t.source.equals("spotify")||t.source.equals("youtube"))return t;}
         return radioSeed;
-    }
-    /** The Spotify app's device id, as the 40 hex digits Spotify's context resolver expects. */
-    private String deviceHex(){
-        String id=getSharedPreferences("device",0).getString("id","").replace("-","").toLowerCase(java.util.Locale.ROOT);
-        StringBuilder hex=new StringBuilder(id.replaceAll("[^0-9a-f]",""));while(hex.length()<40)hex.append('0');return hex.substring(0,40);
     }
     private int step(int direction){
         if(shuffle&&queue.size()>1){int next=new Random().nextInt(queue.size()-1);return next>=index?next+1:next;}
@@ -699,7 +685,6 @@ public final class PlaybackService extends Service {
         SyncDiagnostics.record(this,"playback",current==null?"none":current.source,reason,-1,"play");
         generation++;playing=false;loading=false;dropAhead();releaseMedia();releaseWake();audio.abandonAudioFocusRequest(focus);
         video("close");
-        stopNative();
         publish(reason.endsWith("spotify_app_offline")?R.string.spotify_open_app:R.string.playback_error);
         if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
@@ -789,7 +774,6 @@ public final class PlaybackService extends Service {
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
         savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();
-        nativeWorker.execute(()->{try{NativeBridge.INSTANCE.call("stop");}catch(Exception ignored){}NativeBridge.INSTANCE.releaseAudio();});nativeWorker.shutdown();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
