@@ -91,10 +91,15 @@ final class SpotifyRemote {
     /** Plays a song, from a place in it when one is given; done hears whether the app took it. */
     static void play(String uri,long at,Consumer<Boolean> done){
         SpotifyAppRemote r=remote;if(r==null||!r.isConnected()){done.accept(false);return;}
+        // A connection to a Spotify app the phone has since closed still looks alive and never answers: after a
+        // few seconds it is dropped and the song counts as not taken, so the caller connects anew and asks again.
+        boolean[] answered={false};
+        Runnable silent=()->{if(answered[0])return;answered[0]=true;Log.w("Sonora","spotify remote did not answer, connection dropped");if(remote==r)disconnect();done.accept(false);};
+        main.postDelayed(silent,4000);
         r.getPlayerApi().play(uri).setResultCallback(x->{
             if(at>1000)r.getPlayerApi().seekTo(at);
-            main.post(()->done.accept(true));
-        }).setErrorCallback(e->{Log.w("Sonora","spotify remote play refused: "+e.getClass().getSimpleName());main.post(()->done.accept(false));});
+            main.post(()->{if(answered[0])return;answered[0]=true;main.removeCallbacks(silent);done.accept(true);});
+        }).setErrorCallback(e->{Log.w("Sonora","spotify remote play refused: "+e.getClass().getSimpleName());main.post(()->{if(answered[0])return;answered[0]=true;main.removeCallbacks(silent);done.accept(false);});});
     }
     static boolean pause(){SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().pause();return true;}
     static boolean resume(){SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().resume();return true;}
