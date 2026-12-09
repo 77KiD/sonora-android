@@ -16,17 +16,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The desktop's self-hosted sources: a Jellyfin, a Plex or a Subsonic server (Navidrome and the like). Each
+ * Tidal, and the desktop's self-hosted sources: a Jellyfin, a Plex or a Subsonic server (Navidrome and the like). Each
  * keeps one sign in, encrypted on the phone; a password is used once to get the server's token and is never
  * kept. Songs play straight from the server. Addresses, tokens and answers are never logged.
  */
 final class MediaServer {
-    static final String[] KINDS={"jellyfin","plex","subsonic"};
+    static final String[] KINDS={"tidal","jellyfin","plex","subsonic"};
     private static final int PAGE=500,MOST=30000;
     private static final Map<String,JSONObject> SIGNED=new HashMap<>();
 
     static boolean is(String source){for(String kind:KINDS)if(kind.equals(source))return true;return false;}
-    static int label(String kind){return switch(kind){case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;default->R.string.subsonic;};}
+    static int label(String kind){return switch(kind){case "tidal"->R.string.tidal;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;default->R.string.subsonic;};}
 
     /** The sign in for a server, or null when there is none. */
     static synchronized JSONObject config(Context context,String kind){
@@ -36,7 +36,7 @@ final class MediaServer {
         SIGNED.put(kind,found);return found;
     }
     static boolean ready(Context context,String kind){return config(context,kind)!=null;}
-    static String name(Context context,String kind){JSONObject c=config(context,kind);return c==null?"":c.optString("user")+(c.optString("user").isEmpty()?"":" · ")+URI.create(c.optString("url")).getHost();}
+    static String name(Context context,String kind){JSONObject c=config(context,kind);if(kind.equals("tidal"))return c==null?"":c.optString("user");return c==null?"":c.optString("user")+(c.optString("user").isEmpty()?"":" · ")+URI.create(c.optString("url")).getHost();}
     static synchronized void forget(Context context,String kind){new SecureStore(context,"server_"+kind).clear();SIGNED.put(kind,null);}
     private static synchronized void keep(Context context,String kind,JSONObject config)throws Exception{new SecureStore(context,"server_"+kind).save(config.toString());SIGNED.put(kind,config);}
     private static JSONObject need(Context context,String kind)throws Exception{JSONObject c=config(context,kind);if(c==null)throw new java.io.IOException("signed_out");return c;}
@@ -123,6 +123,152 @@ final class MediaServer {
         return answer;
     }
 
+    // ---- Tidal -------------------------------------------------------------------------------------
+    // Signs in the way the desktop does: the device flow a TV app uses, then the session is renewed as Tidal's
+    // own app, which is served FLAC. Only streams Tidal sends in the clear are played; a protected one is refused.
+    private static final String TIDAL_DEVICE="https://auth.tidal.com/v1/oauth2/device_authorization",TIDAL_TOKEN="https://auth.tidal.com/v1/oauth2/token",TIDAL_API="https://api.tidal.com/v1";
+    private static final String[] TIDAL_DEVICE_CLIENT={"fX2JxdmntZWK0ixT","1Nn9AfDAjxrgJFJbKNWLeAyKGVGmINuXPPLHVXAvxAg="},TIDAL_APP_CLIENT={"6BDSRdpK9hqEBTgU","xeuPmY7nbpZ9IIbLAcQ93shka1VNheUAqN6IcszjTG8="};
+    private static final String TIDAL_SCOPE="r_usr w_usr w_sub",TIDAL_VERSION="2025.7.16";
+    private static final List<String> TIDAL_REFUSALS=List.of("invalid_grant","invalid_client","unauthorized_client");
+    private static final Object TIDAL_RENEWING=new Object();
+
+    /** One call that answers with its status and body whatever the status is. */
+    private static Object[] exchange(String url,String form,Map<String,String> headers)throws Exception{
+        HttpURLConnection connection=(HttpURLConnection)URI.create(url).toURL().openConnection();
+        connection.setConnectTimeout(12000);connection.setReadTimeout(30000);
+        connection.setRequestProperty("Accept","application/json");
+        for(var header:headers.entrySet())connection.setRequestProperty(header.getKey(),header.getValue());
+        try{
+            if(form!=null){
+                connection.setRequestMethod("POST");connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
+                byte[] bytes=form.getBytes(StandardCharsets.UTF_8);connection.setFixedLengthStreamingMode(bytes.length);
+                try(var out=connection.getOutputStream()){out.write(bytes);}
+            }
+            int code=connection.getResponseCode();ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            try(InputStream stream=code>=400?connection.getErrorStream():connection.getInputStream()){
+                byte[] buffer=new byte[16384];int n;
+                while(stream!=null&&(n=stream.read(buffer))!=-1){if(bytes.size()+n>48*1024*1024)throw new java.io.IOException("response too large");bytes.write(buffer,0,n);}
+            }
+            return new Object[]{code,bytes.toString("UTF-8")};
+        }finally{connection.disconnect();}
+    }
+    private static JSONObject json(Object[] answer){try{return new JSONObject((String)answer[1]);}catch(Exception e){return new JSONObject();}}
+    /** Asks Tidal for a code to approve this phone with: the code, where to approve it, and how to wait. */
+    static JSONObject tidalBegin()throws Exception{
+        Object[] answer=exchange(TIDAL_DEVICE,"client_id="+TIDAL_DEVICE_CLIENT[0]+"&scope="+enc(TIDAL_SCOPE),Map.of());
+        JSONObject device=json(answer);
+        if((int)answer[0]>=400||device.optString("deviceCode").isEmpty()||device.optString("userCode").isEmpty())throw new java.io.IOException("HTTP "+answer[0]);
+        return device;
+    }
+    /** Where the code is approved, with the code already filled in. */
+    static String tidalLink(JSONObject device){
+        String link=device.optString("verificationUriComplete");if(link.isEmpty())link="link.tidal.com/"+device.optString("userCode");
+        return link.startsWith("http")?link:"https://"+link;
+    }
+    /** Waits until the code is approved, then keeps the session. Throws "cancelled", "expired" or "rejected". */
+    static void tidalFinish(Context context,JSONObject device,java.util.concurrent.atomic.AtomicBoolean cancelled)throws Exception{
+        long wait=Math.max(1,device.optLong("interval",5))*1000,deadline=System.currentTimeMillis()+device.optLong("expiresIn",300)*1000;
+        String form="client_id="+TIDAL_DEVICE_CLIENT[0]+"&client_secret="+enc(TIDAL_DEVICE_CLIENT[1])+"&device_code="+enc(device.getString("deviceCode"))+"&grant_type="+enc("urn:ietf:params:oauth:grant-type:device_code")+"&scope="+enc(TIDAL_SCOPE);
+        while(true){
+            for(long slept=0;slept<wait;slept+=250){if(cancelled.get())throw new java.io.IOException("cancelled");Thread.sleep(250);}
+            if(System.currentTimeMillis()>=deadline)throw new java.io.IOException("expired");
+            Object[] answer;try{answer=exchange(TIDAL_TOKEN,form,Map.of());}catch(java.io.IOException offline){continue;}
+            JSONObject token=json(answer);
+            if((int)answer[0]<400){
+                JSONObject signed=tidalSession(token,null);
+                // Renewed as Tidal's own app the session is served FLAC; when that is not allowed it stays as it is.
+                try{JSONObject better=tidalRenew(signed,TIDAL_APP_CLIENT);better.put("lane","app");signed=better;}
+                catch(Exception refused){signed.put("lane","rejected".equals(refused.getMessage())?"refused":"device");}
+                keep(context,"tidal",signed);
+                try{JSONObject user=tidal(context,"/users/"+signed.getString("user_id"),"");
+                    String shown=user.optString("username");if(shown.isEmpty()||shown.equals("null"))shown=(user.optString("firstName")+" "+user.optString("lastName")).replace("null","").trim();
+                    keep(context,"tidal",new JSONObject(config(context,"tidal").toString()).put("user",shown));
+                }catch(Exception unnamed){}
+                return;
+            }
+            switch(token.optString("error")){
+                case "authorization_pending"->{}
+                case "","slow_down"->wait+=5000;
+                case "expired_token"->throw new java.io.IOException("expired");
+                case "access_denied"->throw new java.io.IOException("rejected");
+                default->throw new java.io.IOException("HTTP "+answer[0]);
+            }
+        }
+    }
+    /** A session as it is kept, from a token answer; a renewal leaves out what does not change. */
+    private static JSONObject tidalSession(JSONObject token,JSONObject before)throws Exception{
+        JSONObject user=token.optJSONObject("user");
+        String id=user!=null&&user.has("userId")?String.valueOf(user.optLong("userId")):token.has("user_id")?String.valueOf(token.optLong("user_id")):before==null?"":before.optString("user_id");
+        String refresh=token.optString("refresh_token");if(refresh.isEmpty()&&before!=null)refresh=before.optString("refresh");
+        String country=before!=null?before.optString("country"):user!=null&&!user.optString("countryCode").isEmpty()?user.optString("countryCode"):"US";
+        if(id.isEmpty()||refresh.isEmpty()||token.optString("access_token").isEmpty())throw new java.io.IOException("rejected");
+        return new JSONObject().put("access",token.getString("access_token")).put("refresh",refresh).put("expires",System.currentTimeMillis()+token.optLong("expires_in",3600)*1000)
+            .put("user_id",id).put("country",country).put("lane",before==null?"device":before.optString("lane","device")).put("user",before==null?"":before.optString("user"));
+    }
+    private static JSONObject tidalRenew(JSONObject stale,String[] client)throws Exception{
+        Object[] answer=exchange(TIDAL_TOKEN,"client_id="+client[0]+"&client_secret="+enc(client[1])+"&refresh_token="+enc(stale.getString("refresh"))+"&grant_type=refresh_token&scope="+enc(TIDAL_SCOPE),Map.of());
+        JSONObject token=json(answer);
+        if((int)answer[0]>=400)throw new java.io.IOException(TIDAL_REFUSALS.contains(token.optString("error"))?"rejected":"HTTP "+answer[0]);
+        return tidalSession(token,stale);
+    }
+    /** The access token, renewed when it is about to run out or was just refused. */
+    private static String tidalToken(Context context,String refusedToken)throws Exception{
+        synchronized(TIDAL_RENEWING){
+            JSONObject c=need(context,"tidal");
+            boolean stale=System.currentTimeMillis()+300000>=c.optLong("expires")||c.optString("access").equals(refusedToken);
+            if(!stale)return c.getString("access");
+            JSONObject renewed;
+            if(c.optString("lane").equals("refused"))renewed=tidalRenew(c,TIDAL_DEVICE_CLIENT);
+            else try{renewed=tidalRenew(c,TIDAL_APP_CLIENT);renewed.put("lane","app");}
+            catch(java.io.IOException refused){
+                if(!"rejected".equals(refused.getMessage())&&!c.optString("lane").equals("device"))throw refused;
+                renewed=tidalRenew(c,TIDAL_DEVICE_CLIENT);renewed.put("lane","rejected".equals(refused.getMessage())?"refused":"device");
+            }
+            keep(context,"tidal",renewed);return renewed.getString("access");
+        }
+    }
+    private static JSONObject tidal(Context context,String path,String query)throws Exception{
+        String refusedToken=null;
+        while(true){
+            String token=tidalToken(context,refusedToken);
+            Object[] answer=exchange(TIDAL_API+path+"?countryCode="+enc(need(context,"tidal").optString("country","US"))+query,null,Map.of("Authorization","Bearer "+token,"x-tidal-client-version",TIDAL_VERSION));
+            int code=(int)answer[0];JSONObject body=json(answer);
+            if(code<400)return body;
+            int sub=body.optInt("subStatus");
+            // A 401 about the token renews it once; one about a single song is that song's own answer.
+            if(code==401&&refusedToken==null&&(sub==0||sub==6004||sub==11001||sub==11002||sub==11003)){refusedToken=token;continue;}
+            throw new java.io.IOException(code==401?"rejected":"HTTP "+code);
+        }
+    }
+    private static String tidalImage(String uuid,String size){return "https://resources.tidal.com/images/"+uuid.replace('-','/')+"/"+size+".jpg";}
+    private static Track tidalSong(JSONObject wrapper){
+        JSONObject o=wrapper.optJSONObject("item");if(o==null)o=wrapper;
+        if(wrapper.optString("type").equals("video")||o.optString("type").equals("Music Video")||!o.has("id"))return null;
+        String title=o.optString("title"),version=o.isNull("version")?"":o.optString("version");
+        if(!version.isEmpty()&&!title.contains(version))title=title+" ("+version+")";
+        StringBuilder artist=new StringBuilder();JSONArray names=o.optJSONArray("artists");
+        for(int i=0;names!=null&&i<names.length();i++){JSONObject one=names.optJSONObject(i);if(one==null||one.optString("name").isEmpty())continue;if(artist.length()>0)artist.append(", ");artist.append(one.optString("name"));}
+        if(artist.length()==0&&o.optJSONObject("artist")!=null)artist.append(o.optJSONObject("artist").optString("name"));
+        JSONObject album=o.optJSONObject("album");String cover=album==null||album.isNull("cover")?"":album.optString("cover");
+        Track t=new Track(String.valueOf(o.optLong("id")),title,artist.toString(),album==null?"":album.optString("title"),"tidal",o.optLong("duration")*1000,cover.isEmpty()?"":tidalImage(cover,"640x640"));
+        t.added=date(wrapper.optString("created"));return title.isEmpty()?null:t;
+    }
+    /** Where a Tidal song plays from: one FLAC or AAC file. A protected, spatial or preview-only stream is refused. */
+    private static String tidalStream(Context context,Track track)throws Exception{
+        for(String quality:new String[]{"LOSSLESS","HIGH"}){
+            JSONObject answer=tidal(context,"/tracks/"+enc(track.id)+"/playbackinfopostpaywall","&audioquality="+quality+"&playbackmode=STREAM&assetpresentation=FULL");
+            if(answer.optString("assetPresentation").equals("PREVIEW"))throw new java.io.IOException("preview");
+            if(!answer.optString("manifestMimeType").equals("application/vnd.tidal.bts"))continue;
+            JSONObject manifest=new JSONObject(new String(android.util.Base64.decode(answer.optString("manifest"),android.util.Base64.DEFAULT),StandardCharsets.UTF_8));
+            String protection=manifest.optString("encryptionType"),codec=manifest.optString("codecs").toLowerCase(java.util.Locale.ROOT);
+            if(!protection.isEmpty()&&!protection.equals("NONE"))continue;
+            if(codec.startsWith("ec-3")||codec.startsWith("eac3")||codec.startsWith("ac-")||codec.startsWith("ac3")||codec.startsWith("ac4")||codec.startsWith("mh"))continue;
+            JSONArray urls=manifest.optJSONArray("urls");
+            if(urls!=null&&urls.length()>0&&urls.optString(0).startsWith("https://"))return urls.optString(0);
+        }
+        throw new java.io.IOException("no_stream");
+    }
+
     // ---- Library -----------------------------------------------------------------------------------
     private static long date(String text){try{return java.time.OffsetDateTime.parse(text.length()>19&&!text.endsWith("Z")&&!text.matches(".*[+-]\\d\\d:\\d\\d$")?text+"Z":text).toInstant().toEpochMilli();}catch(Exception e){return 0;}}
     private static Track jellyfinSong(JSONObject o){
@@ -152,11 +298,18 @@ final class MediaServer {
     private static void gather(JSONArray items,String kind,Map<String,Track> into){
         if(items==null)return;
         for(int i=0;i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o==null)continue;
-            Track t=kind.equals("jellyfin")?jellyfinSong(o):kind.equals("plex")?plexSong(o):subsonicSong(o);if(t!=null)into.putIfAbsent(t.id,t);}
+            Track t=kind.equals("tidal")?tidalSong(o):kind.equals("jellyfin")?jellyfinSong(o):kind.equals("plex")?plexSong(o):subsonicSong(o);if(t!=null)into.putIfAbsent(t.id,t);}
     }
     /** Every song on the server, a page at a time. */
     static List<Track> songs(Context context,String kind)throws Exception{
         JSONObject c=need(context,kind);LinkedHashMap<String,Track> found=new LinkedHashMap<>();
+        if(kind.equals("tidal")){
+            for(int start=0;start<MOST;start+=1000){
+                JSONArray items=tidal(context,"/users/"+c.getString("user_id")+"/favorites/tracks","&limit=1000&offset="+start+"&order=DATE&orderDirection=DESC").optJSONArray("items");
+                gather(items,kind,found);if(items==null||items.length()<1000)break;
+            }
+            return new ArrayList<>(found.values());
+        }
         if(kind.equals("jellyfin")){
             for(int start=0;start<MOST;start+=PAGE){
                 JSONArray items=jellyfin(c,"/Users/"+c.getString("user_id")+"/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=SortName&Fields=DateCreated&EnableUserData=false&StartIndex="+start+"&Limit="+PAGE).optJSONArray("Items");
@@ -183,7 +336,17 @@ final class MediaServer {
     /** The server's playlists, in the shape the other services' playlists are kept in. */
     static JSONArray playlists(Context context,String kind)throws Exception{
         JSONObject c=need(context,kind);JSONArray out=new JSONArray();
-        if(kind.equals("jellyfin")){
+        if(kind.equals("tidal")){
+            for(int start=0;start<5000;start+=50){
+                JSONArray items=tidal(context,"/users/"+c.getString("user_id")+"/playlistsAndFavoritePlaylists","&limit=50&offset="+start+"&order=DATE&orderDirection=DESC").optJSONArray("items");
+                for(int i=0;items!=null&&i<items.length();i++){JSONObject row=items.optJSONObject(i),o=row==null?null:row.optJSONObject("playlist");if(o==null||o.optString("uuid").isEmpty())continue;
+                    String square=o.optString("squareImage"),wide=o.optString("image");
+                    String cover=!square.isEmpty()&&!square.equals("null")?tidalImage(square,"640x640"):!wide.isEmpty()&&!wide.equals("null")?tidalImage(wide,"640x428"):"";
+                    JSONObject creator=o.optJSONObject("creator");
+                    out.put(new JSONObject().put("id",o.optString("uuid")).put("title",o.optString("title")).put("source",kind).put("owner",creator==null||creator.isNull("name")?"":creator.optString("name")).put("artwork",cover.isEmpty()?"":"server:"+kind+":"+cover));}
+                if(items==null||items.length()<50)break;
+            }
+        }else if(kind.equals("jellyfin")){
             JSONArray items=jellyfin(c,"/Users/"+c.getString("user_id")+"/Items?IncludeItemTypes=Playlist&Recursive=true&SortBy=SortName").optJSONArray("Items");
             for(int i=0;items!=null&&i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o==null||o.optString("MediaType","Audio").equals("Video"))continue;
                 boolean cover=o.optJSONObject("ImageTags")!=null&&o.optJSONObject("ImageTags").has("Primary");
@@ -202,7 +365,12 @@ final class MediaServer {
     }
     static List<Track> playlist(Context context,String kind,String id)throws Exception{
         JSONObject c=need(context,kind);LinkedHashMap<String,Track> found=new LinkedHashMap<>();
-        if(kind.equals("jellyfin"))gather(jellyfin(c,"/Playlists/"+enc(id)+"/Items?UserId="+c.getString("user_id")+"&Fields=DateCreated").optJSONArray("Items"),kind,found);
+        if(kind.equals("tidal")){
+            for(int start=0;start<MOST;start+=100){
+                JSONArray items=tidal(context,"/playlists/"+enc(id)+"/items","&limit=100&offset="+start).optJSONArray("items");
+                gather(items,kind,found);if(items==null||items.length()<100)break;
+            }
+        }else if(kind.equals("jellyfin"))gather(jellyfin(c,"/Playlists/"+enc(id)+"/Items?UserId="+c.getString("user_id")+"&Fields=DateCreated").optJSONArray("Items"),kind,found);
         else if(kind.equals("subsonic")){JSONObject list=subsonic(c,"getPlaylist","&id="+enc(id)).optJSONObject("playlist");gather(list==null?null:list.optJSONArray("entry"),kind,found);}
         else gather(plex(c,"/playlists/"+enc(id)+"/items","").optJSONArray("Metadata"),kind,found);
         return new ArrayList<>(found.values());
@@ -211,6 +379,7 @@ final class MediaServer {
     // ---- Playing and pictures ----------------------------------------------------------------------
     /** Where a song plays from. Jellyfin sends the file as it is when the phone can play it, else as MP3. */
     static String stream(Context context,Track track)throws Exception{
+        if(track.source.equals("tidal"))return tidalStream(context,track);
         JSONObject c=need(context,track.source);String url=c.getString("url");
         if(track.source.equals("jellyfin"))return url+"/Audio/"+enc(track.id)+"/universal?UserId="+c.getString("user_id")+"&DeviceId="+c.optString("device")
             +"&MaxStreamingBitrate=320000&Container=mp3,aac,m4a%7Caac,m4a%7Calac,flac,ogg,opus,wav&TranscodingContainer=mp3&TranscodingProtocol=http&AudioCodec=mp3&api_key="+enc(c.getString("token"));
@@ -222,6 +391,7 @@ final class MediaServer {
     static String picture(Context context,String kept,int size){
         try{
             String[] parts=kept.split(":",3);if(parts.length<3||parts[2].isEmpty())return null;
+            if(parts[1].equals("tidal"))return parts[2].startsWith("https://resources.tidal.com/")?parts[2]:null;
             JSONObject c=config(context,parts[1]);if(c==null)return null;String url=c.getString("url"),ref=parts[2];
             if(parts[1].equals("jellyfin"))return url+"/Items/"+enc(ref)+"/Images/Primary?maxWidth="+size+"&quality=85";
             if(parts[1].equals("subsonic"))return url+"/rest/getCoverArt.view?id="+enc(ref)+"&size="+size+"&"+subsonicAuth(c);

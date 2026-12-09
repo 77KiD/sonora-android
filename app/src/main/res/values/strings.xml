@@ -236,6 +236,13 @@
     <string name="server_rejected">帳號或密碼不正確</string>
     <string name="server_failed">無法連線到伺服器，請確認位址與網路</string>
     <string name="server_synced">%1$s：已同步 %2$d 首歌曲、%3$d 個播放清單</string>
+    <string name="tidal">Tidal</string>
+    <string name="tidal_code_wait">正在取得登入代碼…</string>
+    <string name="tidal_note">按「開啟 Tidal」會在瀏覽器開啟 link.tidal.com，登入你的 Tidal 帳號並核准這組代碼，回到 Sonora 後會自動完成。密碼只在 Tidal 的網站輸入，Sonora 不會看到。</string>
+    <string name="tidal_open">開啟 Tidal</string>
+    <string name="tidal_expired">登入代碼已過期，請再試一次</string>
+    <string name="tidal_refused">Tidal 拒絕了這次登入</string>
+    <string name="tidal_failed">無法連線到 Tidal，請確認網路後再試</string>
     <string name="server_use">顯示這個來源的音樂</string>
     <string name="server_sync">重新同步音樂庫</string>
     <string name="server_logout">中斷連線</string>

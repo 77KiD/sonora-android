@@ -835,7 +835,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));window.setElevation(dp(10));window.setOutsideTouchable(true);
         return window;
     }
-    private int sourceLabel(String provider){return switch(provider){case "spotify"->R.string.spotify;case "youtube"->R.string.youtube;case "local"->R.string.local;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;case "subsonic"->R.string.subsonic;default->R.string.all_sources;};}
+    private int sourceLabel(String provider){return switch(provider){case "spotify"->R.string.spotify;case "youtube"->R.string.youtube;case "local"->R.string.local;case "tidal"->R.string.tidal;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;case "subsonic"->R.string.subsonic;default->R.string.all_sources;};}
 
     // ---- Accounts and sync (unchanged behaviour) -------------------------------------------------
     private void accounts(){open("accounts");}
@@ -921,10 +921,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         cards.add(serviceCard(getString(R.string.youtube),"youtube",youtube.ready,source.equals("youtube"),youtube.ready?getString(source.equals("youtube")?R.string.in_use:R.string.signed_in):null,youtube.ready?null:getString(R.string.sign_in),this::youtubeActions));
         boolean spotify=account.ready;
         cards.add(serviceCard(getString(R.string.spotify),"spotify",spotify,source.equals("spotify"),spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):null,spotify?null:account.busy||account.awaitingAuth?getString(account.status):getString(R.string.sign_in),this::spotifyActions));
-        // The desktop's other services, in its order; the three this app cannot play yet say so.
-        String[][] others={{"Apple Music","applemusic"},{"Tidal","tidal"},{"Deezer","deezer"}};
-        for(String[] other:others)cards.add(serviceCard(other[0],other[1],false,false,getString(R.string.not_supported_yet),null,null));
-        for(String kind:MediaServer.KINDS){boolean on=MediaServer.ready(this,kind);cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),on?(source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind)):null,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
+        // The desktop's other services, in its order; the two this app cannot play yet say so.
+        for(String kind:new String[]{"applemusic","tidal","deezer","jellyfin","plex","subsonic"}){
+            if(!MediaServer.is(kind)){cards.add(serviceCard(kind.equals("deezer")?"Deezer":"Apple Music",kind,false,false,getString(R.string.not_supported_yet),null,null));continue;}boolean on=MediaServer.ready(this,kind);cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),on?(source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind)):null,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,this::localActions));
         grid(cards,columns(2,220),0);
@@ -996,7 +995,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     // ---- The user's own servers: Jellyfin, Plex, Subsonic ------------------------------------------------
     private final java.util.Set<String> serverBusy=new java.util.HashSet<>();
     private void serverActions(String kind){
-        if(!MediaServer.ready(this,kind)){serverLogin(kind);return;}
+        if(!MediaServer.ready(this,kind)){if(kind.equals("tidal"))tidalLogin();else serverLogin(kind);return;}
         choose(MediaServer.label(kind),Arrays.asList(R.string.server_use,R.string.server_sync,R.string.server_logout),Arrays.<Runnable>asList(
             ()->{selectSource(kind);open("home");},()->syncServer(kind),
             ()->confirmSignOut(R.string.server_logout,()->{
@@ -1033,6 +1032,31 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 });
             });
         });
+    }
+    /** Tidal signs in with a short code approved on its own site, as the desktop does; no password is typed here. */
+    private void tidalLogin(){
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(10),dp(22),0);form.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView code=text(getString(R.string.tidal_code_wait),15,MUTED);code.setGravity(Gravity.CENTER);code.setPadding(0,dp(8),0,dp(8));form.addView(code,new LinearLayout.LayoutParams(-1,-2));
+        TextView note=text(getString(R.string.tidal_note),12,MUTED);note.setLineSpacing(0,1.2f);note.setPadding(dp(4),dp(6),dp(4),0);form.addView(note);
+        java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
+        android.app.AlertDialog shown=dialog().setTitle(R.string.tidal).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.tidal_open,null).show();
+        shown.setOnDismissListener(d->cancelled.set(true));
+        android.widget.Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE);go.setEnabled(false);
+        new Thread(()->{
+            String failure=null;
+            try{
+                JSONObject device=MediaServer.tidalBegin();String link=MediaServer.tidalLink(device);
+                main.post(()->{if(!alive||cancelled.get())return;code.setText(device.optString("userCode"));code.setTextSize(30);code.setTextColor(TEXT);code.setTypeface(interBold);code.setLetterSpacing(0.12f);go.setEnabled(true);go.setOnClickListener(v->openUrl(link));});
+                MediaServer.tidalFinish(this,device,cancelled);
+            }catch(Exception e){failure=String.valueOf(e.getMessage());android.util.Log.w("Sonora","tidal sign in failed: "+e.getClass().getSimpleName()+" "+(failure.startsWith("HTTP ")||failure.equals("expired")||failure.equals("rejected")?failure:""));}
+            String failed=failure;
+            main.post(()->{
+                if(!alive||"cancelled".equals(failed))return;
+                shown.dismiss();
+                if(failed!=null){toast(failed.equals("expired")?R.string.tidal_expired:failed.equals("rejected")?R.string.tidal_refused:R.string.tidal_failed);return;}
+                showRows();syncServer("tidal");
+            });
+        },"sonora-tidal-sign-in").start();
     }
     /** Reads every song and playlist on the server into the library, as the other services' sync does. */
     private void syncServer(String kind){
@@ -1392,7 +1416,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void loadPlaylists(){
         playlists=new JSONArray();
-        for(String provider:new String[]{"spotify","youtube","jellyfin","plex","subsonic"})try{JSONArray lists=new JSONArray(getSharedPreferences(provider+"_library",0).getString("playlists","[]"));for(int i=0;i<lists.length();i++)playlists.put(lists.getJSONObject(i));}catch(Exception ignored){}
+        for(String provider:new String[]{"spotify","youtube","tidal","jellyfin","plex","subsonic"})try{JSONArray lists=new JSONArray(getSharedPreferences(provider+"_library",0).getString("playlists","[]"));for(int i=0;i<lists.length();i++)playlists.put(lists.getJSONObject(i));}catch(Exception ignored){}
     }
     private void syncSpotify(){if(spotifyBusy||!account.ready||account.busy)return;spotifyBusy=true;syncProvider(true);}
     private void syncYouTube(){if(youtubeBusy||!youtube.ready)return;youtubeBusy=true;syncProvider(false);}

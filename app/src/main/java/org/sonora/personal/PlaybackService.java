@@ -339,8 +339,21 @@ public final class PlaybackService extends Service {
     /** Plays the audio stream of the YouTube song from the given place. */
     /** A song on the user's own Jellyfin, Plex or Subsonic server plays straight from it. */
     private void playServer(int token,long from){
+        // Tidal is asked where the song is first, which is the network's to answer, so not on this thread.
+        if(current.source.equals("tidal")){
+            Track asked=current;
+            new Thread(()->{
+                String found=null,problem="server_open";
+                try{found=MediaServer.stream(this,asked);}catch(Exception e){if("preview".equals(e.getMessage()))problem="tidal_preview";else if("no_stream".equals(e.getMessage()))problem="tidal_no_stream";}
+                String url=found,reason=problem;
+                main.post(()->{if(token!=generation)return;if(url==null)fail(reason);else playServerFrom(url,token,from);});
+            },"sonora-tidal").start();
+            return;
+        }
+        try{playServerFrom(MediaServer.stream(this,current),token,from);}catch(Exception e){fail("server_open");}
+    }
+    private void playServerFrom(String url,int token,long from){
         try{
-            String url=MediaServer.stream(this,current);
             MediaPlayer created=new MediaPlayer();media=created;
             created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
