@@ -2062,7 +2062,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // The background runs under the bars and the camera; what is on it stays clear of them.
         body.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){var bars=insets.getInsets(WindowInsets.Type.displayCutout()|(upright?WindowInsets.Type.systemBars():0));v.setPadding(dp(20)+bars.left,dp(10)+bars.top,dp(20)+bars.right,dp(10)+bars.bottom);}return insets;});
         var metrics=getResources().getDisplayMetrics();
-        int cover=upright?Math.min(metrics.widthPixels-dp(64),Math.round(metrics.heightPixels*0.42f)):Math.max(dp(110),Math.min(metrics.widthPixels,metrics.heightPixels)-dp(165));
+        int cover=upright?Math.min(metrics.widthPixels-dp(64),Math.round(metrics.heightPixels*0.42f)):Math.max(dp(110),Math.min(metrics.widthPixels,metrics.heightPixels)-dp(DesktopLink.paired(this)?201:165));
         // The cover with its title: the part that moves to the middle and grows when the controls step aside.
         wideGroup=vertical();wideGroup.setGravity(Gravity.CENTER);
         wideCover=artwork(null);wideCover.setBackground(round(0x22FFFFFF,14));wideGroup.addView(wideCover,new LinearLayout.LayoutParams(cover,cover));
