@@ -426,7 +426,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** The service's home page as last read, or null while it is being read; a page gone old is read again. */
     private JSONObject homeFeed(String provider){
         boolean spotify=provider.equals("spotify");
-        if(spotify&&!account.ready)return null;
+        // Spotify's Web API has no home page to give: asking only fails, again at every redraw.
+        if(spotify)return null;
         JSONObject feed=homeFeeds.get(provider);Long read=homeRead.get(provider);
         boolean old=read==null||System.currentTimeMillis()-read>30*60*1000L;
         // A page read before the YouTube account was back is a guest's page: it is read again as the account's.
