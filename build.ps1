@@ -11,7 +11,7 @@ if (-not $SkipNative) {
     if (-not $ndk) { throw 'Install Android NDK with SDK Manager first.' }
     $bin = Join-Path $ndk.FullName 'toolchains\llvm\prebuilt\windows-x86_64\bin'
     if (-not $env:LIBCLANG_PATH) {
-        $portableClang = Join-Path $PSScriptRoot '../.sonora-tools-online/libclang/libclang-18.1.1.data/platlib/clang/native'
+        $portableClang = Join-Path $PSScriptRoot '.sonora-tools-online/libclang/libclang-18.1.1.data/platlib/clang/native'
         if (Test-Path -LiteralPath (Join-Path $portableClang 'libclang.dll')) { $env:LIBCLANG_PATH = (Resolve-Path -LiteralPath $portableClang).Path }
         else { throw 'Set LIBCLANG_PATH to libclang.dll directory; upstream QuickJS Android bindings require bindgen.' }
     }

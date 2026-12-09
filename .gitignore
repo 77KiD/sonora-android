@@ -8,3 +8,8 @@ native/target/
 *.apk.sha256
 app/src/main/jniLibs/
 *.idsig
+# Kept beside the Android project in the same folder; each has its own history or is a local tool.
+/sonora/
+/sonora-zh-tw/
+/sonora-traditional-chinese.patch
+/.sonora-tools-online/
