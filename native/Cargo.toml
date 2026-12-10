@@ -18,6 +18,10 @@ serde_json = "1"
 log = "0.4"
 android_logger = { version = "0.15", default-features = false }
 
+# The library as Sonora pins it, with one addition: it can be told to take Opus ahead of AAC (vendor/ytmusic/src/player.rs).
+[patch."https://github.com/sonorahq/ytmusic-rs"]
+ytmusic = { path = "vendor/ytmusic" }
+
 [profile.release]
 opt-level = "s"
 lto = "thin"

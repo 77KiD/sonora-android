@@ -211,6 +211,10 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
         // A ceiling asks for the best stream at or below that many bits a second, to spend less data. The
         // library hands such a stream over already arriving; the phone downloads it itself, so only what
         // the stream is gets kept and the download is let go.
+        ytmusic::player::PREFER_OPUS.store(
+            data["opus"].as_bool().unwrap_or(false),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         let format = match data["ceiling"].as_u64().filter(|ceiling| *ceiling > 0) {
             Some(ceiling) => {
                 tokio::time::timeout(

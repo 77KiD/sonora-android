@@ -2164,7 +2164,6 @@ dependencies = [
 [[package]]
 name = "ytmusic"
 version = "0.1.0"
-source = "git+https://github.com/sonorahq/ytmusic-rs?rev=f6257099c282ee1f83a2bc8197fd2ceb97126e8e#f6257099c282ee1f83a2bc8197fd2ceb97126e8e"
 dependencies = [
  "anyhow",
  "async-trait",

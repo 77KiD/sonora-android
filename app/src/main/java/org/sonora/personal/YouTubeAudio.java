@@ -53,31 +53,37 @@ final class YouTubeAudio extends MediaDataSource {
     /** How good a stream is asked for: "lossless" for a song as it was stored where a service has it so, "high" for the best
      *  that is not, "normal" or "low" to spend less data. It starts with the next song. */
     static String quality(Context context){String q=context.getSharedPreferences("view",0).getString("stream_quality","lossless");return q.equals("high")||q.equals("normal")||q.equals("low")?q:"lossless";}
-    /** The most bits a second a YouTube stream may carry at that quality, or 0 for no limit. YouTube has nothing lossless: its best is what "lossless" and "high" both play. */
-    private static int ceiling(String quality){return quality.equals("low")?64_000:quality.equals("normal")?160_000:0;}
+    /** The most bits a second a YouTube stream may carry at that quality, or 0 for no limit. YouTube has nothing lossless: its
+     *  best is what "lossless" and "high" both play, and that is its Opus stream, which carries more than its AAC one. "normal"
+     *  stays with the AAC stream, and "low" takes the smallest Opus one. */
+    private static int ceiling(String quality){return quality.equals("low")?70_000:quality.equals("normal")?160_000:0;}
+    private static boolean opus(String quality){return !quality.equals("normal");}
+    /** How much a quality asks for, to tell whether a kept song is good enough for it. */
+    private static int rank(String quality){return quality.equals("low")?0:quality.equals("normal")?1:2;}
 
     /** Opens a song: from the vault when it is kept there, else from the stream host. Not for the main thread. */
     static Song open(Context context,String id)throws Exception{
         File dir=vault(context),kept=new File(dir,safe(id)+".m4a"),facts=new File(dir,safe(id)+".json");
-        int ceiling=ceiling(quality(context));double loudness=0;int bitrate=0,under=0;
-        try{JSONObject f=new JSONObject(new String(java.nio.file.Files.readAllBytes(facts.toPath()),"UTF-8"));loudness=f.optDouble("loudness",0);bitrate=f.optInt("bitrate");under=f.optInt("ceiling");}catch(Exception ignored){}
+        String quality=quality(context);int ceiling=ceiling(quality);double loudness=0;int bitrate=0,rank=1;
+        try{JSONObject f=new JSONObject(new String(java.nio.file.Files.readAllBytes(facts.toPath()),"UTF-8"));loudness=f.optDouble("loudness",0);bitrate=f.optInt("bitrate");rank=f.optInt("rank",1);}catch(Exception ignored){}
         // A song kept while less was asked for is fetched again once more is; one kept at its best serves any quality.
-        if(kept.isFile()&&kept.length()>0&&(under==0||(ceiling!=0&&ceiling<=under))){
+        // A song kept before there was a choice is the AAC stream, which is what "normal" asks for.
+        if(kept.isFile()&&kept.length()>0&&rank>=rank(quality)){
             kept.setLastModified(System.currentTimeMillis());
             Log.i("Sonora","youtube audio from the vault "+id);
             return new Song(kept,null,gain(loudness),bitrate);
         }
-        JSONObject format=resolve(id,ceiling);
+        JSONObject format=resolve(id,ceiling,opus(quality));
         long length=format.optLong("length");
         if(length<=0||length>LONGEST)throw new IOException("youtube_stream_length");
         loudness=format.isNull("loudness")?0:format.optDouble("loudness",0);
         YouTubeAudio stream=new YouTubeAudio(id,format.getString("url"),format.optString("user_agent"),(int)length,kept,facts,
-            new JSONObject().put("loudness",loudness).put("bitrate",format.optInt("bitrate")).put("itag",format.optInt("itag")).put("ceiling",ceiling).toString());
+            new JSONObject().put("loudness",loudness).put("bitrate",format.optInt("bitrate")).put("itag",format.optInt("itag")).put("ceiling",ceiling).put("opus",opus(quality)).put("rank",rank(quality)).toString());
         Log.i("Sonora","youtube audio "+id+" itag "+format.optInt("itag")+" "+format.optString("codec")+" "+format.optInt("bitrate")+"bps "+length+" bytes");
         return new Song(null,stream,gain(loudness),format.optInt("bitrate"));
     }
-    private static JSONObject resolve(String id,int ceiling)throws Exception{
-        JSONObject data=new JSONObject().put("id",id);if(ceiling>0)data.put("ceiling",ceiling);
+    private static JSONObject resolve(String id,int ceiling,boolean opus)throws Exception{
+        JSONObject data=new JSONObject().put("id",id).put("opus",opus);if(ceiling>0)data.put("ceiling",ceiling);
         // Signed in, the account's own stream is there for songs a guest is refused; a guest asks first, as it needs no token.
         try{return NativeBridge.INSTANCE.call("yt_stream",data);}
         catch(Exception refused){
@@ -142,7 +148,7 @@ final class YouTubeAudio extends MediaDataSource {
                 if(status==403||status==404||status==410){
                     // The host stopped serving this url: a fresh one of the same file is asked for, once.
                     if(renewed)throw new Refused(status);
-                    renewed=true;JSONObject fresh=resolve(id,new JSONObject(factsText).optInt("ceiling"));
+                    renewed=true;JSONObject told=new JSONObject(factsText);JSONObject fresh=resolve(id,told.optInt("ceiling"),told.optBoolean("opus"));
                     if(fresh.optLong("length")!=length)throw new Refused(status);
                     url=fresh.getString("url");Log.i("Sonora","youtube audio url renewed for "+id);continue;
                 }
