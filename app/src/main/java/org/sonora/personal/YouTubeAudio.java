@@ -36,7 +36,44 @@ final class YouTubeAudio extends MediaDataSource {
      *  then costs its start, not all of it. */
     private static final int LEAD=CHUNK/2;
     /** How much the kept songs may take up before the oldest are dropped. */
-    private static final long VAULT_LIMIT=300L*1024*1024;
+    private static volatile long vaultLimit=300L*1024*1024;
+    /** The sizes the listener may give the kept songs, in mebibytes. */
+    static final int[] LIMITS={100,300,1024,3072};
+    static int limit(Context context){int chosen=context.getSharedPreferences("view",0).getInt("cache_limit",300);for(int size:LIMITS)if(size==chosen)return size;return 300;}
+    /** How much the kept songs take up now. Downloads are not among them. */
+    static long cached(Context context){long total=0;File[] files=vault(context).listFiles();if(files!=null)for(File f:files)total+=f.length();return total;}
+    /** Drops every kept song. A song playing from one goes on to its end, as the file lives until it is closed. */
+    static void clear(Context context){File[] files=vault(context).listFiles();if(files!=null)for(File f:files)f.delete();}
+
+    /** Where downloaded songs are: the app's own files, which neither the limit above nor the phone's cache clearing touches. */
+    private static File shelf(Context context){File dir=new File(new File(context.getFilesDir(),"offline"),"youtube");dir.mkdirs();return dir;}
+    static boolean shelved(Context context,String id){File f=new File(shelf(context),safe(id)+".m4a");return f.isFile()&&f.length()>0;}
+    static long shelfSize(Context context,String id){return new File(shelf(context),safe(id)+".m4a").length();}
+    static void unshelve(Context context,String id){new File(shelf(context),safe(id)+".m4a").delete();new File(shelf(context),safe(id)+".json").delete();}
+    /** Puts a song on the shelf: the kept one when there is one, else the whole stream, fetched without waiting on a player.
+     *  Not for the main thread. `cancelled` is asked as the song arrives. */
+    static void download(Context context,String id,java.util.function.BooleanSupplier cancelled)throws Exception{
+        File dir=shelf(context),whole=new File(dir,safe(id)+".m4a"),part=new File(dir,safe(id)+".part");
+        if(whole.isFile()&&whole.length()>0)return;
+        Song song=open(context,id);
+        try{
+            File from=song.file;
+            if(song.stream!=null){
+                YouTubeAudio stream=song.stream;stream.eager=true;
+                while(!stream.done){
+                    if(stream.failure!=null)throw stream.failure;
+                    if(cancelled.getAsBoolean())throw new IOException("cancelled");
+                    Thread.sleep(300);
+                }
+                from=stream.kept;
+            }
+            if(from==null||!from.isFile()||from.length()==0)throw new IOException("not_kept");
+            java.nio.file.Files.copy(from.toPath(),part.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            File facts=new File(from.getParentFile(),safe(id)+".json");
+            if(facts.isFile())java.nio.file.Files.copy(facts.toPath(),new File(dir,safe(id)+".json").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            if(!part.renameTo(whole))throw new IOException("rename");
+        }finally{song.close();part.delete();}
+    }
 
     /** What plays: a kept file, or a stream arriving. */
     static final class Song {
@@ -65,6 +102,14 @@ final class YouTubeAudio extends MediaDataSource {
     static Song open(Context context,String id)throws Exception{
         File dir=vault(context),kept=new File(dir,safe(id)+".m4a"),facts=new File(dir,safe(id)+".json");
         String quality=quality(context);int ceiling=ceiling(quality);double loudness=0;int bitrate=0,rank=1;
+        vaultLimit=limit(context)*1024L*1024L;
+        // A downloaded song plays as it was fetched, whatever quality is asked for now, and asks the network for nothing.
+        File shelved=new File(shelf(context),safe(id)+".m4a");
+        if(shelved.isFile()&&shelved.length()>0){
+            try{JSONObject f=new JSONObject(new String(java.nio.file.Files.readAllBytes(new File(shelf(context),safe(id)+".json").toPath()),"UTF-8"));loudness=f.optDouble("loudness",0);bitrate=f.optInt("bitrate");}catch(Exception ignored){}
+            Log.i("Sonora","youtube audio from the downloads "+id);
+            return new Song(shelved,null,gain(loudness),bitrate);
+        }
         try{JSONObject f=new JSONObject(new String(java.nio.file.Files.readAllBytes(facts.toPath()),"UTF-8"));loudness=f.optDouble("loudness",0);bitrate=f.optInt("bitrate");rank=f.optInt("rank",1);}catch(Exception ignored){}
         // A song kept while less was asked for is fetched again once more is; one kept at its best serves any quality.
         // A song kept before there was a choice is the AAC stream, which is what "normal" asks for.
@@ -95,9 +140,9 @@ final class YouTubeAudio extends MediaDataSource {
     private static void trim(File dir){
         File[] files=dir.listFiles((d,name)->name.endsWith(".m4a"));if(files==null)return;
         long total=0;for(File f:files)total+=f.length();
-        if(total<=VAULT_LIMIT)return;
+        if(total<=vaultLimit)return;
         java.util.Arrays.sort(files,(a,b)->Long.compare(a.lastModified(),b.lastModified()));
-        for(File f:files){if(total<=VAULT_LIMIT)break;total-=f.length();f.delete();new File(dir,f.getName().replace(".m4a",".json")).delete();}
+        for(File f:files){if(total<=vaultLimit)break;total-=f.length();f.delete();new File(dir,f.getName().replace(".m4a",".json")).delete();}
     }
 
     private final String id,agent,factsText;private volatile String url;
@@ -112,6 +157,10 @@ final class YouTubeAudio extends MediaDataSource {
     private volatile long readHead;
     private volatile boolean closed;private volatile IOException failure;
     private boolean renewed;
+    /** A download: the whole song is fetched at once, not a little ahead of a player. */
+    private volatile boolean eager;
+    /** The song has been written where it is kept, or could not be. */
+    private volatile boolean done;
 
     private YouTubeAudio(String id,String url,String agent,int length,File kept,File facts,String factsText){
         this.id=id;this.url=url;this.agent=agent;this.length=length;this.kept=kept;this.facts=facts;this.factsText=factsText;
@@ -133,7 +182,7 @@ final class YouTubeAudio extends MediaDataSource {
             int chunk=next();
             if(chunk<0){keep();return;}
             // Far enough ahead of the player, unless a read is waiting on this very range: the download rests.
-            boolean rest;synchronized(lock){rest=chunk!=cursor&&(long)chunk*CHUNK>readHead+LEAD;}
+            boolean rest;synchronized(lock){rest=!eager&&chunk!=cursor&&(long)chunk*CHUNK>readHead+LEAD;}
             if(rest){try{Thread.sleep(400);}catch(InterruptedException interrupted){return;}continue;}
             int have;synchronized(lock){have=filled[chunk];}
             long start=(long)chunk*CHUNK+have,end=(long)chunk*CHUNK+size(chunk)-1;
@@ -180,6 +229,7 @@ final class YouTubeAudio extends MediaDataSource {
             try(FileOutputStream out=new FileOutputStream(facts)){out.write(factsText.getBytes("UTF-8"));}
             if(part.renameTo(kept))trim(kept.getParentFile());
         }catch(Exception e){Log.w("Sonora","youtube audio not kept: "+e);}
+        finally{done=true;}
     }
 
     @Override public int readAt(long position,byte[] buffer,int offset,int size)throws IOException{

@@ -58,5 +58,15 @@ final class YouTubeAccount {
         data.remove("copy_from_page");data.remove("fresh");data.remove("directory");store.save(data.toString());kept=true;publish(result);
     }
     List<Track> search(String query)throws Exception{JSONObject data=new JSONObject().put("query",query);if(ready)data.put("session",session);return tracks(NativeBridge.INSTANCE.call("yt_search",data).getJSONArray("tracks"));}
+    /** The artists the account follows on YouTube Music: each with its channel, name, picture and a line about it. */
+    JSONArray subscriptions()throws Exception{return request("yt_subscriptions",new JSONObject()).getJSONArray("artists");}
+    private JSONObject asked(String command,JSONObject data)throws Exception{if(ready)data.put("session",session);return NativeBridge.INSTANCE.call(command,data);}
+    /** An artist's page: best known songs and albums. */
+    JSONObject artist(String id)throws Exception{return asked("yt_artist",new JSONObject().put("id",id));}
+    /** The moods and genres YouTube Music lists, and the shelves of playlists under one of them. */
+    JSONObject genres()throws Exception{return asked("yt_genres",new JSONObject());}
+    JSONObject genre(String id,String params)throws Exception{return asked("yt_genre",new JSONObject().put("id",id).put("params",params));}
+    /** What people wrote under a video, a page at a time, read as a guest. Nothing is ever written. */
+    static JSONObject comments(String id,String from)throws Exception{JSONObject data=new JSONObject().put("id",id);if(from!=null)data.put("continuation",from);return NativeBridge.INSTANCE.call("yt_comments",data);}
     static List<Track> tracks(JSONArray array)throws Exception{List<Track> tracks=new ArrayList<>();for(int i=0;i<array.length();i++)tracks.add(Track.from(array.getJSONObject(i)));return tracks;}
 }

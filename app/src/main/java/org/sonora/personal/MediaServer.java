@@ -124,6 +124,36 @@ final class MediaServer {
         return answer;
     }
 
+    // ---- Jellyfin remote control -------------------------------------------------------------------
+    /** The other players signed in to the Jellyfin server that take commands: each with its id, a name, and what it plays. */
+    static JSONArray players(Context context)throws Exception{
+        JSONObject c=config(context,"jellyfin");if(c==null)throw new java.io.IOException("rejected");
+        JSONArray all=new JSONArray(send("GET",c.getString("url")+"/Sessions?ControllableByUserId="+enc(c.getString("user_id")),null,jellyfinHeaders(c))),out=new JSONArray();
+        for(int i=0;i<all.length();i++){
+            JSONObject s=all.optJSONObject(i);if(s==null||!s.optBoolean("SupportsRemoteControl")||s.optString("DeviceId").equals(c.optString("device")))continue;
+            JSONObject item=s.optJSONObject("NowPlayingItem"),state=s.optJSONObject("PlayState");
+            JSONArray artists=item==null?null:item.optJSONArray("Artists");
+            out.put(new JSONObject().put("id",s.optString("Id")).put("name",s.optString("DeviceName")).put("client",s.optString("Client"))
+                .put("title",item==null?"":item.optString("Name")).put("artist",artists==null||artists.length()==0?"":artists.optString(0))
+                .put("paused",state!=null&&state.optBoolean("IsPaused")).put("volume",state==null?-1:state.optInt("VolumeLevel",-1)));
+        }
+        return out;
+    }
+    /** Steers another player: "Playing/PlayPause", "Playing/NextTrack", "Playing/PreviousTrack", "Playing/Stop",
+     *  "Command/VolumeUp" or "Command/VolumeDown". */
+    static void remote(Context context,String player,String command)throws Exception{
+        JSONObject c=config(context,"jellyfin");if(c==null)throw new java.io.IOException("rejected");
+        send("POST",c.getString("url")+"/Sessions/"+enc(player)+"/"+command,null,jellyfinHeaders(c));
+    }
+    /** Has another player play these songs of the server, the first one now. */
+    static void remotePlay(Context context,String player,List<Track> tracks)throws Exception{
+        JSONObject c=config(context,"jellyfin");if(c==null)throw new java.io.IOException("rejected");
+        StringBuilder ids=new StringBuilder();
+        for(Track t:tracks)if(t.source.equals("jellyfin")){if(ids.length()>0)ids.append(',');ids.append(enc(t.id));}
+        if(ids.length()==0)throw new java.io.IOException("nothing");
+        send("POST",c.getString("url")+"/Sessions/"+enc(player)+"/Playing?playCommand=PlayNow&itemIds="+ids,null,jellyfinHeaders(c));
+    }
+
     // ---- Tidal -------------------------------------------------------------------------------------
     // Signs in the way the desktop does: the device flow a TV app uses, then the session is renewed as Tidal's
     // own app, which is served FLAC. Only streams Tidal sends in the clear are played; a protected one is refused.
@@ -334,14 +364,16 @@ final class MediaServer {
             }
             return new ArrayList<>(found.values());
         }
+        // Only the libraries the listener chose are read; with none chosen, every one is.
+        List<String> only=chosen(context,kind),parts=only.isEmpty()?List.of(""):only;
         if(kind.equals("jellyfin")){
-            for(int start=0;start<MOST;start+=PAGE){
-                JSONArray items=jellyfin(c,"/Users/"+c.getString("user_id")+"/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=SortName&Fields=DateCreated&EnableUserData=false&StartIndex="+start+"&Limit="+PAGE).optJSONArray("Items");
+            for(String part:parts)for(int start=0;start<MOST;start+=PAGE){
+                JSONArray items=jellyfin(c,"/Users/"+c.getString("user_id")+"/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=SortName&Fields=DateCreated&EnableUserData=false&StartIndex="+start+"&Limit="+PAGE+(part.isEmpty()?"":"&ParentId="+enc(part))).optJSONArray("Items");
                 gather(items,kind,found);if(items==null||items.length()<PAGE)break;
             }
         }else if(kind.equals("subsonic")){
-            for(int start=0;start<MOST;start+=PAGE){
-                JSONObject result=subsonic(c,"search3","&query=%22%22&artistCount=0&albumCount=0&songCount="+PAGE+"&songOffset="+start).optJSONObject("searchResult3");
+            for(String part:parts)for(int start=0;start<MOST;start+=PAGE){
+                JSONObject result=subsonic(c,"search3","&query=%22%22&artistCount=0&albumCount=0&songCount="+PAGE+"&songOffset="+start+(part.isEmpty()?"":"&musicFolderId="+enc(part))).optJSONObject("searchResult3");
                 JSONArray items=result==null?null:result.optJSONArray("song");
                 gather(items,kind,found);if(items==null||items.length()<PAGE)break;
             }
@@ -349,6 +381,7 @@ final class MediaServer {
             JSONArray sections=plex(c,"/library/sections","").optJSONArray("Directory");
             for(int s=0;sections!=null&&s<sections.length();s++){
                 JSONObject section=sections.optJSONObject(s);if(section==null||!section.optString("type").equals("artist"))continue;
+                if(!only.isEmpty()&&!only.contains(section.optString("key")))continue;
                 for(int start=0;start<MOST;start+=PAGE){
                     JSONArray items=plex(c,"/library/sections/"+section.optString("key")+"/all?type=10","&X-Plex-Container-Start="+start+"&X-Plex-Container-Size="+PAGE).optJSONArray("Metadata");
                     gather(items,kind,found);if(items==null||items.length()<PAGE)break;
@@ -412,6 +445,11 @@ final class MediaServer {
         JSONObject c=need(context,track.source);String url=c.getString("url");
         // The most kilobits a second a server is asked to send: one that can convert a song sends it smaller.
         String asked=YouTubeAudio.quality(context);int most=asked.equals("low")?96:asked.equals("normal")?192:asked.equals("high")?320:0;
+        // The listener may name the format instead: the file as it is, or one the server converts every song to.
+        String format=format(context);int rate=most>0?most:format.equals("opus")?160:format.equals("aac")?256:320;
+        if(track.source.equals("jellyfin")&&format.equals("original"))return url+"/Audio/"+enc(track.id)+"/stream?static=true&api_key="+enc(c.getString("token"));
+        if(track.source.equals("jellyfin")&&!format.equals("auto"))return url+"/Audio/"+enc(track.id)+"/stream."+(format.equals("opus")?"ogg":format)+"?audioCodec="+format+"&audioBitRate="+rate*1000+"&api_key="+enc(c.getString("token"));
+        if(track.source.equals("subsonic")&&!format.equals("auto"))return url+"/rest/stream.view?id="+enc(track.id)+(format.equals("original")?"&format=raw":"&format="+format+"&maxBitRate="+rate)+"&"+subsonicAuth(c);
         if(track.source.equals("jellyfin"))return url+"/Audio/"+enc(track.id)+"/universal?UserId="+c.getString("user_id")+"&DeviceId="+c.optString("device")
             +"&MaxStreamingBitrate="+(most>0?most*1000:140000000)+"&Container=mp3,aac,m4a%7Caac,m4a%7Calac,flac,ogg,opus,wav&TranscodingContainer=mp3&TranscodingProtocol=http&AudioCodec=mp3&api_key="+enc(c.getString("token"));
         if(track.source.equals("subsonic"))return url+"/rest/stream.view?id="+enc(track.id)+(most>0?"&maxBitRate="+most:"")+"&"+subsonicAuth(c);
@@ -649,6 +687,101 @@ final class MediaServer {
             case "plex":send("DELETE",plexUrl(c,"/playlists/"+enc(id)),null,plexHeaders(c));break;
             default:throw new java.io.IOException("not_editable");
         }
+    }
+
+    // ---- Libraries, formats, stations and links -------------------------------------------------------
+    /** The format a Jellyfin or Subsonic server is asked to send songs in: "auto", "original", "mp3", "aac" or "opus". */
+    static String format(Context context){
+        String asked=context.getSharedPreferences("view",0).getString("server_format","auto");
+        return List.of("auto","original","mp3","aac","opus").contains(asked)?asked:"auto";
+    }
+    /** A server's music libraries, each with its `id` and `name`. */
+    static JSONArray libraries(Context context,String kind)throws Exception{
+        JSONObject c=need(context,kind);JSONArray out=new JSONArray();
+        if(kind.equals("jellyfin")){
+            JSONArray items=jellyfin(c,"/Users/"+c.getString("user_id")+"/Views").optJSONArray("Items");
+            for(int i=0;items!=null&&i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o!=null&&o.optString("CollectionType").equals("music"))out.put(new JSONObject().put("id",o.optString("Id")).put("name",o.optString("Name")));}
+        }else if(kind.equals("subsonic")){
+            JSONObject folders=subsonic(c,"getMusicFolders","").optJSONObject("musicFolders");JSONArray items=folders==null?null:folders.optJSONArray("musicFolder");
+            for(int i=0;items!=null&&i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o!=null&&!o.optString("id").isEmpty())out.put(new JSONObject().put("id",o.optString("id")).put("name",o.optString("name")));}
+        }else{
+            JSONArray items=plex(c,"/library/sections","").optJSONArray("Directory");
+            for(int i=0;items!=null&&i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o!=null&&o.optString("type").equals("artist"))out.put(new JSONObject().put("id",o.optString("key")).put("name",o.optString("title")));}
+        }
+        return out;
+    }
+    /** The libraries the listener chose to read from a server; none chosen means every one. */
+    static List<String> chosen(Context context,String kind){
+        List<String> out=new ArrayList<>();JSONObject c=config(context,kind);JSONArray ids=c==null?null:c.optJSONArray("libraries");
+        for(int i=0;ids!=null&&i<ids.length();i++)if(!ids.optString(i).isEmpty())out.add(ids.optString(i));
+        return out;
+    }
+    static synchronized void choose(Context context,String kind,List<String> ids)throws Exception{
+        JSONObject c=need(context,kind);c.put("libraries",new JSONArray(ids));keep(context,kind,c);
+    }
+    /** The internet radio stations a Subsonic server lists, each a song that plays from its address. */
+    static List<Track> stations(Context context)throws Exception{
+        List<Track> out=new ArrayList<>();JSONObject c=config(context,"subsonic");if(c==null)return out;
+        JSONObject all=subsonic(c,"getInternetRadioStations","").optJSONObject("internetRadioStations");JSONArray items=all==null?null:all.optJSONArray("internetRadioStation");
+        for(int i=0;items!=null&&i<items.length();i++){
+            JSONObject o=items.optJSONObject(i);String address=o==null?null:Radio.address(o.optString("streamUrl"));
+            if(address!=null)out.add(Radio.station(o.optString("name"),address));
+        }
+        return out;
+    }
+    /** A link anyone can open to a song on a Subsonic server, made by the server when it lets songs be shared. */
+    static String share(Context context,Track track)throws Exception{
+        JSONObject c=need(context,"subsonic");JSONObject shares=subsonic(c,"createShare","&id="+enc(track.id)).optJSONObject("shares");
+        JSONObject made=shares==null?null:shares.optJSONArray("share")==null?null:shares.optJSONArray("share").optJSONObject(0);
+        String link=made==null?"":made.optString("url");if(link.isEmpty())throw new java.io.IOException("no_share");
+        return link;
+    }
+
+    // ---- Plex, signed in at plex.tv ----------------------------------------------------------------
+    private static Map<String,String> plexId(String client){return Map.of("X-Plex-Client-Identifier",client,"X-Plex-Product","Sonora");}
+    /** Asks plex.tv for a code this phone is approved with in the browser; no password is typed in Sonora. */
+    static JSONObject plexBegin()throws Exception{
+        String client=random();JSONObject pin=new JSONObject(request("https://plex.tv/api/v2/pins?strong=true","","application/x-www-form-urlencoded",plexId(client)));
+        if(pin.optString("code").isEmpty()||pin.optLong("id")<=0)throw new java.io.IOException("plex_pin");
+        return new JSONObject().put("id",pin.optLong("id")).put("code",pin.optString("code")).put("client",client).put("expires",pin.optInt("expiresIn",900));
+    }
+    /** Where the code is approved, with the code already filled in. */
+    static String plexLink(JSONObject pin)throws Exception{
+        return "https://app.plex.tv/auth#?clientID="+enc(pin.optString("client"))+"&code="+enc(pin.optString("code"))+"&context%5Bdevice%5D%5Bproduct%5D=Sonora";
+    }
+    /**
+     * Waits until the code is approved, then names the account's servers: each with its `name`, the `token` it
+     * takes and the `uris` it may be reached at, those that go through Plex's relay last. Throws "cancelled" or
+     * "expired".
+     */
+    static JSONArray plexFinish(JSONObject pin,java.util.concurrent.atomic.AtomicBoolean cancelled)throws Exception{
+        long until=System.currentTimeMillis()+Math.min(1800,Math.max(60,pin.optInt("expires",900)))*1000L;String token="";
+        while(token.isEmpty()){
+            if(cancelled.get())throw new java.io.IOException("cancelled");
+            if(System.currentTimeMillis()>until)throw new java.io.IOException("expired");
+            Thread.sleep(2000);
+            try{JSONObject now=new JSONObject(request("https://plex.tv/api/v2/pins/"+pin.optLong("id"),null,null,plexId(pin.optString("client"))));token=now.isNull("authToken")?"":now.optString("authToken");}
+            catch(java.io.IOException e){if("HTTP 404".equals(e.getMessage()))throw new java.io.IOException("expired");}
+        }
+        Map<String,String> headers=new HashMap<>(plexId(pin.optString("client")));headers.put("X-Plex-Token",token);
+        JSONArray found=new JSONArray(request("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1",null,null,headers)),servers=new JSONArray();
+        for(int i=0;i<found.length();i++){
+            JSONObject r=found.optJSONObject(i);if(r==null||!(","+r.optString("provides")+",").contains(",server,"))continue;
+            JSONArray connections=r.optJSONArray("connections");List<String> direct=new ArrayList<>(),relayed=new ArrayList<>();
+            for(int n=0;connections!=null&&n<connections.length();n++){JSONObject one=connections.optJSONObject(n);if(one==null||one.optString("uri").isEmpty())continue;(one.optBoolean("relay")?relayed:direct).add(one.optString("uri"));}
+            direct.addAll(relayed);String own=r.optString("accessToken");
+            servers.put(new JSONObject().put("name",r.optString("name")).put("token",own.isEmpty()?token:own).put("uris",new JSONArray(direct)).put("client",pin.optString("client")));
+        }
+        return servers;
+    }
+    /** Keeps the first of a found server's addresses that answers. Throws "unreachable" when none does. */
+    static void plexUse(Context context,JSONObject server)throws Exception{
+        JSONArray uris=server.optJSONArray("uris");
+        for(int i=0;uris!=null&&i<uris.length();i++){
+            JSONObject config=new JSONObject().put("url",uris.optString(i)).put("user",server.optString("name")).put("token",server.optString("token")).put("client",server.optString("client"));
+            try{plex(config,"/library/sections","");keep(context,"plex",config);return;}catch(Exception next){}
+        }
+        throw new java.io.IOException("unreachable");
     }
 
     // ---- Albums and artists ------------------------------------------------------------------------

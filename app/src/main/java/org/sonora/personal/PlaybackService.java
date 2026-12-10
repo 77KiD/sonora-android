@@ -362,6 +362,9 @@ public final class PlaybackService extends Service {
             },"sonora-tidal").start();
             return;
         }
+        // A downloaded song plays from its file and asks the server for nothing.
+        java.io.File kept=Offline.file(this,current);
+        if(kept!=null){android.util.Log.i("Sonora","downloaded file plays "+current.source);playServerFrom(kept.getPath(),token,from);return;}
         try{playServerFrom(MediaServer.stream(this,current),token,from);}catch(Exception e){fail("server_open");}
     }
     /** A whole Apple Music song, which the phone's own Widevine licenses and decrypts as it plays, or a Tidal song
@@ -383,6 +386,11 @@ public final class PlaybackService extends Service {
             };
             streamed=segments!=null?StreamPlayer.dash(this,segments,from,events):StreamPlayer.apple(this,song,from,events);
         }catch(Exception e){android.util.Log.w("Sonora",named+" player: "+e.getClass().getSimpleName());releaseMedia();playServer(token,from,false);}
+    }
+    /** A radio station plays from its stream, which is looked for first when the station gives a playlist file naming it. */
+    private void playRadio(int token){
+        Track asked=current;
+        new Thread(()->{String url=Radio.resolve(asked.id);main.post(()->{if(token==generation)playServerFrom(url,token,0);});},"sonora-radio").start();
     }
     private void playServerFrom(String url,int token,long from){
         try{
@@ -451,10 +459,13 @@ public final class PlaybackService extends Service {
     }
     /** Near a song's end, fetches the next one's audio and lines it up, so it starts on the last sample of this one. */
     private void maybeAhead(){
-        if(current==null||!current.source.equals("youtube")||pagePlays||media==null||loading){if(aheadKey!=null&&!loading)dropAhead();return;}
+        boolean local=current!=null&&current.source.equals("local");
+        if(current==null||!(local||current.source.equals("youtube"))||(!local&&pagePlays)||media==null||loading){if(aheadKey!=null&&!loading)dropAhead();return;}
         Track to=following();
         if(aheadKey!=null){if(to==null||!to.key().equals(aheadKey))dropAhead();return;}
         if(!playing||to==null||duration<=0||duration-position>AHEAD)return;
+        // A file on the phone is opened at once; one of the phone's songs is joined only to another of them.
+        if(local){if(to.source.equals("local")&&!to.key().equals(current.key()))aheadLocal(to);return;}
         if(!to.source.equals("youtube")||videoWanted()||to.key().equals(pageFor)||to.key().equals(current.key()))return;
         String key=to.key(),id=to.id;aheadKey=key;
         android.util.Log.i("Sonora","youtube audio ahead "+id);
@@ -482,6 +493,27 @@ public final class PlaybackService extends Service {
         },"youtube-ahead");
         opener.setDaemon(true);opener.start();
     }
+    private void aheadLocal(Track to){
+        String key=to.key();aheadKey=key;
+        try{
+            MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));aheadMedia=created;
+            created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
+            created.setDataSource(this,Uri.parse(to.id));
+            created.setOnPreparedListener(p->{
+                if(aheadMedia!=p||media==null)return;
+                try{media.setNextMediaPlayer(p);aheadReady=true;android.util.Log.i("Sonora","local song lined up");}catch(Exception e){dropAhead();aheadKey=key;}
+            });
+            // A file that will not open ahead is left to its own turn, which says what is wrong with it.
+            created.setOnErrorListener((p,what,extra)->{if(aheadMedia==p){aheadMedia.release();aheadMedia=null;aheadReady=false;}return true;});
+            created.prepareAsync();
+        }catch(Exception e){dropAhead();aheadKey=key;}
+    }
+    /** Whether a song's file is open in a player just now: the one loaded, or the one lined up behind it. */
+    static boolean holding(Track track){
+        PlaybackService service=active;if(service==null)return false;String key=track.key();
+        return (service.media!=null&&current!=null&&current.key().equals(key))||key.equals(service.aheadKey);
+    }
     /** The current song ended with the next one lined up behind it: that one is already sounding, and becomes current. */
     private boolean join(){
         if(aheadMedia==null||!aheadReady||repeat==2||skipping){dropAhead();return false;}
@@ -490,13 +522,16 @@ public final class PlaybackService extends Service {
         if(next==index||!queue.get(next).key().equals(aheadKey)){dropAhead();return false;}
         remember();
         MediaPlayer old=media;YouTubeAudio.Song oldSong=song;
-        media=aheadMedia;song=aheadSong;gain=song.gain;aheadMedia=null;aheadSong=null;aheadKey=null;aheadReady=false;
+        media=aheadMedia;song=aheadSong;gain=song==null?1:song.gain;aheadMedia=null;aheadSong=null;aheadKey=null;aheadReady=false;
         if(old!=null)old.release();if(oldSong!=null)oldSong.close();
         int token=++generation;index=next;current=queue.get(index);position=0;upcoming=-1;queuedNext=-1;pagePlays=false;unplayable=0;
         try{duration=media.getDuration();if(!media.isPlaying())media.start();}catch(IllegalStateException e){playCurrent();return true;}
-        listen(media,token);
+        if(song==null){
+            media.setOnCompletionListener(p->{if(token==generation&&!join())ended();});
+            media.setOnErrorListener((p,what,extra)->{if(token==generation)fail("media_error:"+what+"/"+extra);return true;});
+        }else listen(media,token);
         playing=true;loading=false;new Library(this).record(current);WriteBack.started(this,current);
-        android.util.Log.i("Sonora","joined youtube audio "+current.id+", gain "+gain);
+        android.util.Log.i("Sonora",song==null?"joined local song":"joined youtube audio "+current.id+", gain "+gain);
         updateMetadata();publish(0);return true;
     }
     /** The audio stream did not play: the song plays in the player page from the same place, as it did before. */
@@ -533,6 +568,7 @@ public final class PlaybackService extends Service {
             if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
             acquireWake();updateMetadata();publish(0);
             if(youtube){seekOnStart=0;position=from;playAudio(token,from);}
+            else if(current.source.equals(Radio.SOURCE)){seekOnStart=0;position=0;playRadio(token);}
             else if(MediaServer.is(current.source)){seekOnStart=0;position=from;playServer(token,from);}
             else try{
                 MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));media=created;
@@ -540,7 +576,7 @@ public final class PlaybackService extends Service {
                 created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
                 created.setDataSource(this,Uri.parse(current.id));
                 created.setOnPreparedListener(p->{if(token!=generation)return;duration=p.getDuration();loading=false;p.start();playing=true;updateMetadata();publish(0);});
-                created.setOnCompletionListener(p->{if(token==generation)ended();});
+                created.setOnCompletionListener(p->{if(token==generation&&!join())ended();});
                 created.setOnErrorListener((p,what,extra)->{if(token==generation)fail("media_error:"+what+"/"+extra);return true;});
                 created.prepareAsync();
             }catch(Exception e){fail("media_open");}
@@ -759,6 +795,8 @@ public final class PlaybackService extends Service {
     private void extendRadio(List<Track> fallback,Runnable after,boolean fresh){
         if(radioPending){if(after!=null)radioAfter=after;return;}
         if(radioSeed==null){if(after!=null)after.run();return;}
+        // A radio station plays on by itself; no songs like it are looked for.
+        if(current!=null&&current.source.equals(Radio.SOURCE)){if(after!=null)after.run();return;}
         boolean blend=blendSeeds!=null&&!fresh;
         // A list's station ends once every seed picked for it has had its stretch.
         if(blend&&blendAt>=blendSeeds.size()){if(after!=null)after.run();return;}

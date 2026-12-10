@@ -99,7 +99,249 @@ async fn library_playlists_any_layout(api: &YtMusic) -> Result<(Vec<Value>, Stri
     Ok((lists, shape))
 }
 
+    fn thumb(thumbnails: &[ytmusic::Thumbnail]) -> String {
+        thumbnails
+            .iter()
+            .find(|thumb| thumb.width >= 226)
+            .or_else(|| thumbnails.last())
+            .map(|thumb| thumb.url.clone())
+            .unwrap_or_default()
+    }
+    /// One card of a shelf: a playlist, an album or a song.
+fn card(node: &Value) -> Option<Value> {
+    use ytmusic::nav::Nav as _;
+    use ytmusic::parse;
+        if let Some(list) = parse::two_row_playlist(node) {
+            return Some(json!({"kind":"playlist","id":list.id,"title":list.title,"owner":list.author.unwrap_or_default(),"source":"youtube","artwork":thumb(&list.thumbnails)}));
+        }
+        if let Some(album) = parse::two_row_album(node) {
+            let artists = album.artists.iter().map(|artist| artist.name.as_str()).collect::<Vec<_>>().join(", ");
+            return Some(json!({"kind":"album","id":album.browse_id,"title":album.title,"owner":artists,"source":"youtube","artwork":thumb(&album.thumbnails)}));
+        }
+        let song = parse::list_item_track(node).or_else(|| {
+            // A song shown as a card: its play button names the video.
+            let renderer = node.at(&["musicTwoRowItemRenderer"])?;
+            let page = renderer.str_at(&["navigationEndpoint", "browseEndpoint", "browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType"]);
+            if page.is_some() {
+                return None;
+            }
+            let video = renderer.str_at(&["thumbnailOverlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "videoId"])?;
+            Some(ytmusic::Track {
+                video_id: Some(video.to_owned()),
+                title: renderer.run_text(&["title"])?,
+                artists: parse::artist_runs(renderer.runs(&["subtitle"])),
+                album: None,
+                duration: None,
+                thumbnails: parse::thumbnails(renderer),
+                explicit: parse::explicit(renderer),
+                available: true,
+                kind: ytmusic::TrackKind::Song,
+                set_video_id: None,
+                liked: None,
+                views: None,
+            })
+        })?;
+        Some(json!({"kind":"track","track":track(song)?}))
+    }
+
+/// The account when one is given, else a guest.
+fn account_or_guest(data: &Value) -> Result<Arc<YtMusic>> {
+    if data["session"].as_u64().is_some() {
+        youtube(data)
+    } else {
+        Ok(Arc::new(YtMusic::anonymous()))
+    }
+}
+/// Where a list goes on, in either of the two ways a page says so.
+fn next_page(response: &Value) -> Option<String> {
+    use ytmusic::parse;
+    ["gridRenderer", "gridContinuation", "musicShelfRenderer", "musicShelfContinuation"]
+        .into_iter()
+        .flat_map(|key| parse::find_renderers(response, key))
+        .find_map(parse::shelf_continuation)
+        .or_else(|| {
+            parse::find_renderers(response, "continuationItemRenderer").into_iter().find_map(|item| {
+                item.pointer("/continuationEndpoint/continuationCommand/token").and_then(Value::as_str).map(str::to_owned)
+            })
+        })
+}
+
+/// What the commands added for the phone answer: the artists an account follows, an artist's page, the moods and
+/// genres YouTube Music lists and the playlists under one, and what people wrote under a video. Nothing is written
+/// anywhere: every one of them only reads.
+async fn browse_more(command: &str, data: &Value) -> Result<Option<Value>> {
+    use ytmusic::nav::Nav as _;
+    use ytmusic::{Client, parse};
+    if command == "yt_subscriptions" {
+        const MAX_PAGES: usize = 40;
+        let api = youtube(data)?;
+        let mut response = tokio::time::timeout(
+            Duration::from_secs(30),
+            api.execute("browse", Client::Music, json!({"browseId":"FEmusic_library_corpus_artists"})),
+        )
+        .await
+        .context("yt_subscriptions_timeout")??;
+        let mut artists: Vec<Value> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let (mut rows, mut cards, mut pages) = (0usize, 0usize, 0usize);
+        loop {
+            pages += 1;
+            for item in parse::find_renderers(&response, "musicResponsiveListItemRenderer") {
+                rows += 1;
+                let Some(id) = item.str_at(&["navigationEndpoint", "browseEndpoint", "browseId"]) else { continue };
+                let columns = item.items(&["flexColumns"]);
+                let text = |at: usize| columns.get(at).and_then(|column| column.run_text(&["musicResponsiveListItemFlexColumnRenderer", "text"])).unwrap_or_default();
+                let name = text(0);
+                if name.is_empty() || !seen.insert(id.to_owned()) {
+                    continue;
+                }
+                artists.push(json!({"id":id,"name":name,"detail":text(1),"artwork":thumb(&parse::thumbnails(item))}));
+            }
+            for item in parse::find_renderers(&response, "musicTwoRowItemRenderer") {
+                cards += 1;
+                let Some(id) = item.str_at(&["navigationEndpoint", "browseEndpoint", "browseId"]) else { continue };
+                let Some(name) = item.run_text(&["title"]) else { continue };
+                if !seen.insert(id.to_owned()) {
+                    continue;
+                }
+                artists.push(json!({"id":id,"name":name,"detail":item.run_text(&["subtitle"]).unwrap_or_default(),"artwork":thumb(&parse::thumbnails(item))}));
+            }
+            let Some(token) = next_page(&response).filter(|_| pages < MAX_PAGES) else { break };
+            response = match tokio::time::timeout(Duration::from_secs(30), api.execute("browse", Client::Music, json!({"continuation": token}))).await {
+                Ok(Ok(next)) => next,
+                _ => break,
+            };
+        }
+        return Ok(Some(json!({"artists":artists,"shape":format!("rows={rows},cards={cards},pages={pages}")})));
+    }
+    if command == "yt_artist" {
+        let api = account_or_guest(data)?;
+        let id = data["id"].as_str().context("artist missing")?;
+        let artist = tokio::time::timeout(Duration::from_secs(45), api.artist(id)).await.context("yt_artist_timeout")??;
+        let albums: Vec<Value> = artist
+            .albums
+            .iter()
+            .chain(artist.singles.iter())
+            .map(|album| json!({"id":album.browse_id,"title":album.title,"owner":album.year.map(|year| year.to_string()).unwrap_or_default(),"source":"youtube","artwork":thumb(&album.thumbnails),"album":true}))
+            .collect();
+        let cover = ytmusic::best_thumbnail(&artist.thumbnails).map(|t| t.url.clone()).unwrap_or_default();
+        return Ok(Some(json!({"name":artist.name,"artwork":cover,"subscribers":artist.subscribers.unwrap_or_default(),
+            "tracks":artist.top_tracks.into_iter().filter_map(track).collect::<Vec<_>>(),"albums":albums})));
+    }
+    if command == "yt_genres" {
+        let api = account_or_guest(data)?;
+        let answer = tokio::time::timeout(
+            Duration::from_secs(30),
+            api.execute("browse", Client::Music, json!({"browseId":"FEmusic_moods_and_genres"})),
+        )
+        .await
+        .context("yt_genres_timeout")??;
+        let mut sections: Vec<Value> = Vec::new();
+        for grid in parse::find_renderers(&answer, "gridRenderer") {
+            let title = grid.run_text(&["header", "gridHeaderRenderer", "title"]).unwrap_or_default();
+            let items: Vec<Value> = parse::find_renderers(grid, "musicNavigationButtonRenderer")
+                .into_iter()
+                .filter_map(|button| {
+                    Some(json!({"title":button.run_text(&["buttonText"])?,
+                        "id":button.str_at(&["clickCommand", "browseEndpoint", "browseId"])?,
+                        "params":button.str_at(&["clickCommand", "browseEndpoint", "params"])?,
+                        "color":button.at(&["solid", "leftStripeColor"]).and_then(Value::as_u64).unwrap_or_default()}))
+                })
+                .collect();
+            if !items.is_empty() {
+                sections.push(json!({"title":title,"items":items}));
+            }
+        }
+        return Ok(Some(json!({"sections":sections})));
+    }
+    if command == "yt_genre" {
+        let api = account_or_guest(data)?;
+        let id = data["id"].as_str().context("genre missing")?;
+        let params = data["params"].as_str().context("genre missing")?;
+        let answer = tokio::time::timeout(
+            Duration::from_secs(30),
+            api.execute("browse", Client::Music, json!({"browseId":id,"params":params})),
+        )
+        .await
+        .context("yt_genre_timeout")??;
+        let mut sections: Vec<Value> = Vec::new();
+        for shelf in parse::find_renderers(&answer, "musicCarouselShelfRenderer") {
+            let title = shelf.run_text(&["header", "musicCarouselShelfBasicHeaderRenderer", "title"]).unwrap_or_default();
+            let items: Vec<Value> = shelf.items(&["contents"]).iter().filter_map(card).collect();
+            if !items.is_empty() {
+                sections.push(json!({"title":title,"items":items}));
+            }
+        }
+        for grid in parse::find_renderers(&answer, "gridRenderer") {
+            let title = grid.run_text(&["header", "gridHeaderRenderer", "title"]).unwrap_or_default();
+            let items: Vec<Value> = grid.items(&["items"]).iter().filter_map(card).collect();
+            if !items.is_empty() {
+                sections.push(json!({"title":title,"items":items}));
+            }
+        }
+        return Ok(Some(json!({"sections":sections})));
+    }
+    if command == "yt_comments" {
+        // Read as a guest: what is written under a video is the same for everyone, and nothing of the account is sent.
+        let api = Arc::new(YtMusic::anonymous());
+        let token = match data["continuation"].as_str().filter(|token| !token.is_empty()) {
+            Some(token) => token.to_owned(),
+            None => {
+                let id = data["id"].as_str().context("video missing")?;
+                let page = tokio::time::timeout(Duration::from_secs(30), api.execute("next", Client::Web, json!({"videoId":id})))
+                    .await
+                    .context("yt_comments_timeout")??;
+                let found = parse::find_renderers(&page, "itemSectionRenderer")
+                    .into_iter()
+                    .filter(|section| section.str_at(&["sectionIdentifier"]) == Some("comment-item-section"))
+                    .filter_map(|section| {
+                        parse::find_renderers(section, "continuationItemRenderer")
+                            .into_iter()
+                            .find_map(|item| item.str_at(&["continuationEndpoint", "continuationCommand", "token"]).map(str::to_owned))
+                    })
+                    .last();
+                match found {
+                    Some(token) => token,
+                    // A video whose comments are turned off has no such section.
+                    None => return Ok(Some(json!({"comments":[],"continuation":Value::Null,"closed":true}))),
+                }
+            }
+        };
+        let answer = tokio::time::timeout(Duration::from_secs(30), api.execute("next", Client::Web, json!({"continuation":token})))
+            .await
+            .context("yt_comments_timeout")??;
+        let mut found = Vec::new();
+        ytmusic::nav::find_all(&answer, "commentEntityPayload", &mut found);
+        let comments: Vec<Value> = found
+            .into_iter()
+            .filter_map(|comment| {
+                let text = comment.str_at(&["properties", "content", "content"])?;
+                Some(json!({"author":comment.str_at(&["author", "displayName"]).unwrap_or_default(),"text":text,
+                    "when":comment.str_at(&["properties", "publishedTime"]).unwrap_or_default(),
+                    "likes":comment.str_at(&["toolbar", "likeCountNotliked"]).unwrap_or_default().trim(),
+                    "replies":comment.str_at(&["toolbar", "replyCount"]).unwrap_or_default().trim()}))
+            })
+            .collect();
+        // The page goes on where the list itself ends with a continuation; the ones inside a comment open its replies.
+        let mut next = Value::Null;
+        for endpoint in answer["onResponseReceivedEndpoints"].as_array().into_iter().flatten() {
+            for key in ["reloadContinuationItemsCommand", "appendContinuationItemsAction"] {
+                for item in endpoint[key]["continuationItems"].as_array().into_iter().flatten() {
+                    if let Some(token) = item.pointer("/continuationItemRenderer/continuationEndpoint/continuationCommand/token").and_then(Value::as_str) {
+                        next = json!(token);
+                    }
+                }
+            }
+        }
+        return Ok(Some(json!({"comments":comments,"continuation":next})));
+    }
+    Ok(None)
+}
+
 pub async fn read(command: &str, data: &Value) -> Result<Value> {
+    if let Some(answer) = browse_more(command, data).await? {
+        return Ok(answer);
+    }
     if command == "yt_open" {
         let cookies = data["cookies"]
             .as_str()
@@ -251,47 +493,6 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
         } else {
             Arc::new(YtMusic::anonymous())
         };
-        fn thumb(thumbnails: &[ytmusic::Thumbnail]) -> String {
-            thumbnails
-                .iter()
-                .find(|thumb| thumb.width >= 226)
-                .or_else(|| thumbnails.last())
-                .map(|thumb| thumb.url.clone())
-                .unwrap_or_default()
-        }
-        fn card(node: &Value) -> Option<Value> {
-            if let Some(list) = parse::two_row_playlist(node) {
-                return Some(json!({"kind":"playlist","id":list.id,"title":list.title,"owner":list.author.unwrap_or_default(),"source":"youtube","artwork":thumb(&list.thumbnails)}));
-            }
-            if let Some(album) = parse::two_row_album(node) {
-                let artists = album.artists.iter().map(|artist| artist.name.as_str()).collect::<Vec<_>>().join(", ");
-                return Some(json!({"kind":"album","id":album.browse_id,"title":album.title,"owner":artists,"source":"youtube","artwork":thumb(&album.thumbnails)}));
-            }
-            let song = parse::list_item_track(node).or_else(|| {
-                // A song shown as a card: its play button names the video.
-                let renderer = node.at(&["musicTwoRowItemRenderer"])?;
-                let page = renderer.str_at(&["navigationEndpoint", "browseEndpoint", "browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType"]);
-                if page.is_some() {
-                    return None;
-                }
-                let video = renderer.str_at(&["thumbnailOverlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "videoId"])?;
-                Some(ytmusic::Track {
-                    video_id: Some(video.to_owned()),
-                    title: renderer.run_text(&["title"])?,
-                    artists: parse::artist_runs(renderer.runs(&["subtitle"])),
-                    album: None,
-                    duration: None,
-                    thumbnails: parse::thumbnails(renderer),
-                    explicit: parse::explicit(renderer),
-                    available: true,
-                    kind: ytmusic::TrackKind::Song,
-                    set_video_id: None,
-                    liked: None,
-                    views: None,
-                })
-            })?;
-            Some(json!({"kind":"track","track":track(song)?}))
-        }
         let mut quick: Vec<Value> = Vec::new();
         let mut sections: Vec<Value> = Vec::new();
         let mut answer = tokio::time::timeout(

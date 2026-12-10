@@ -84,8 +84,30 @@ final class Library {
     }
     synchronized void add(List<Track> added) {
         LinkedHashMap<String,Track> all=new LinkedHashMap<>();
-        for(Track t:read()) all.put(t.id,t); for(Track t:added) all.put(t.id,t);
+        for(Track t:read()) all.put(t.id,t);
+        // A song whose title the listener set, in a file that could not be written, keeps it when the phone is read again.
+        var own=context.getSharedPreferences("local_tags",0);
+        for(Track t:added){
+            Track put=t;String set=own.getString(t.id,null);
+            if(set!=null)try{Track o=Track.from(new org.json.JSONObject(set));put=new Track(t.id,o.title,o.artist,o.album,t.source,t.duration,t.artwork);put.added=t.added;}catch(Exception ignored){}
+            all.put(put.id,put);
+        }
         save(new ArrayList<>(all.values()));
+    }
+    /**
+     * Gives a song of the phone's own a new title, artist and album. `filed` says its file now says the same; when
+     * it does not, the words are kept here and put back whenever the phone's music is read again.
+     */
+    synchronized Track retag(Track old,String title,String artist,String album,boolean filed){
+        Track next=new Track(old.id,title,artist,album,old.source,old.duration,old.artwork);next.added=old.added;
+        var own=context.getSharedPreferences("local_tags",0).edit();
+        if(filed)own.remove(old.id);else own.putString(old.id,next.json().toString());
+        own.apply();
+        List<Track> all=read();for(int i=0;i<all.size();i++)if(all.get(i).id.equals(old.id))all.set(i,next);
+        save(all);
+        var favorites=context.getSharedPreferences("favorites",0);String key=old.source+":"+old.id;
+        if(favorites.contains(key)){forget();favorites.edit().putString(key,next.json().toString()).apply();}
+        return next;
     }
     /** Local documents, synced provider songs and kept songs in one library. */
     /** What play starts with nothing loaded: the library's songs in an order drawn anew each time, or with an empty
