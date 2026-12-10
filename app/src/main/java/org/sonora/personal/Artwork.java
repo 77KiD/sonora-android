@@ -60,7 +60,7 @@ final class Artwork {
                 return;
             }
         }
-        int limit=side<=0?LARGE:side<=200?200:side<=420?420:LARGE;String sizedKey=key+"@"+limit;
+        int limit=side<=0?LARGE:side<=200?200:side<=420?420:side<=560?560:LARGE;String sizedKey=key+"@"+limit;
         Bitmap existing=CACHE.get(sizedKey);if(existing==null&&limit<LARGE)existing=CACHE.get(key+"@"+LARGE);
         if(existing!=null){bind(image,existing);return;}
         // A window that has closed has stopped its workers; a picture asked for it then is simply not fetched.

@@ -282,8 +282,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private List<Track> filtered(List<Track> tracks){List<Track> out=new ArrayList<>();for(Track t:tracks)if((source.equals("all")||source.equals(t.source))&&signedIn(t.source))out.add(t);return out;}
 
     // ---- Pages ---------------------------------------------------------------------------------
+    /** Whether each account was signed in when the page was last drawn. */
+    private boolean drawnSpotify,drawnYouTube;
     private void showRows(){
-        if(rows==null)return;rows.removeAllViews();visible.clear();more=null;drawSide();
+        if(rows==null)return;rows.removeAllViews();visible.clear();more=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         switch(page){
             case "home"->homePage();
@@ -850,21 +852,24 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         controls.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")));
         repeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));controls.addView(repeat);playerPanel.addView(controls);
     }
+    /** Sets a line only when it reads differently: the tick comes twice a second, the words seldom change. */
+    private static void put(TextView view,CharSequence value){if(!TextUtils.equals(view.getText(),value))view.setText(value);}
     private void updatePlayer(){
         if(nowTitle==null)return;
         showVideo();
         Track track=PlaybackService.current;boolean has=track!=null;
         String key=has?track.key():"";if(!key.equals(highlighted)){highlighted=key;if(!visible.isEmpty()){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}}
-        nowTitle.setText(has?track.title:getString(R.string.nothing_playing));nowArtist.setText(has?track.artist+" · "+getString(sourceLabel(track.source)):"");
+        put(nowTitle,has?track.title:getString(R.string.nothing_playing));put(nowArtist,has?track.artist+" · "+getString(sourceLabel(track.source)):"");
         if(has&&!(track.id+"|"+track.artwork).equals(nowCover.getTag(R.id.artwork_key)))Artwork.load(this,nowCover,track,io);
         boolean liked=has&&library.favorite(track);if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.invalidate();}
         String state=PlaybackService.playing||PlaybackService.loading?"pause":"play";
         if(!state.equals(toggle.kind)){toggle.kind=state;toggle.invalidate();}toggle.setContentDescription(getString(state.equals("pause")?R.string.pause:R.string.play));
         // Play with nothing chosen starts the songs played last, as the widget does, so the button stays live.
         toggle.setEnabled(true);toggle.setAlpha(1);
-        shuffle.active=PlaybackService.shuffle;shuffle.invalidate();repeat.active=PlaybackService.repeat>0;repeat.single=PlaybackService.repeat==2;repeat.invalidate();
+        if(shuffle.active!=PlaybackService.shuffle){shuffle.active=PlaybackService.shuffle;shuffle.invalidate();}
+        if(repeat.active!=PlaybackService.repeat>0||repeat.single!=(PlaybackService.repeat==2)){repeat.active=PlaybackService.repeat>0;repeat.single=PlaybackService.repeat==2;repeat.invalidate();}
         progress.setEnabled(has&&PlaybackService.duration>0&&!PlaybackService.loading);
-        if(!seeking){long duration=PlaybackService.duration;progress.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);timeLeft.setText(clock(PlaybackService.position));timeRight.setText(clock(duration));}
+        if(!seeking){long duration=PlaybackService.duration;progress.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);put(timeLeft,clock(PlaybackService.position));put(timeRight,clock(duration));}
         if(barQueue!=null&&barQueue.active!=queueOpen()){barQueue.active=queueOpen();barQueue.invalidate();}
         if(sideQueue!=null&&queueOpen())sideQueueDrawn=drawQueue(sideQueue,sideQueueScroll,sideQueueDrawn,TEXT);
         if(sheetQueue!=null)sheetQueueDrawn=drawQueue(sheetQueue,sheetQueueScroll,sheetQueueDrawn,TEXT);
@@ -1762,10 +1767,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 JSONArray gotLists=lists;List<Track> gotSongs=songs;String failed=failure,stage=failureStage;
                 main.post(()->{remaining[0]--;if(remaining[0]==0){if(spotify)spotifyBusy=false;else youtubeBusy=false;}
                     if(!alive||revision!=(spotify?spotifyRevision:youtubeRevision)||!(spotify?account.ready:youtube.ready))return;
-                    String code=failed;int count=-1;
+                    String code=failed;int count=-1;boolean fresh=true;
                     if(code==null){boolean saved;
-                        if(listsPart){count=gotLists.length();saved=getSharedPreferences(provider+"_library",0).edit().putString("playlists",gotLists.toString()).commit();if(saved)loadPlaylists();}
-                        else{count=gotSongs.size();saved=library.synced(provider,gotSongs);}
+                        if(listsPart){count=gotLists.length();String now=gotLists.toString();fresh=!now.equals(getSharedPreferences(provider+"_library",0).getString("playlists",""));
+                            saved=!fresh||getSharedPreferences(provider+"_library",0).edit().putString("playlists",now).commit();if(saved&&fresh)loadPlaylists();}
+                        else{count=gotSongs.size();saved=library.synced(provider,gotSongs);fresh=library.syncChanged;}
                         if(!saved)code="storage_failed";
                     }
                     SyncDiagnostics.record(this,provider,listsPart?"playlists":"liked",code==null?"ok":code,count,code==null?"complete":stage);
@@ -1774,7 +1780,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     String status=String.join("\n",outcome);getSharedPreferences(provider+"_library",0).edit().putString("sync_status",status).apply();
                     // Successful syncs stay quiet, like the desktop; only failures stay on screen.
                     searchNotice=!partFailed[0]?"":getString(sourceLabel(provider))+"\n"+status;
-                    if(remaining[0]==0||!searchNotice.isEmpty())drawActions();if(!page.equals("detail")&&!page.equals("search"))showRows();
+                    if(remaining[0]==0||!searchNotice.isEmpty())drawActions();
+                    // A sync that brought nothing new leaves the page as it is, unless it was drawn before the account was back.
+                    boolean stale=fresh||code!=null||drawnSpotify!=account.ready||drawnYouTube!=youtube.ready||page.equals("accounts")||page.equals("settings")||playlists.length()==0;
+                    if(stale&&!page.equals("detail")&&!page.equals("search")){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
                 });
             });
         }
@@ -2227,16 +2236,16 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void updateWide(){
         Track track=PlaybackService.current;boolean has=track!=null;
-        wideTitle.setText(has?track.title:getString(R.string.nothing_playing));wideArtist.setText(has?track.artist:"");
+        put(wideTitle,has?track.title:getString(R.string.nothing_playing));put(wideArtist,has?track.artist:"");
         String key=has?track.key():"";
         if(!key.equals(wideKey)){wideKey=key;if(has){Artwork.load(this,wideCover,track,io);if(headCover!=null)Artwork.load(this,headCover,track,io);paintWide(track);loadLyrics(track);}}
-        if(head!=null){headTitle.setText(wideTitle.getText());headArtist.setText(wideArtist.getText());}
+        if(head!=null){put(headTitle,wideTitle.getText());put(headArtist,wideArtist.getText());}
         boolean liked=has&&library.favorite(track);wideHeart.kind=liked?"heart_filled":"heart";wideHeart.tint=liked?accent:0;wideHeart.setVisibility(has?View.VISIBLE:View.GONE);((View)wideHeart.getParent()).setPadding(has?dp(36):0,dp(10),0,0);wideHeart.invalidate();
         wideToggle.kind=toggle.kind;wideToggle.setContentDescription(toggle.getContentDescription());wideToggle.invalidate();
         wideShuffle.active=PlaybackService.shuffle;wideShuffle.tint=PlaybackService.shuffle?accent:0;wideShuffle.invalidate();
         wideRepeat.active=PlaybackService.repeat>0;wideRepeat.single=PlaybackService.repeat==2;wideRepeat.tint=PlaybackService.repeat>0?accent:0;wideRepeat.invalidate();
         long duration=PlaybackService.duration;wideSeek.setEnabled(has&&duration>0&&!PlaybackService.loading);
-        if(!seeking){wideSeek.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);wideFrom.setText(clock(PlaybackService.position));wideTo.setText(clock(duration));}
+        if(!seeking){wideSeek.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);put(wideFrom,clock(PlaybackService.position));put(wideTo,clock(duration));}
         // The wave shows with the cover alone, as on the desktop, and only while a song plays.
         wideWave.setColor(accent);wideWave.setPlaying(PlaybackService.playing&&wideMode().equals("cover")&&waveOn());
         // With the setting on, the screen stays lit while a song plays in the full screen player.

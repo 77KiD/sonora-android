@@ -122,9 +122,14 @@ final class Library {
         if(!fresh.isEmpty()){var edit=prefs.edit();for(var e:fresh.entrySet())edit.putLong(e.getKey(),e.getValue());edit.apply();}
         return times;
     }
+    /** Whether the sync saved last brought anything new. */
+    volatile boolean syncChanged;
     synchronized boolean synced(String provider,List<Track> tracks){
         JSONArray a=new JSONArray();for(Track t:tracks)if(t.source.equals(provider))a.put(t.json());
-        forget();return context.getSharedPreferences("synced_library",0).edit().putString(provider,a.toString()).commit();
+        // A sync that brought the same songs changes nothing: the library kept in memory stays, and nothing is written.
+        String now=a.toString();syncChanged=!now.equals(context.getSharedPreferences("synced_library",0).getString(provider,"[]"));
+        if(!syncChanged)return true;
+        forget();return context.getSharedPreferences("synced_library",0).edit().putString(provider,now).commit();
     }
     private List<Track> synced(String provider){
         List<Track> tracks=new ArrayList<>();
