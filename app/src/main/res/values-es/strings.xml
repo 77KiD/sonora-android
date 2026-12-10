@@ -127,7 +127,7 @@
     <string name="pinned">Fijado</string>
     <string name="pin">Fijar</string>
     <string name="stream_quality">Calidad de streaming</string>
-    <string name="stream_quality_detail">«Sin pérdida» reproduce la canción tal como está guardada cuando Tidal, Jellyfin o Subsonic la tienen así; una calidad menor gasta menos datos. Se aplica desde la siguiente canción. YouTube no tiene sonido sin pérdida y reproduce su mejor calidad, y Spotify sigue el ajuste de su propia aplicación</string>
+    <string name="stream_quality_detail">Ajusta la calidad con la que suena la música</string>
     <string name="quality_lossless">Sin pérdida</string>
     <string name="quality_high">Alta</string>
     <string name="quality_normal">Normal</string>

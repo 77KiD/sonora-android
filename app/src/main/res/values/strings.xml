@@ -135,7 +135,7 @@
     <string name="pinned">Pinned</string>
     <string name="pin">Pin</string>
     <string name="stream_quality">Streaming quality</string>
-    <string name="stream_quality_detail">Lossless plays a song as it is stored, where Tidal, Jellyfin or Subsonic has it so; lower quality uses less data. It applies from the next song. YouTube has no lossless sound and plays its best, and Spotify follows the Spotify app\'s own setting</string>
+    <string name="stream_quality_detail">Adjusts the quality music plays at</string>
     <string name="quality_lossless">Lossless</string>
     <string name="quality_high">High</string>
     <string name="quality_normal">Normal</string>

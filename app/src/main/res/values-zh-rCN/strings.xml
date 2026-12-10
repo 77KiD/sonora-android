@@ -127,7 +127,7 @@
     <string name="pinned">已固定</string>
     <string name="pin">固定</string>
     <string name="stream_quality">流媒体音质</string>
-    <string name="stream_quality_detail">“无损”会在 Tidal、Jellyfin、Subsonic 有无损文件时播放原始音质；音质越低越省流量。从下一首歌开始生效。YouTube 没有无损音质，会播放它最好的音质；Spotify 以 Spotify 应用自己的设置为准</string>
+    <string name="stream_quality_detail">调整音乐输出音质</string>
     <string name="quality_lossless">无损</string>
     <string name="quality_high">高</string>
     <string name="quality_normal">标准</string>
