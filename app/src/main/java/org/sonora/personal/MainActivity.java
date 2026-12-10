@@ -2276,21 +2276,40 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(past.isEmpty())for(int i=Math.max(0,at-50);i<at;i++)past.add(i);
         while(past.size()>50)past.remove(0);
         String drawn=queue.size()+"|"+at+"|"+(now==null?"":now.key())+"|"+PlaybackService.shuffle+"|"+highlight+"|"+past.size();
-        if(drawn.equals(before))return before;box.removeAllViews();
-        if(queue.isEmpty()){TextView t=text(getString(R.string.queue_empty),14,box==wideQueue?NIGHT_MUTED:MUTED);t.setPadding(dp(12),dp(30),0,0);box.addView(t);return drawn;}
-        View last=null;
-        if(!past.isEmpty()){queueLabel(box,R.string.queue_history);for(int p:past)if(p<queue.size()){last=queueRow(box,queue,p,false,highlight);last.setAlpha(0.55f);}}
-        if(at>=0){queueLabel(box,R.string.now_playing);queueRow(box,queue,at,true,highlight);}
-        queueLabel(box,PlaybackService.shuffle?R.string.queue_shuffled:R.string.up_next);
-        for(int i=at+1;i<Math.min(queue.size(),at+81);i++)queueRow(box,queue,i,false,highlight);
+        if(drawn.equals(before))return before;
+        if(queue.isEmpty()){box.removeAllViews();TextView t=text(getString(R.string.queue_empty),14,box==wideQueue?NIGHT_MUTED:MUTED);t.setPadding(dp(12),dp(30),0,0);box.addView(t);return drawn;}
+        // What the queue should read, row by row. A row that already stands is kept, so a song that ends moves two
+        // rows — the one it leaves and the one it comes to — instead of every row being built again.
+        List<String> keys=new ArrayList<>();List<int[]> rowsOf=new ArrayList<>();Map<String,Integer> twice=new HashMap<>();
+        if(!past.isEmpty()){keys.add("label:"+R.string.queue_history);rowsOf.add(new int[]{-1,R.string.queue_history});
+            for(int p:past)if(p<queue.size()){String k="past:"+p+":"+queue.get(p).key();int n=twice.merge(k,1,Integer::sum);keys.add(k+"#"+n);rowsOf.add(new int[]{p,1});}}
+        if(at>=0){keys.add("label:"+R.string.now_playing);rowsOf.add(new int[]{-1,R.string.now_playing});keys.add("now:"+at+":"+now.key()+":"+highlight);rowsOf.add(new int[]{at,2});}
+        int next=PlaybackService.shuffle?R.string.queue_shuffled:R.string.up_next;keys.add("label:"+next);rowsOf.add(new int[]{-1,next});
+        for(int i=at+1;i<Math.min(queue.size(),at+81);i++){keys.add("next:"+i+":"+queue.get(i).key());rowsOf.add(new int[]{i,0});}
+        Set<String> wanted=new HashSet<>(keys);Map<String,View> standing=new HashMap<>();
+        for(int i=box.getChildCount()-1;i>=0;i--){View row=box.getChildAt(i);Object k=row.getTag();if(!(k instanceof String)||!wanted.contains(k)||standing.containsKey(k))box.removeViewAt(i);else standing.put((String)k,row);}
+        boolean fresh=standing.isEmpty();View last=null;
+        for(int i=0;i<keys.size();i++){
+            String k=keys.get(i);View row=i<box.getChildCount()?box.getChildAt(i):null;
+            if(row==null||!k.equals(row.getTag())){
+                row=standing.get(k);int[] of=rowsOf.get(i);
+                if(row!=null)box.removeView(row);
+                else{row=of[0]<0?queueLabel(box,of[1]):queueRow(box,queue.get(of[0]),of[0],of[1]==2,highlight);if(of[1]==1)row.setAlpha(0.55f);row.setTag(k);}
+                box.addView(row,i);
+            }
+            if(rowsOf.get(i)[1]==1&&rowsOf.get(i)[0]>=0)last=row;
+        }
+        while(box.getChildCount()>keys.size())box.removeViewAt(box.getChildCount()-1);
+        // The queue rests with the song before the one playing at its top. It is put there when it opens, and again
+        // after a song ends if it was still resting there; once scrolled elsewhere it stays where it was left.
+        Object rested=holder.getTag();boolean follow=fresh||!(rested instanceof Integer)||Math.abs(holder.getScrollY()-(Integer)rested)<dp(6);
         // The rows have no place until they are laid out: the queue is put where it rests once they have.
-        View pin=last;box.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){@Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
-            box.removeOnLayoutChangeListener(this);holder.post(()->holder.scrollTo(0,pin==null||pin.getParent()!=box?0:pin.getTop()));}});
+        View pin=last;if(follow)box.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){@Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+            box.removeOnLayoutChangeListener(this);holder.post(()->{holder.scrollTo(0,pin==null||pin.getParent()!=box?0:pin.getTop());holder.setTag(holder.getScrollY());});}});
         return drawn;
     }
-    private void queueLabel(LinearLayout box,int label){TextView t=text(getString(label),11,box==wideQueue?NIGHT_MUTED:MUTED);t.setTypeface(interBold);t.setPadding(dp(8),dp(14),0,dp(6));box.addView(t);}
-    private View queueRow(LinearLayout box,List<Track> queue,int index,boolean current,int highlight){
-        Track track=queue.get(index);
+    private View queueLabel(LinearLayout box,int label){TextView t=text(getString(label),11,box==wideQueue?NIGHT_MUTED:MUTED);t.setTypeface(interBold);t.setPadding(dp(8),dp(14),0,dp(6));return t;}
+    private View queueRow(LinearLayout box,Track track,int index,boolean current,int highlight){
         // A row of the history is drawn faint. Nothing in a row lies over anything else, and saying so lets the
         // faintness go on each part as it is drawn, instead of the row being drawn aside and blended in every frame.
         LinearLayout row=new LinearLayout(this){@Override public boolean hasOverlappingRendering(){return false;}};row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(8),dp(5));
@@ -2300,8 +2319,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TextView artist=text(track.artist,12,box==wideQueue?NIGHT_MUTED:MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);names.addView(artist);
         row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         row.setClickable(true);row.setFocusable(true);row.setBackground(current&&(box==sideQueue||box==sheetQueue)?round(ROW_ACTIVE,6):selectable());row.setContentDescription(track.title+"，"+track.artist);
-        row.setOnClickListener(v->{if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}PlaybackService.play(this,queue,index);});
-        box.addView(row,new LinearLayout.LayoutParams(-1,-2));return row;
+        // A row outlives the queue it was drawn from, which may have grown since: the song is looked up in the queue as it stands.
+        row.setOnClickListener(v->{if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}
+            List<Track> live=PlaybackService.queue();int to=index<live.size()&&live.get(index).key().equals(track.key())?index:-1;
+            for(int i=0;to<0&&i<live.size();i++)if(live.get(i).key().equals(track.key()))to=i;
+            if(to<0)return;
+            // A song picked from the queue is one to be shown: the queue goes to it, wherever it had been scrolled to.
+            if(box.getParent() instanceof ScrollView)((ScrollView)box.getParent()).setTag(null);
+            PlaybackService.play(this,live,to);});
+        row.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));return row;
     }
     private void importMusic(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)
