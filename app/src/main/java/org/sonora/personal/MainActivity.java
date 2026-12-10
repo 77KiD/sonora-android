@@ -390,7 +390,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         rows.addView(rule(ROW_BORDER));
         Track playing=PlaybackService.current;
         int limit=Math.min(tracks.size(),600);
-        for(int i=0;i<limit;i++){
+        lazily("table",limit,1,40,i->{
             int index=i;Track track=tracks.get(i);boolean current=playing!=null&&playing.key().equals(track.key());
             LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(7),dp(4),dp(7));
             TextView number=text(String.valueOf(i+1),12,current?TEXT:MUTED);number.setGravity(Gravity.CENTER);row.addView(number,new LinearLayout.LayoutParams(dp(30),-2));
@@ -409,7 +409,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             row.setClickable(true);row.setFocusable(true);row.setContentDescription(track.title+"，"+track.artist);
             if(current)row.setBackground(round(ROW_ACTIVE,6));else row.setBackground(selectable());
             row.setOnClickListener(v->play(index));row.setOnLongClickListener(v->{trackMenu(track);return true;});rows.addView(row);
-        }
+        });
     }
     // ---- A service's own home page ------------------------------------------------------------------
     /** Each service's home page as the service itself lays it out, kept for half an hour. */
@@ -702,7 +702,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private static String firstArtist(Track t){String a=t.artist.trim();int comma=a.indexOf(", ");return comma>0?a.substring(0,comma):a;}
     private void openDetail(String kind,String title,String metaPrefix,Track cover,String address,List<Track> tracks){
-        if(!page.equals("detail"))returnPage=page;request++;page="detail";detailKind=kind;detailTitle=title;detailMeta=metaPrefix;detailCover=cover;detailArtwork=address;results=new ArrayList<>(tracks);
+        if(!page.equals("detail"))returnPage=page;request++;gridOf="";page="detail";detailKind=kind;detailTitle=title;detailMeta=metaPrefix;detailCover=cover;detailArtwork=address;results=new ArrayList<>(tracks);
         searchNotice="";drawTabs();drawActions();showRows();scroll.scrollTo(0,0);
     }
     private static final List<String> REMEMBERED=Arrays.asList("home","history","songs","favorites","albums","artists","playlists");
@@ -735,27 +735,27 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** How wide the page column is, sideways. */
     private int pageWidth(){return getResources().getDisplayMetrics().widthPixels-(sideOpen()?dp(SIDE_WIDTH):0)-(queueOpen()?dp(QUEUE_WIDTH):0);}
-    /** What adds the next rows of a long grid, when there are more; and how far the grid last shown had been built. */
+    /** What adds the next rows of a long list, when there are more; and how far the list last shown had been built. */
     private Runnable more;private String gridOf="";private int gridBuilt;
-    /** A long grid is built as it is scrolled to: a couple of screens of cards first, more as the end comes near.
-     *  Drawn again in place, it is built as far as it had been, so the page stays where it was. */
-    private void grid(int count,java.util.function.IntFunction<View> make,int columns){
-        String key=page+"|"+source+"|"+columns+"|"+count;int batch=columns*6,first=key.equals(gridOf)?Math.max(batch*2,gridBuilt):batch*2;gridOf=key;
+    /** A long list is built as it is scrolled to: a couple of screens of it first, more as the end comes near.
+     *  Drawn again in place, it is built as far as it had been, so the page stays where it was.
+     *  `add` builds the row that starts at the item it is given; a row holds `step` items. */
+    private void lazily(String shape,int count,int step,int batch,java.util.function.IntConsumer add){
+        String key=page+"|"+source+"|"+shape+"|"+count;int first=key.equals(gridOf)?Math.max(batch*2,gridBuilt):batch*2;gridOf=key;
         int[] built={0};
-        Runnable add=()->{
-            int to=Math.min(count,built[0]+batch);
-            for(int i=built[0];i<to;i+=columns){
-                LinearLayout line=horizontal();line.setPadding(0,dp(4),0,dp(4));
-                for(int c=0;c<columns;c++){
-                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(c>0)lp.leftMargin=dp(12);
-                    line.addView(i+c<count?make.apply(i+c):new View(this),lp);
-                }
-                rows.addView(line);
+        Runnable next=()->{int to=Math.min(count,built[0]+batch);for(int i=built[0];i<to;i+=step)add.accept(i);built[0]=to;gridBuilt=to;};
+        do next.run();while(built[0]<count&&built[0]<first);
+        more=()->{if(built[0]<count)next.run();};
+    }
+    private void grid(int count,java.util.function.IntFunction<View> make,int columns){
+        lazily("grid"+columns,count,columns,columns*6,i->{
+            LinearLayout line=horizontal();line.setPadding(0,dp(4),0,dp(4));
+            for(int c=0;c<columns;c++){
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(c>0)lp.leftMargin=dp(12);
+                line.addView(i+c<count?make.apply(i+c):new View(this),lp);
             }
-            built[0]=to;gridBuilt=to;
-        };
-        do add.run();while(built[0]<count&&built[0]<first);
-        more=()->{if(built[0]<count)add.run();};
+            rows.addView(line);
+        });
     }
     private void grid(List<View> cards,int columns,int height){
         for(int i=0;i<cards.size();i+=columns){
@@ -2443,6 +2443,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(remoteAsked||SpotifyRemote.authorized(this)||!SpotifyWeb.ready(this))return;
         main.postDelayed(()->{if(alive&&foreground&&!remoteAsked){remoteAsked=true;SpotifyRemote.authorize(this);}},1500);
     }
+    // Out of sight, nothing is drawn: the service stops telling the window of every half second, the lyrics stop
+    // following, and the covers kept for a quick redraw are let go.
+    @Override protected void onStart(){super.onStart();PlaybackService.watched=true;updatePlayer();if(wide!=null){main.removeCallbacks(lyricTick);main.post(lyricTick);}}
+    @Override protected void onStop(){PlaybackService.watched=false;main.removeCallbacks(lyricTick);super.onStop();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=TRIM_MEMORY_UI_HIDDEN)Artwork.trim();}
     @Override protected void onPause(){foreground=false;leaveDesktop();PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
     @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")){goBack();return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}

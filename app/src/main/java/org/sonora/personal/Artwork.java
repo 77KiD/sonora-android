@@ -34,6 +34,8 @@ final class Artwork {
     static void url(Context context,ImageView image,String address,Executor worker){
         image.setTag(R.id.artwork_key,address);fetch(context,image,"url:"+address,worker,()->download(context,address));
     }
+    /** Lets go of the pictures kept for a quick redraw; the ones on screen stay with their views. */
+    static void trim(){CACHE.evictAll();}
     private interface Source{byte[] read()throws Exception;}
     private static void fetch(Context context,ImageView image,String key,Executor worker,Source source){
         image.setTag(key);

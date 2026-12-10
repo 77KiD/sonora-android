@@ -156,6 +156,11 @@ public final class PlaybackService extends Service {
         getSharedPreferences("playback",0).edit().putString("key",current.key()).putLong("position",position).apply();
     }
     private long readyChecked;private boolean readyPending;
+    /** Whether Sonora's window is on screen, and whether the screen is on: with nobody looking, the half-second tick
+     *  keeps its time but tells neither the window nor the home screen widget. */
+    static volatile boolean watched;private volatile boolean lit=true;
+    private final BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
+        lit=Intent.ACTION_SCREEN_ON.equals(i.getAction());if(lit)SonoraWidget.update(PlaybackService.this);}};
     private final BroadcastReceiver unplugged=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pause();}};
 
     static void play(Context context,List<Track> tracks,int index){
@@ -230,6 +235,9 @@ public final class PlaybackService extends Service {
             @Override public void onSeekTo(long p){seekTo(p);}
             @Override public void onStop(){stopSelf();}
         },main);session.setActive(true);
+        lit=((PowerManager)getSystemService(POWER_SERVICE)).isInteractive();
+        IntentFilter onOff=new IntentFilter(Intent.ACTION_SCREEN_ON);onOff.addAction(Intent.ACTION_SCREEN_OFF);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,onOff,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screen,onOff);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(unplugged,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(unplugged,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         // The page is made when a song first needs it: most YouTube songs play as sound alone and never do.
@@ -896,7 +904,8 @@ public final class PlaybackService extends Service {
         // down. While a song plays, the system's media controls run the clock themselves and hear of it now and then.
         if(playing||loading||skipping){
             if(tickNow-sessionAt>=5000){sessionAt=tickNow;updateSession();}
-            sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.update(PlaybackService.this);
+            if(watched)sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));
+            if(lit)SonoraWidget.update(PlaybackService.this);
         }
         main.postDelayed(this,playing||loading||skipping?500:3000);
     }};
@@ -1008,7 +1017,7 @@ public final class PlaybackService extends Service {
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
         savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();
-        releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
+        releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
     }
