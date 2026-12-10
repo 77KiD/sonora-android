@@ -41,15 +41,18 @@ final class WebMusic {
     private static final class Answer{int code;String text;Map<String,List<String>> headers;}
     private static String enc(String text)throws Exception{return URLEncoder.encode(text,"UTF-8");}
     /** One https call that answers with its status, body and headers whatever the status is. */
-    private static Answer call(String url,String body,Map<String,String> headers)throws Exception{
+    private static Answer call(String url,String body,Map<String,String> headers)throws Exception{return call(body==null?"GET":"POST",url,body,headers);}
+    /** One request by the method named. A POST that says nothing still sends a body, an empty one. */
+    private static Answer call(String method,String url,String body,Map<String,String> headers)throws Exception{
         URI uri=URI.create(url);if(!"https".equals(uri.getScheme()))throw new IllegalArgumentException("address");
         HttpURLConnection connection=(HttpURLConnection)uri.toURL().openConnection();
         connection.setConnectTimeout(12000);connection.setReadTimeout(30000);
         for(var header:headers.entrySet())connection.setRequestProperty(header.getKey(),header.getValue());
         try{
-            if(body!=null){
-                connection.setRequestMethod("POST");connection.setDoOutput(true);
-                byte[] bytes=body.getBytes(StandardCharsets.UTF_8);connection.setFixedLengthStreamingMode(bytes.length);
+            connection.setRequestMethod(method);
+            if(body!=null||method.equals("POST")){
+                connection.setDoOutput(true);
+                byte[] bytes=(body==null?"":body).getBytes(StandardCharsets.UTF_8);connection.setFixedLengthStreamingMode(bytes.length);
                 try(var out=connection.getOutputStream()){out.write(bytes);}
             }
             Answer answer=new Answer();answer.code=connection.getResponseCode();answer.headers=connection.getHeaderFields();
@@ -474,6 +477,32 @@ final class WebMusic {
             if(got.code>=400)throw new IOException("HTTP "+got.code);
             return new JSONObject(got.text);
         }
+    }
+    /** A change to the account, sent once: a write is never repeated on its own. Neither answer has a body. */
+    private static void appleWrite(Context context,String method,String path)throws Exception{
+        for(int attempt=0;;attempt++){
+            String[] tokens=appleTokens(context);String token=tokens[0],account=tokens[1];
+            Map<String,String> headers=new HashMap<>();headers.put("Authorization","Bearer "+token);headers.put("Music-User-Token",account);
+            headers.put("Origin",APPLE_PAGE);headers.put("Referer",APPLE_PAGE+"/");headers.put("User-Agent",SAFARI);headers.put("Accept","application/json");
+            Answer got=call(method,APPLE_API+path,null,headers);
+            // A public token Apple has stopped taking is read off the page again, once.
+            if(got.code==401&&attempt==0){synchronized(APPLE){if(token.equals(bearer))bearer=null;}continue;}
+            if(got.code==401||got.code==403)throw new IOException("rejected");
+            if(got.code==404)throw new IOException("missing");
+            if(got.code>=400)throw new IOException("HTTP "+got.code);
+            return;
+        }
+    }
+    /**
+     * Makes a song a favorite on its service, or no longer one, as the desktop does. Deezer keeps favorites in the
+     * profile's loved songs. Apple Music stars the song, and a catalog song is added to the library first, as Apple
+     * Music itself does when its Add Favorite Songs setting is on; taking the star away leaves the library alone.
+     */
+    static void favorite(Context context,Track track,boolean on)throws Exception{
+        if(track.source.equals("deezer")){gateway(context,on?"favorite_song.add":"favorite_song.remove",new JSONObject().put("SNG_ID",track.id));return;}
+        boolean own=mine(track.id);
+        if(on&&!own)appleWrite(context,"POST","/me/library?"+enc("ids[songs]")+"="+enc(track.id));
+        appleWrite(context,on?"POST":"DELETE","/me/favorites?"+enc(own?"ids[library-songs]":"ids[songs]")+"="+enc(track.id));
     }
     private static JSONObject appleFirst(JSONObject answer){JSONArray data=answer.optJSONArray("data");return data==null?null:data.optJSONObject(0);}
     private static String storefront(Context context)throws Exception{

@@ -289,6 +289,11 @@
     <string name="song_info_loudness">响度：%1$s LUFS</string>
     <string name="song_info_explicit">含有不雅歌词</string>
     <string name="preview_playing">试听片段</string>
+    <string name="avatar_custom">自定义头像</string>
+    <string name="avatar_pick">从相册选择</string>
+    <string name="avatar_file">从文件选择</string>
+    <string name="avatar_remove">移除头像</string>
+    <string name="avatar_failed">无法使用这张图片。</string>
     <string name="quality_hires">Hi-Res 高解析（仅 Tidal）</string>
     <string name="quality_lossless">无损</string>
     <string name="quality_high">高</string>

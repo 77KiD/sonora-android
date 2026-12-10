@@ -28,7 +28,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private boolean lightTheme;
     private Map<String,Integer> palette=new HashMap<>();
     private Typeface inter,interBold;
-    private static final int IMPORT=10,PERMISSION=11,IMPORT_FOLDER=13,DELETE_FILE=14,RETAG=15,EXPORT_M3U=16,IMPORT_M3U=17;
+    private static final int IMPORT=10,PERMISSION=11,IMPORT_FOLDER=13,DELETE_FILE=14,RETAG=15,EXPORT_M3U=16,IMPORT_M3U=17,AVATAR=18;
     private final ExecutorService io=Executors.newFixedThreadPool(3);
     private final Handler main=new Handler(Looper.getMainLooper());
     private final List<Track> visible=new ArrayList<>();
@@ -139,7 +139,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(landscape)header.addView(icon("search",R.string.search,this::openSearch));
         // The remote for the computer sits by the account button once a computer is paired.
         desktopKey=icon("monitor",R.string.desktop_remote,this::desktopRemote);desktopKey.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);header.addView(desktopKey);
-        Glyph user=icon("user",R.string.accounts,()->{});user.setOnClickListener(this::accountMenu);header.addView(user);
+        Glyph user=icon("user",R.string.accounts,()->{});user.setOnClickListener(this::accountMenu);header.addView(user);userIcon=user;user.picture=avatar();
         header.addView(icon("queue",R.string.queue,()->{if(landscape)toggleQueue();else showQueue();}));root.addView(header,new LinearLayout.LayoutParams(-1,dp(landscape?44:52)));
         root.addView(rule(BORDER));
         subtitle=text("",12,MUTED);subtitle.setPadding(dp(18),dp(8),dp(18),dp(8));subtitle.setBackgroundColor(CARD);subtitle.setVisibility(View.GONE);
@@ -1577,6 +1577,65 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void accounts(){open("accounts");}
     /** The desktop's account menu: each service under its own mark, the one whose music shows ticked, then the
      *  accounts and the settings, each set apart by a rule. */
+    // ---- The listener's own picture, shown in place of the account icon.
+    private Glyph userIcon;private Bitmap avatarPicture;private boolean avatarRead;
+    private java.io.File avatarFile(){return new java.io.File(getFilesDir(),"avatar.jpg");}
+    /** The picture chosen, or null when the plain icon stands. It is small and read once. */
+    private Bitmap avatar(){
+        if(!avatarRead){avatarRead=true;java.io.File file=avatarFile();avatarPicture=file.isFile()?BitmapFactory.decodeFile(file.getPath()):null;}
+        return avatarPicture;
+    }
+    private void avatarChanged(Bitmap picture){avatarPicture=picture;avatarRead=true;if(userIcon!=null){userIcon.picture=picture;userIcon.invalidate();}if(page.equals("accounts"))showRows();}
+    private void avatarActions(){
+        List<Integer> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+        // The phone's own picture chooser, which shows the gallery and asks for no permission; before Android 13 the
+        // gallery app is asked instead. The file chooser stays for a picture that is kept somewhere else.
+        labels.add(R.string.avatar_pick);actions.add(()->{
+            Intent gallery=android.os.Build.VERSION.SDK_INT>=33?new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                :new Intent(Intent.ACTION_PICK,android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            try{startActivityForResult(gallery,AVATAR);}
+            catch(Exception none){
+                try{startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),AVATAR);}
+                catch(Exception neither){toast(R.string.avatar_failed);}
+            }
+        });
+        labels.add(R.string.avatar_file);actions.add(()->{
+            try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),AVATAR);}
+            catch(Exception none){toast(R.string.avatar_failed);}
+        });
+        if(avatar()!=null){labels.add(R.string.avatar_remove);actions.add(()->{if(!avatarFile().delete()&&avatarFile().exists()){toast(R.string.avatar_failed);return;}avatarChanged(null);});}
+        choose(R.string.avatar_custom,labels,actions);
+    }
+    /** Reads the picture chosen, keeps its middle as a square of 256 pixels in the app's own files, and shows it. Nothing else of it is kept. */
+    private void avatarPicked(android.net.Uri uri){
+        io.execute(()->{
+            Bitmap square=null;
+            try{
+                final int SIDE=256;Bitmap read;
+                if(android.os.Build.VERSION.SDK_INT>=28)read=android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(getContentResolver(),uri),(decoder,info,from)->{
+                    // The decoder turns the picture the way it was taken and shrinks it as it reads, so a large photo costs little memory.
+                    decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                    float scale=Math.min(1f,SIDE/(float)Math.max(1,Math.min(w,h)));decoder.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+                });
+                else{
+                    BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                    try(java.io.InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,bounds);}
+                    BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;
+                    while(Math.min(bounds.outWidth,bounds.outHeight)/(options.inSampleSize*2)>=SIDE)options.inSampleSize*=2;
+                    try(java.io.InputStream in=getContentResolver().openInputStream(uri)){read=BitmapFactory.decodeStream(in,null,options);}
+                }
+                if(read==null)throw new java.io.IOException("unreadable");
+                int side=Math.min(read.getWidth(),read.getHeight());
+                Bitmap middle=Bitmap.createBitmap(read,(read.getWidth()-side)/2,(read.getHeight()-side)/2,side,side);
+                square=side==SIDE?middle:Bitmap.createScaledBitmap(middle,SIDE,SIDE,true);
+                java.io.File part=new java.io.File(getFilesDir(),"avatar.part");
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(part)){if(!square.compress(Bitmap.CompressFormat.JPEG,90,out))throw new java.io.IOException("unwritten");}
+                if(!part.renameTo(avatarFile())){part.delete();throw new java.io.IOException("unkept");}
+            }catch(Throwable failed){android.util.Log.w("Sonora","avatar "+failed.getClass().getSimpleName());square=null;}
+            Bitmap picture=square;
+            main.post(()->{if(!alive)return;if(picture==null)toast(R.string.avatar_failed);else avatarChanged(picture);});
+        });
+    }
     private void accountMenu(View anchor){
         LinearLayout list=vertical();android.widget.PopupWindow window=menuWindow(list);
         String[] ids={"all","youtube","spotify","local"};int[] labels={R.string.all_sources,R.string.youtube,R.string.spotify,R.string.local};
@@ -1588,6 +1647,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))list.addView(menuRow(brandMark(kind),brandColor(kind),getString(MediaServer.label(kind)),source.equals(kind),()->{window.dismiss();selectSource(kind);}));
         list.addView(menuRule());
         list.addView(menuRow(R.drawable.up_user,MUTED,getString(R.string.manage_accounts),false,()->{window.dismiss();open("accounts");}));
+        list.addView(menuRow(R.drawable.up_image,MUTED,getString(R.string.avatar_custom),false,()->{window.dismiss();avatarActions();}));
         list.addView(menuRule());
         list.addView(menuRow(R.drawable.up_settings,MUTED,getString(R.string.settings),false,()->{window.dismiss();open("settings");}));
         window.showAsDropDown(anchor,0,dp(6),Gravity.END);
@@ -1616,7 +1676,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         String name=youtube.ready?youtube.name():null;
         if(name!=null&&!name.isEmpty()){
             LinearLayout who=horizontal();who.setGravity(Gravity.CENTER_VERTICAL);who.setPadding(0,dp(8),0,dp(16));
-            ImageView face=placeholder("user");face.setBackground(round(MUTED_BG,999));who.addView(face,new LinearLayout.LayoutParams(dp(52),dp(52)));
+            ImageView face=placeholder("user");face.setBackground(round(MUTED_BG,999));
+            if(avatar()!=null){face.setImageBitmap(avatar());face.setPadding(0,0,0,0);face.setScaleType(ImageView.ScaleType.CENTER_CROP);face.setClipToOutline(true);}
+            face.setContentDescription(getString(R.string.avatar_custom));face.setClickable(true);face.setFocusable(true);face.setOnClickListener(v->avatarActions());
+            who.addView(face,new LinearLayout.LayoutParams(dp(52),dp(52)));
             LinearLayout names=vertical();names.setPadding(dp(14),0,0,0);
             TextView title=text(name,18,TEXT);title.setTypeface(interBold);names.addView(title);
             TextView line=text(getString(R.string.youtube),12,MUTED);line.setPadding(0,dp(4),0,0);names.addView(line);
@@ -3323,6 +3386,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
+        if(code==AVATAR){if(result==RESULT_OK&&data!=null&&data.getData()!=null)avatarPicked(data.getData());return;}
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
         if(code==992){if(result==RESULT_OK){getSharedPreferences("youtube_library",0).edit().remove("synced_at").apply();restoreYouTube();}return;}
         if(code==993){
@@ -3511,12 +3575,21 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private static final class Square extends FrameLayout{Square(Context c){super(c);}@Override protected void onMeasure(int w,int h){super.onMeasure(w,w);}}
     /** Consistent scalable vector controls, with touch targets and announced button names. */
     private final class Glyph extends View {
-        String kind;boolean active=false,single=false,filled=false,night=false;int tint=0;String rendered="";android.graphics.drawable.Drawable drawable;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        String kind;boolean active=false,single=false,filled=false,night=false;int tint=0;String rendered="";Bitmap picture;private Bitmap shaded;private Matrix fit;android.graphics.drawable.Drawable drawable;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         Glyph(String kind){super(MainActivity.this);this.kind=kind;}
         @Override public CharSequence getAccessibilityClassName(){return "android.widget.Button";}
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();night=false;for(android.view.ViewParent up=getParent();up!=null;up=up.getParent())if(up==wide&&wide!=null){night=true;break;}}
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c);String key=single&&kind.equals("repeat")?"repeat_one":kind;
+            super.onDraw(c);
+            if(picture!=null){
+                // The listener's own picture, as a circle a little larger than the icon it stands for.
+                float r=dp(14),cx=getWidth()/2f,cy=getHeight()/2f;
+                if(shaded!=picture){shaded=picture;paint.setShader(new BitmapShader(picture,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP));}
+                if(fit==null)fit=new Matrix();float scale=2*r/Math.max(1,Math.min(picture.getWidth(),picture.getHeight()));fit.setScale(scale,scale);fit.postTranslate(cx-picture.getWidth()*scale/2f,cy-picture.getHeight()*scale/2f);
+                paint.getShader().setLocalMatrix(fit);c.drawCircle(cx,cy,r,paint);return;
+            }
+            if(shaded!=null){shaded=null;paint.setShader(null);}
+            String key=single&&kind.equals("repeat")?"repeat_one":kind;
             if(!rendered.equals(key)){drawable=getDrawable(glyphResource(key)).mutate();rendered=key;}
             int size=dp(filled?22:20),left=(getWidth()-size)/2,top=(getHeight()-size)/2;
             if(filled){paint.setColor(PRIMARY);float r=Math.min(getWidth(),getHeight())/2f;c.drawCircle(getWidth()/2f,getHeight()/2f,r,paint);drawable.setTint(ON_PRIMARY);}

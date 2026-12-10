@@ -289,6 +289,11 @@
     <string name="song_info_loudness">ラウドネス：%1$s LUFS</string>
     <string name="song_info_explicit">露骨な歌詞を含みます</string>
     <string name="preview_playing">プレビュー</string>
+    <string name="avatar_custom">アイコンを変更</string>
+    <string name="avatar_pick">ギャラリーから選ぶ</string>
+    <string name="avatar_file">ファイルから選ぶ</string>
+    <string name="avatar_remove">画像を削除</string>
+    <string name="avatar_failed">この画像は使用できません。</string>
     <string name="quality_hires">ハイレゾ（Tidal のみ）</string>
     <string name="quality_lossless">ロスレス</string>
     <string name="quality_high">高</string>

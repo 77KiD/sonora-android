@@ -11,8 +11,8 @@
 | YouTube Music | App 內的 Google 網站 | 純音訊，或影片（WebView） | 可（按讚） | 否 | 可 |
 | Spotify | 自己的 Client ID，見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md) | 手機上的 Spotify App（App Remote） | 可 | 可 | 否 |
 | TIDAL | 裝置代碼登入 | 單一 FLAC／AAC 檔，或 Hi-Res 的 DASH 分段 | 可 | 否 | 否 |
-| Apple Music | App 內的 Apple 網站 | 完整歌曲經手機本身的 Widevine；不可用時播 30 秒試聽 | 否 | 否 | 否 |
-| Deezer | App 內的 Deezer 網站 | 只有服務提供的 30 秒試聽 | 否 | 否 | 否 |
+| Apple Music | App 內的 Apple 網站 | 完整歌曲經手機本身的 Widevine；不可用時播 30 秒試聽 | 可 | 否 | 否 |
+| Deezer | App 內的 Deezer 網站 | 只有服務提供的 30 秒試聽 | 可 | 否 | 否 |
 | Jellyfin／Plex／Subsonic | 自己伺服器的帳號（Plex 另可用 PIN） | 原始檔或轉碼 | 可 | 可 | 可 |
 | 本機音樂 | 無 | 檔案 | 不適用 | 可（含 M3U 匯入匯出） | 不適用 |
 | 網路電台 | 無 | 串流 | 不適用 | 不適用 | 否 |

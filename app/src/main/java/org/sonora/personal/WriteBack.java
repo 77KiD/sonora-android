@@ -8,7 +8,7 @@ import java.util.concurrent.Executors;
 
 /**
  * What the listener does in Sonora, told to the service the song is from: a favorite, a song begun, a song heard
- * to its end. A favorite is told to Spotify, Tidal, YouTube Music and the listener's own servers; a song begun or
+ * to its end. A favorite is told to Spotify, Tidal, YouTube Music, Deezer, Apple Music and the listener's own servers; a song begun or
  * heard only to the servers, which count plays. Each is sent in the order it happened, off the main thread. What Sonora itself keeps is never undone
  * because a service did not answer: a favorite or a song heard that could not be told for want of a network is
  * kept and told again later, and one the service refuses is logged and dropped.
@@ -22,12 +22,12 @@ final class WriteBack {
     private static volatile boolean waiting=true;
     private static long triedAt;
 
-    private static boolean told(String source){return source.equals("spotify")||source.equals("tidal")||source.equals("youtube")||MediaServer.own(source);}
+    private static boolean told(String source){return source.equals("spotify")||source.equals("tidal")||source.equals("youtube")||WebAccount.is(source)||MediaServer.own(source);}
     private static boolean ready(Context app,String source){return source.equals("spotify")?SpotifyWeb.ready(app):source.equals("youtube")?YouTubeAccount.signedIn(app):MediaServer.ready(app,source);}
     /** Sends one telling. A service that is signed out is told nothing, and that is not a failure. */
     private static void send(Context app,String what,Track track,boolean on,long length)throws Exception{
         if(!ready(app,track.source))return;
-        if(what.equals("favorite")){if(track.source.equals("spotify"))SpotifyWeb.saved(app,track.id,on);else if(track.source.equals("youtube"))YouTubeAccount.rate(track.id,on);else MediaServer.favorite(app,track,on);}
+        if(what.equals("favorite")){if(track.source.equals("spotify"))SpotifyWeb.saved(app,track.id,on);else if(track.source.equals("youtube"))YouTubeAccount.rate(track.id,on);else if(WebAccount.is(track.source))WebMusic.favorite(app,track,on);else MediaServer.favorite(app,track,on);}
         else MediaServer.played(app,track,what.equals("finished"),length);
     }
     /** Whether a failure is the network's, or the service's of the moment, so that the same telling may go through later. */

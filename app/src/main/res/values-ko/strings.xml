@@ -289,6 +289,11 @@
     <string name="song_info_loudness">음량: %1$s LUFS</string>
     <string name="song_info_explicit">수위 높은 가사 포함</string>
     <string name="preview_playing">미리듣기</string>
+    <string name="avatar_custom">프로필 사진 설정</string>
+    <string name="avatar_pick">갤러리에서 선택</string>
+    <string name="avatar_file">파일에서 선택</string>
+    <string name="avatar_remove">사진 제거</string>
+    <string name="avatar_failed">이 사진은 사용할 수 없습니다.</string>
     <string name="quality_hires">고해상도(Tidal 전용)</string>
     <string name="quality_lossless">무손실</string>
     <string name="quality_high">높음</string>

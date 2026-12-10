@@ -299,6 +299,11 @@
     <string name="song_info_loudness">Loudness %1$s LUFS</string>
     <string name="song_info_explicit">Explicit lyrics</string>
     <string name="preview_playing">Preview</string>
+    <string name="avatar_custom">Custom picture</string>
+    <string name="avatar_pick">Choose from the gallery</string>
+    <string name="avatar_file">Choose a file</string>
+    <string name="avatar_remove">Remove the picture</string>
+    <string name="avatar_failed">That picture could not be used.</string>
     <string name="quality_hires">Hi-Res (Tidal only)</string>
     <string name="quality_lossless">Lossless</string>
     <string name="quality_high">High</string>

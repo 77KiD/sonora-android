@@ -289,6 +289,11 @@
     <string name="song_info_loudness">Sonoridad: %1$s LUFS</string>
     <string name="song_info_explicit">Letra explícita</string>
     <string name="preview_playing">Vista previa</string>
+    <string name="avatar_custom">Imagen personalizada</string>
+    <string name="avatar_pick">Elegir de la galería</string>
+    <string name="avatar_file">Elegir un archivo</string>
+    <string name="avatar_remove">Quitar la imagen</string>
+    <string name="avatar_failed">No se pudo usar esa imagen.</string>
     <string name="quality_hires">Alta resolución (solo Tidal)</string>
     <string name="quality_lossless">Sin pérdida</string>
     <string name="quality_high">Alta</string>
