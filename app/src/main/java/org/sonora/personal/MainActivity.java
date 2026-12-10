@@ -295,6 +295,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Whether each account was signed in when the page was last drawn. */
     private boolean drawnSpotify,drawnYouTube;
     private void showRows(){
+        long began=System.nanoTime();drawRows();long took=(System.nanoTime()-began)/1000000;
+        // A page is drawn whole each time; one that takes long enough to be felt says so.
+        if(took>=50)android.util.Log.d("Sonora","page "+page+" drawn in "+took+"ms");
+    }
+    private void drawRows(){
         if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         switch(page){
@@ -2560,12 +2565,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(youtubeBusy)return;youtubeBusy=true;
         loadPlaylists();
         io.execute(()->{boolean success=false;try{youtube.restore();success=youtube.ready;}catch(Exception e){SyncDiagnostics.record(this,"youtube","restore",SyncDiagnostics.code(e),-1);}boolean restored=success;
-            main.post(()->{youtubeBusy=false;if(alive){drawActions();if(restored)syncYouTube();}});
+            main.post(()->{youtubeBusy=false;if(alive){drawActions();if(restored&&!syncedLately("youtube"))syncYouTube();}});
         });
     }
     private void loadPlaylists(){
         playlists=new JSONArray();
         for(String provider:new String[]{"spotify","youtube","applemusic","tidal","deezer","jellyfin","plex","subsonic","local"})try{JSONArray lists=new JSONArray(getSharedPreferences(provider+"_library",0).getString("playlists","[]"));for(int i=0;i<lists.length();i++)playlists.put(lists.getJSONObject(i));}catch(Exception ignored){}
+    }
+    /** Whether a service's library was read in full a short while ago, so that opening the app again does not read it all once more. */
+    private boolean syncedLately(String provider){
+        long at=getSharedPreferences(provider+"_library",0).getLong("synced_at",0),now=System.currentTimeMillis();
+        boolean lately=at>0&&now>=at&&now-at<15*60*1000L;
+        if(lately)android.util.Log.d("Sonora",provider+" library read "+(now-at)/60000+" minutes ago, not read again");
+        return lately;
     }
     private void syncSpotify(){if(spotifyBusy||!account.ready||account.busy)return;spotifyBusy=true;syncProvider(true);}
     private void syncYouTube(){if(youtubeBusy||!youtube.ready)return;youtubeBusy=true;syncProvider(false);}
@@ -2592,6 +2604,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     String status=String.join("\n",outcome);getSharedPreferences(provider+"_library",0).edit().putString("sync_status",status).apply();
                     // Successful syncs stay quiet, like the desktop; only failures stay on screen.
                     searchNotice=!partFailed[0]?"":getString(sourceLabel(provider))+"\n"+status;
+                    if(remaining[0]==0&&!partFailed[0])getSharedPreferences(provider+"_library",0).edit().putLong("synced_at",System.currentTimeMillis()).apply();
                     if(remaining[0]==0||!searchNotice.isEmpty())drawActions();
                     // A sync that brought nothing new leaves the page as it is, unless it was drawn before the account was back.
                     boolean stale=fresh||code!=null||drawnSpotify!=account.ready||drawnYouTube!=youtube.ready||page.equals("accounts")||page.equals("settings")||playlists.length()==0;
@@ -3289,7 +3302,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         super.onActivityResult(code,result,data);
         if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
-        if(code==992){if(result==RESULT_OK)restoreYouTube();return;}
+        if(code==992){if(result==RESULT_OK){getSharedPreferences("youtube_library",0).edit().remove("synced_at").apply();restoreYouTube();}return;}
         if(code==993){
             forgetHome("applemusic");
             String kind=result==RESULT_OK&&data!=null?data.getStringExtra(WebLoginActivity.KIND):null;
@@ -3433,8 +3446,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         PlaybackService.playerSeen(false);
     }
     /** Signing in needs the Client ID of an app the user registered; without one, that is asked for first. */
-    private void loginSpotify(){if(account.web())account.login(this);else spotifyClient();}
-    @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
+    private void loginSpotify(){getSharedPreferences("spotify_library",0).edit().remove("synced_at").apply();if(account.web())account.login(this);else spotifyClient();}
+    @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;if(!syncedLately("spotify"))syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
