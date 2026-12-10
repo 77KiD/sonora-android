@@ -145,7 +145,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         subtitle=text("",12,MUTED);subtitle.setPadding(dp(18),dp(8),dp(18),dp(8));subtitle.setBackgroundColor(CARD);subtitle.setVisibility(View.GONE);
         videoPanel=vertical();videoPanel.setVisibility(View.GONE);videoPanel.setPadding(dp(16),dp(8),dp(16),dp(8));
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
-        scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{View inside=scroll.getChildAt(0);if(more!=null&&inside!=null&&inside.getHeight()-y-scroll.getHeight()<scroll.getHeight()*2)more.run();});
+        scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{View inside=scroll.getChildAt(0);if(more!=null&&inside!=null&&inside.getHeight()-y-scroll.getHeight()<scroll.getHeight()*2)more.run();if(tableWindow!=null)tableWindow.run();});
         rows=vertical();rows.setPadding(dp(16),dp(4),dp(16),dp(24));scroll.addView(rows);
         if(!landscape){
             root.addView(subtitle);root.addView(videoPanel);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -295,7 +295,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Whether each account was signed in when the page was last drawn. */
     private boolean drawnSpotify,drawnYouTube;
     private void showRows(){
-        if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
+        if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         switch(page){
             case "home"->homePage();
@@ -409,8 +409,35 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         visible.addAll(tracks);
         TextView count=text(getString(R.string.song_count,total),11,MUTED);count.setPadding(dp(4),dp(6),0,dp(6));rows.addView(count);
         rows.addView(rule(ROW_BORDER));
-        int limit=Math.min(tracks.size(),600);
-        lazily("table",limit,1,40,i->{
+        int many=tracks.size();if(many==0)return;
+        FrameLayout sheet=new FrameLayout(this);Map<Integer,Object[]> built=new HashMap<>();
+        // Every row is one line of title over one line of artist, so the first few give the height of them all.
+        int tall=dp(56);int width=View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels,View.MeasureSpec.EXACTLY);
+        for(int i=0;i<Math.min(3,many);i++){Object[] made=tableRow(tracks,i);built.put(i,made);((View)made[1]).measure(width,View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));tall=Math.max(tall,((View)made[1]).getMeasuredHeight());}
+        int height=tall;
+        for(Map.Entry<Integer,Object[]> made:built.entrySet()){FrameLayout.LayoutParams at=new FrameLayout.LayoutParams(-1,height);at.topMargin=made.getKey()*height;sheet.addView((View)made.getValue()[1],at);songRows.add(made.getValue());}
+        rows.addView(sheet,new LinearLayout.LayoutParams(-1,height*many));
+        // Rows are made as the page reaches them and let go once it has left them well behind, so a list of any
+        // length costs what a screenful of it costs.
+        Runnable window=()->{
+            if(sheet.getParent()==null)return;
+            int top=0;for(View v=sheet;v!=null&&v!=scroll;v=v.getParent() instanceof View?(View)v.getParent():null)top+=v.getTop();
+            int screen=scroll.getHeight()>0?scroll.getHeight():getResources().getDisplayMetrics().heightPixels,y=scroll.getScrollY()-top;
+            int from=Math.max(0,(y-screen)/height),to=Math.min(many-1,(y+screen*2)/height);
+            int keepFrom=Math.max(0,(y-screen*2)/height),keepTo=Math.min(many-1,(y+screen*3)/height);
+            for(Iterator<Map.Entry<Integer,Object[]>> all=built.entrySet().iterator();all.hasNext();){Map.Entry<Integer,Object[]> one=all.next();
+                if(one.getKey()<keepFrom||one.getKey()>keepTo){sheet.removeView((View)one.getValue()[1]);songRows.remove(one.getValue());all.remove();}}
+            for(int i=from;i<=to;i++)if(!built.containsKey(i)){Object[] made=tableRow(tracks,i);built.put(i,made);songRows.add(made);
+                FrameLayout.LayoutParams at=new FrameLayout.LayoutParams(-1,height);at.topMargin=i*height;sheet.addView((View)made[1],at);}
+        };
+        tableWindow=window;window.run();
+        // Where the sheet stands is known only once the page is laid out.
+        sheet.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(t!=ot||b!=ob)sheet.post(()->{if(tableWindow==window)window.run();});});
+        sheet.post(()->{if(tableWindow==window)window.run();});
+    }
+    private Runnable tableWindow;
+    /** One row of the table: what marks it as the song playing, then the row and the two texts the mark changes. */
+    private Object[] tableRow(List<Track> tracks,int i){
             int index=i;Track track=tracks.get(i);Track playing=PlaybackService.current;boolean current=playing!=null&&playing.key().equals(track.key());
             LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(7),dp(4),dp(7));
             TextView number=text(String.valueOf(i+1),12,current?TEXT:MUTED);number.setGravity(Gravity.CENTER);row.addView(number,new LinearLayout.LayoutParams(dp(30),-2));
@@ -428,9 +455,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             row.addView(heart,new LinearLayout.LayoutParams(dp(38),dp(38)));
             TextView length=text(track.duration>0?clock(track.duration):"",12,MUTED);length.setGravity(Gravity.END);length.setSingleLine(true);row.addView(length,new LinearLayout.LayoutParams(dp(46),-2));
             row.setClickable(true);row.setFocusable(true);row.setContentDescription(track.title+"，"+track.artist);
-            songRows.add(new Object[]{track.key(),row,number,title});markRow(row,number,title,current);
-            row.setOnClickListener(v->play(index));row.setOnLongClickListener(v->{trackMenu(track);return true;});rows.addView(row);
-        });
+            markRow(row,number,title,current);
+            row.setOnClickListener(v->play(index));row.setOnLongClickListener(v->{trackMenu(track);return true;});
+            return new Object[]{track.key(),row,number,title};
     }
     private void markRow(View row,TextView number,TextView title,boolean current){
         number.setTextColor(current?TEXT:MUTED);title.setTypeface(current?interBold:inter);row.setBackground(current?round(ROW_ACTIVE,6):selectable());
