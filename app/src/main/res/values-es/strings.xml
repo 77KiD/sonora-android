@@ -280,6 +280,15 @@
     <string name="cast_sent">Enviando a %1$s</string>
     <string name="cast_unavailable">Este teléfono no puede enviar: se necesitan los Servicios de Google Play.</string>
     <string name="cast_stop">Dejar de enviar</string>
+    <string name="deezer_profiles">Cambiar de perfil familiar</string>
+    <string name="deezer_profiles_none">Esta cuenta de Deezer no tiene otros perfiles familiares</string>
+    <string name="deezer_profile_failed">No se pudo cambiar a ese perfil</string>
+    <string name="deezer_profile_switched">Perfil cambiado. Sincronizando la biblioteca…</string>
+    <string name="song_info_ai_deezer">Deezer indica que este álbum contiene contenido generado por IA</string>
+    <string name="song_info_released">Publicado: %1$s</string>
+    <string name="song_info_position">Pista %1$s</string>
+    <string name="song_info_loudness">Sonoridad: %1$s LUFS</string>
+    <string name="song_info_explicit">Letra explícita</string>
     <string name="quality_hires">Alta resolución (solo Tidal)</string>
     <string name="quality_lossless">Sin pérdida</string>
     <string name="quality_high">Alta</string>

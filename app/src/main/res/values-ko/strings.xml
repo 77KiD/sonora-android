@@ -280,6 +280,15 @@
     <string name="cast_sent">%1$s(으)로 전송 중</string>
     <string name="cast_unavailable">이 휴대전화에서는 전송할 수 없습니다. Google Play 서비스가 필요합니다.</string>
     <string name="cast_stop">전송 중지</string>
+    <string name="deezer_profiles">패밀리 프로필 전환</string>
+    <string name="deezer_profiles_none">이 Deezer 계정에는 전환할 수 있는 다른 프로필이 없습니다</string>
+    <string name="deezer_profile_failed">이 프로필로 전환할 수 없습니다</string>
+    <string name="deezer_profile_switched">전환했습니다. 라이브러리를 다시 동기화하는 중…</string>
+    <string name="song_info_ai_deezer">Deezer는 이 앨범에 AI 생성 콘텐츠가 포함된 것으로 표시합니다</string>
+    <string name="song_info_released">발매일: %1$s</string>
+    <string name="song_info_position">트랙: %1$s</string>
+    <string name="song_info_loudness">음량: %1$s LUFS</string>
+    <string name="song_info_explicit">수위 높은 가사 포함</string>
     <string name="quality_hires">고해상도(Tidal 전용)</string>
     <string name="quality_lossless">무손실</string>
     <string name="quality_high">높음</string>

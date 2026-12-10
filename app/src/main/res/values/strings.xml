@@ -290,6 +290,15 @@
     <string name="cast_sent">Casting to %1$s</string>
     <string name="cast_unavailable">This phone cannot cast: Google Play services is needed.</string>
     <string name="cast_stop">Stop casting</string>
+    <string name="deezer_profiles">Switch family profile</string>
+    <string name="deezer_profiles_none">This Deezer account has no other family profile</string>
+    <string name="deezer_profile_failed">Could not switch to that profile</string>
+    <string name="deezer_profile_switched">Switched. Reading the library again…</string>
+    <string name="song_info_ai_deezer">Deezer marks this album as holding AI-generated content</string>
+    <string name="song_info_released">Released %1$s</string>
+    <string name="song_info_position">Track %1$s</string>
+    <string name="song_info_loudness">Loudness %1$s LUFS</string>
+    <string name="song_info_explicit">Explicit lyrics</string>
     <string name="quality_hires">Hi-Res (Tidal only)</string>
     <string name="quality_lossless">Lossless</string>
     <string name="quality_high">High</string>

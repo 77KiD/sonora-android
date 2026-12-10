@@ -11,6 +11,10 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
@@ -70,7 +74,7 @@ final class WebMusic {
     }
     /** Forgets what is held in memory for an account that was let go. */
     static void reset(String kind){
-        if(kind.equals("deezer"))synchronized(DEEZER){arl=null;sid="";form="";user="";loved="";JAR.clear();}
+        if(kind.equals("deezer"))synchronized(DEEZER){arl=null;sid="";form="";user="";loved="";userName="";family=false;JAR.clear();}
         else synchronized(APPLE){member=null;storefront=null;}
     }
 
@@ -103,10 +107,15 @@ final class WebMusic {
     private static final String GATEWAY="https://www.deezer.com/ajax/gw-light.php",DEEZER_API="https://api.deezer.com";
     private static final Object DEEZER=new Object();
     private static final Map<String,String> JAR=new LinkedHashMap<>();
-    private static String arl,sid="",form="",user="",loved="";
+    private static String arl,sid="",form="",user="",loved="",userName="";
+    private static boolean family;
 
     /** One gateway round trip. The gateway answers 200 to almost everything, so its `error` field decides. */
     private static JSONObject gatewayOnce(Context context,String method,String token,JSONObject body)throws Exception{
+        Object results=gatewayRaw(context,method,token,body);return results instanceof JSONObject?(JSONObject)results:new JSONObject();
+    }
+    /** The same round trip, for a call whose results may be a list. */
+    private static Object gatewayRaw(Context context,String method,String token,JSONObject body)throws Exception{
         StringBuilder cookie=new StringBuilder("arl=").append(arl);if(!sid.isEmpty())cookie.append("; sid=").append(sid);
         for(var kept:JAR.entrySet())cookie.append("; ").append(kept.getKey()).append('=').append(kept.getValue());
         Map<String,String> headers=new HashMap<>();headers.put("Cookie",cookie.toString());headers.put("User-Agent",FIREFOX);
@@ -115,7 +124,7 @@ final class WebMusic {
         adopt(context,got.headers);
         JSONObject answer=new JSONObject(got.text);Object error=answer.opt("error");
         if(error instanceof JSONObject&&((JSONObject)error).length()>0||error instanceof JSONArray&&((JSONArray)error).length()>0)throw new IOException("refused");
-        JSONObject results=answer.optJSONObject("results");return results==null?new JSONObject():results;
+        return answer.opt("results");
     }
     /** Takes the cookies an answer sets, as a browser would. A renewed arl replaces the one kept. */
     private static void adopt(Context context,Map<String,List<String>> headers){
@@ -142,6 +151,8 @@ final class WebMusic {
         if(id.isEmpty()||id.equals("0"))throw new IOException("rejected");
         String list=first(who,"LOVEDTRACKS_ID");
         user=id;form=results.optString("checkForm");loved=list.equals("0")?"":list;
+        // A family plan has other profiles the session can go on as.
+        JSONObject multi=who.optJSONObject("MULTI_ACCOUNT");family=multi!=null&&truthy(multi.opt("ENABLED"));userName=plain(first(who,"BLOG_NAME"));
         // NOT IMPLEMENTED (Deezer full-length playback), 1 of 3: this same answer carries the account's stream
         // license under USER.OPTIONS (`license_token`), and what the plan may stream. The desktop keeps both in
         // `refresh` of crates/deezer/src/client.rs. They are not read here, because nothing here uses them.
@@ -149,8 +160,66 @@ final class WebMusic {
     /** Opens the session: the ping answers the session id the form token is bound to. */
     private static void open(Context context)throws Exception{
         if(arl==null){arl=WebAccount.kept(context,"deezer");sid="";form="";JAR.clear();if(arl==null)throw new IOException("signed_out");}
+        // The family profile picked earlier: the gateway reads this cookie when it logs the session in from the
+        // arl, which would otherwise answer as the account's owner.
+        String profile=context.getSharedPreferences("deezer",0).getString("profile","");
+        if(!profile.isEmpty())JAR.put(FAMILY_COOKIE,profile);
         if(sid.isEmpty())sid=gatewayOnce(context,"deezer.ping","",null).optString("SESSION");
         refresh(context);
+        if(!profile.isEmpty()&&!profile.equals(user)){
+            try{switchTo(context,profile);}
+            catch(Exception e){
+                // A profile that can no longer be switched to is let go, and the account goes on as itself.
+                android.util.Log.w("Sonora","deezer profile "+e.getMessage());
+                context.getSharedPreferences("deezer",0).edit().remove("profile").apply();JAR.remove(FAMILY_COOKIE);refresh(context);
+            }
+        }
+    }
+    private static final String FAMILY_COOKIE="familyUserId";
+    private static boolean truthy(Object value){return value instanceof Boolean?(Boolean)value:value instanceof Number?((Number)value).doubleValue()!=0:value instanceof String&&(value.equals("1")||value.equals("true"));}
+    /** Moves the session to a family profile the way the web player does, then reads who is signed in again. */
+    private static void switchTo(Context context,String id)throws Exception{
+        if(user.equals(id)){JAR.put(FAMILY_COOKIE,id);return;}
+        JSONObject asked=new JSONObject().put("account_id",id.matches("\\d{1,18}")?(Object)Long.parseLong(id):id);
+        try{gatewayOnce(context,"user.loginMulti",form,asked);}
+        catch(IOException first){if(!"refused".equals(first.getMessage()))throw first;refresh(context);gatewayOnce(context,"user.loginMulti",form,asked);}
+        JAR.put(FAMILY_COOKIE,id);
+        try{gatewayOnce(context,"deezer.userAutolog",form,new JSONObject());}catch(Exception e){android.util.Log.d("Sonora","deezer autolog "+e.getMessage());}
+        refresh(context);
+        if(!user.equals(id))throw new IOException("profile");
+    }
+    /**
+     * The family profiles this session can go on as, the one it is on among them, as {id, name, detail, current}.
+     * Empty for an account with no family plan.
+     */
+    static JSONArray deezerProfiles(Context context)throws Exception{
+        synchronized(DEEZER){
+            if(form.isEmpty())open(context);
+            JSONArray out=new JSONArray();if(!family)return out;
+            Object results;
+            try{results=gatewayRaw(context,"deezer.getChildAccounts",form,new JSONObject());}
+            catch(IOException first){if(!"refused".equals(first.getMessage()))throw first;refresh(context);results=gatewayRaw(context,"deezer.getChildAccounts",form,new JSONObject());}
+            JSONArray members=results instanceof JSONArray?(JSONArray)results:results instanceof JSONObject?((JSONObject)results).optJSONArray("data"):null;
+            boolean listed=false;
+            for(int i=0;members!=null&&i<members.length();i++){
+                JSONObject member=members.optJSONObject(i),extra=member==null?null:member.optJSONObject("EXTRA_FAMILY");
+                if(extra==null||!truthy(extra.opt("IS_LOGGABLE_AS")))continue;
+                String id=first(member,"USER_ID");if(id.isEmpty()||id.equals("0"))continue;
+                String name=plain(first(member,"BLOG_NAME"));if(id.equals(user))listed=true;
+                out.put(new JSONObject().put("id",id).put("name",name.isEmpty()?"Deezer":name).put("detail",plain(first(extra,"CAPTION")).trim()).put("current",id.equals(user)));
+            }
+            if(listed)return out;
+            JSONArray with=new JSONArray().put(new JSONObject().put("id",user).put("name",userName.isEmpty()?"Deezer":userName).put("detail","").put("current",true));
+            for(int i=0;i<out.length();i++)with.put(out.get(i));
+            return with;
+        }
+    }
+    /** Goes on as another family profile, and keeps the choice for the next time the app opens. */
+    static void deezerSwitch(Context context,String id)throws Exception{
+        synchronized(DEEZER){
+            if(form.isEmpty())open(context);
+            switchTo(context,id);context.getSharedPreferences("deezer",0).edit().putString("profile",id).apply();
+        }
     }
     /** A gateway call with the form token, asked once more with a new token when the first is refused. */
     private static JSONObject gateway(Context context,String method,JSONObject body)throws Exception{
@@ -274,6 +343,94 @@ final class WebMusic {
         JSONArray media=gateway(context,"song.getData",new JSONObject().put("SNG_ID",id)).optJSONArray("MEDIA");
         for(int i=0;media!=null&&i<media.length();i++){JSONObject one=media.optJSONObject(i);if(one!=null&&one.optString("TYPE").equals("preview")&&!one.optString("HREF").isEmpty())return one.optString("HREF");}
         return null;
+    }
+
+    // ---- Deezer: what it says about a song ---------------------------------------------------------
+    private static final Map<String,Boolean> DEEZER_AI=new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String,String> DEEZER_ALBUM=new java.util.concurrent.ConcurrentHashMap<>();
+    /** A short-lived token for Deezer's newer hosts: the account's when it is signed in, a visitor's otherwise. */
+    private static String deezerJwt(Context context)throws Exception{
+        String kept;synchronized(DEEZER){kept=arl;}
+        if(kept==null)try{kept=WebAccount.kept(context,"deezer");}catch(Exception ignored){}
+        if(kept!=null)try{
+            Answer got=call("https://auth.deezer.com/login/arl?jo=p&rto=c&i=c","",Map.of("Cookie","arl="+kept,"Accept","application/json","User-Agent",FIREFOX));
+            String jwt=got.code<400?new JSONObject(got.text).optString("jwt"):"";if(!jwt.isEmpty())return jwt;
+        }catch(Exception e){android.util.Log.d("Sonora","deezer token "+e.getMessage());}
+        Answer got=call("https://auth.deezer.com/login/anonymous?jo=p&rto=c&i=c",null,Map.of("Accept","application/json","User-Agent",FIREFOX));
+        if(got.code>=400)throw new IOException("HTTP "+got.code);
+        String jwt=new JSONObject(got.text).optString("jwt");if(jwt.isEmpty())throw new IOException("no_token");
+        return jwt;
+    }
+    /** Asks which albums Deezer marks "AI-generated content". Deezer marks albums rather than songs; an answer is kept for the session. */
+    private static void deezerAskAlbums(Context context,Collection<String> albums)throws Exception{
+        List<String> unknown=new ArrayList<>();
+        for(String id:albums)if(id.matches("\\d+")&&!DEEZER_AI.containsKey(id)&&!unknown.contains(id))unknown.add(id);
+        if(unknown.isEmpty())return;
+        String jwt=deezerJwt(context);
+        for(int from=0;from<unknown.size();from+=50){
+            List<String> batch=unknown.subList(from,Math.min(unknown.size(),from+50));StringBuilder fields=new StringBuilder();
+            for(int i=0;i<batch.size();i++)fields.append("a").append(i).append(": album(albumId: \"").append(batch.get(i)).append("\") { hasIdentifiedAIContent } ");
+            Answer got=call("https://pipe.deezer.com/api",new JSONObject().put("query","query { "+fields+"}").put("variables",new JSONObject()).toString(),
+                Map.of("Authorization","Bearer "+jwt,"Origin","https://www.deezer.com","Content-Type","application/json","User-Agent",FIREFOX));
+            if(got.code>=400)throw new IOException("HTTP "+got.code);
+            // An album Deezer does not know comes back as an error of its own, beside the answers for the rest.
+            JSONObject data=new JSONObject(got.text).optJSONObject("data");
+            for(int i=0;data!=null&&i<batch.size();i++){JSONObject one=data.optJSONObject("a"+i);if(one!=null&&one.opt("hasIdentifiedAIContent") instanceof Boolean)DEEZER_AI.put(batch.get(i),one.optBoolean("hasIdentifiedAIContent"));}
+        }
+    }
+    /** The songs among these that are on an album Deezer marks as holding AI-generated content. */
+    static Set<String> deezerMadeByAi(Context context,List<String> ids)throws Exception{
+        List<String> lost=new ArrayList<>();for(String id:ids)if(id.matches("\\d+")&&!DEEZER_ALBUM.containsKey(id))lost.add(id);
+        for(int from=0;from<lost.size();from+=200){
+            List<String> batch=lost.subList(from,Math.min(lost.size(),from+200));
+            JSONArray rows=gateway(context,"song.getListData",new JSONObject().put("sng_ids",new JSONArray(batch))).optJSONArray("data");
+            for(int i=0;rows!=null&&i<rows.length();i++){JSONObject o=rows.optJSONObject(i);if(o!=null&&!first(o,"SNG_ID").isEmpty())DEEZER_ALBUM.put(first(o,"SNG_ID"),first(o,"ALB_ID"));}
+            for(String id:batch)DEEZER_ALBUM.putIfAbsent(id,""); // A song the gateway does not answer for is not asked about again.
+        }
+        Set<String> albums=new LinkedHashSet<>();for(String id:ids){String album=DEEZER_ALBUM.get(id);if(album!=null&&!album.isEmpty())albums.add(album);}
+        deezerAskAlbums(context,albums);
+        Set<String> marked=new HashSet<>();for(String id:ids){String album=DEEZER_ALBUM.get(id);if(album!=null&&Boolean.TRUE.equals(DEEZER_AI.get(album)))marked.add(id);}
+        return marked;
+    }
+    /**
+     * What Deezer itself says about a song: its credits by role, as {section, name, role}, and the facts of its
+     * release. The credits are empty when Deezer names nobody beyond the main artists.
+     */
+    static JSONObject deezerAbout(Context context,String id)throws Exception{
+        JSONObject data=gateway(context,"song.getData",new JSONObject().put("SNG_ID",id)),contributors=data.optJSONObject("SNG_CONTRIBUTORS");
+        String album=first(data,"ALB_ID");if(!album.isEmpty()&&!album.equals("0"))DEEZER_ALBUM.put(id,album);
+        List<String> main=new ArrayList<>(),artists=new ArrayList<>();
+        for(String key:new String[]{"main_artist","mainartist"}){JSONArray names=contributors==null?null:contributors.optJSONArray(key);for(int i=0;names!=null&&i<names.length();i++)if(!names.optString(i).trim().isEmpty())main.add(plain(names.optString(i).trim()));}
+        JSONArray listed=data.optJSONArray("ARTISTS");
+        for(int i=0;listed!=null&&i<listed.length();i++){JSONObject one=listed.optJSONObject(i);String name=one==null?"":plain(first(one,"ART_NAME")).trim();if(!name.isEmpty())artists.add(name);}
+        if(artists.isEmpty()&&!plain(first(data,"ART_NAME")).trim().isEmpty())artists.add(plain(first(data,"ART_NAME")).trim());
+        JSONArray others=new JSONArray();
+        for(Iterator<String> keys=contributors==null?Collections.<String>emptyIterator():contributors.keys();keys.hasNext();){
+            String key=keys.next();if(key.equals("main_artist")||key.equals("mainartist"))continue;
+            // Deezer keys its roles by their DDEX codes, save for a few of its own.
+            String named=Ddex.role(key);
+            String role=key.equals("author")?"Lyricist":key.equals("artist")?"Performer":key.equals("featuring")||key.equals("featured_artist")?"Featured artist":named!=null?named:key.isEmpty()?key:Character.toUpperCase(key.charAt(0))+key.substring(1).replace('_',' ');
+            String section=key.equals("author")?"writing":key.equals("artist")||key.startsWith("featur")?"performance":Ddex.section(key);
+            JSONArray names=contributors.optJSONArray(key);
+            for(int i=0;names!=null&&i<names.length();i++){
+                String name=plain(names.optString(i).trim());if(name.isEmpty())continue;
+                // Its plain artists repeat the song's own, once by name and once as the joined line.
+                if(key.equals("artist")){boolean own=name.equalsIgnoreCase(String.join(", ",artists));for(String artist:artists)if(artist.equalsIgnoreCase(name))own=true;if(own)continue;}
+                others.put(new JSONObject().put("section",section).put("name",name).put("role",role));
+            }
+        }
+        JSONArray credits=new JSONArray();
+        if(others.length()>0){
+            // Only those Deezer lists as main artists are credited as one; the rest are guests.
+            for(String artist:artists){boolean leads=main.isEmpty();for(String name:main)if(name.equalsIgnoreCase(artist))leads=true;
+                credits.put(new JSONObject().put("section","performance").put("name",artist).put("role",leads?"Main artist":"Featured artist"));}
+            for(int i=0;i<others.length();i++)credits.put(others.get(i));
+        }
+        String released=first(data,"PHYSICAL_RELEASE_DATE","DIGITAL_RELEASE_DATE");if(!released.matches("\\d{4}-\\d{2}-\\d{2}")||released.startsWith("0000"))released="";
+        String track=first(data,"TRACK_NUMBER"),disc=first(data,"DISK_NUMBER"),gain=first(data,"GAIN"),isrc=first(data,"ISRC").trim();
+        return new JSONObject().put("credits",credits).put("released",released).put("isrc",isrc.matches("[A-Za-z0-9-]{8,15}")?isrc:"")
+            .put("track",track.matches("[1-9]\\d{0,3}")?track:"").put("disc",disc.matches("[1-9]\\d{0,2}")?disc:"")
+            .put("loudness",gain.matches("-?\\d+(\\.\\d+)?")&&Double.parseDouble(gain)!=0?gain:"").put("explicit",truthy(data.opt("EXPLICIT_LYRICS")));
     }
 
     // ---- Apple Music -------------------------------------------------------------------------------

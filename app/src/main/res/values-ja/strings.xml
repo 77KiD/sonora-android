@@ -280,6 +280,15 @@
     <string name="cast_sent">%1$s にキャスト中</string>
     <string name="cast_unavailable">この端末ではキャストできません。Google Play 開発者サービスが必要です。</string>
     <string name="cast_stop">キャストを停止</string>
+    <string name="deezer_profiles">ファミリープロフィールを切り替え</string>
+    <string name="deezer_profiles_none">この Deezer アカウントには切り替えられるプロフィールがありません</string>
+    <string name="deezer_profile_failed">このプロフィールに切り替えられませんでした</string>
+    <string name="deezer_profile_switched">切り替えました。ライブラリを再同期しています…</string>
+    <string name="song_info_ai_deezer">Deezer はこのアルバムを AI 生成コンテンツを含むものとして表示しています</string>
+    <string name="song_info_released">リリース日：%1$s</string>
+    <string name="song_info_position">トラック：%1$s</string>
+    <string name="song_info_loudness">ラウドネス：%1$s LUFS</string>
+    <string name="song_info_explicit">露骨な歌詞を含みます</string>
     <string name="quality_hires">ハイレゾ（Tidal のみ）</string>
     <string name="quality_lossless">ロスレス</string>
     <string name="quality_high">高</string>

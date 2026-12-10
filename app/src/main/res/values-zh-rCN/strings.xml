@@ -280,6 +280,15 @@
     <string name="cast_sent">已投放到 %1$s</string>
     <string name="cast_unavailable">这部手机无法投放：需要 Google Play 服务。</string>
     <string name="cast_stop">停止投放</string>
+    <string name="deezer_profiles">切换家庭成员</string>
+    <string name="deezer_profiles_none">这个 Deezer 账号没有其他可切换的家庭成员</string>
+    <string name="deezer_profile_failed">无法切换到这个成员</string>
+    <string name="deezer_profile_switched">已切换，正在重新同步音乐库…</string>
+    <string name="song_info_ai_deezer">Deezer 将这张专辑标示为含有 AI 生成的内容</string>
+    <string name="song_info_released">发行日期：%1$s</string>
+    <string name="song_info_position">曲序：%1$s</string>
+    <string name="song_info_loudness">响度：%1$s LUFS</string>
+    <string name="song_info_explicit">含有不雅歌词</string>
     <string name="quality_hires">Hi-Res 高解析（仅 Tidal）</string>
     <string name="quality_lossless">无损</string>
     <string name="quality_high">高</string>

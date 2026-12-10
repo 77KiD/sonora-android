@@ -410,6 +410,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TextView count=text(getString(R.string.song_count,total),11,MUTED);count.setPadding(dp(4),dp(6),0,dp(6));rows.addView(count);
         rows.addView(rule(ROW_BORDER));
         int many=tracks.size();if(many==0)return;
+        markAi(tracks);
         FrameLayout sheet=new FrameLayout(this);Map<Integer,Object[]> built=new HashMap<>();
         // Every row is one line of title over one line of artist, so the first few give the height of them all.
         int tall=dp(56);int width=View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels,View.MeasureSpec.EXACTLY);
@@ -436,6 +437,20 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         sheet.post(()->{if(tableWindow==window)window.run();});
     }
     private Runnable tableWindow;
+    private final Set<String> aiSongs=new HashSet<>(),aiAsked=new HashSet<>();
+    /** Deezer's own mark for music made by AI: asked once for the Deezer songs of a list, then shown on their rows. */
+    private void markAi(List<Track> tracks){
+        List<String> ask=new ArrayList<>();
+        for(Track t:tracks)if(t.source.equals("deezer")&&aiAsked.add(t.id)){ask.add(t.id);if(ask.size()>=400)break;}
+        if(ask.isEmpty())return;
+        if(!MediaServer.ready(this,"deezer")){aiAsked.removeAll(ask);return;}
+        io.execute(()->{
+            try{
+                Set<String> marked=WebMusic.deezerMadeByAi(this,ask);if(marked.isEmpty())return;
+                main.post(()->{if(!alive)return;aiSongs.addAll(marked);int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));});
+            }catch(Exception e){android.util.Log.w("Sonora","deezer ai marks "+why(e));main.post(()->aiAsked.removeAll(ask));}
+        });
+    }
     /** One row of the table: what marks it as the song playing, then the row and the two texts the mark changes. */
     private Object[] tableRow(List<Track> tracks,int i){
             int index=i;Track track=tracks.get(i);Track playing=PlaybackService.current;boolean current=playing!=null&&playing.key().equals(track.key());
@@ -446,6 +461,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             TextView title=text(track.title,14,TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);titles.addView(title);
             String who=track.source.equals("radio")?String.valueOf(Uri.parse(track.id).getHost()):track.artist.trim().isEmpty()?getString(R.string.unknown_artist):track.artist;
             String mark=Offline.has(this,track)?"\u2193 ":Offline.waiting(track)?"\u22EF ":"";
+            if(track.source.equals("deezer")&&aiSongs.contains(track.id))mark+="AI · ";
             TextView artist=text(mark+who+" · "+getString(sourceLabel(track.source)),12,MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);titles.addView(artist);
             row.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
             // Every row has its heart in the same place: a tap keeps the song or lets it go.
@@ -1348,11 +1364,24 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             StringBuilder sheet=new StringBuilder(track.artist);if(!track.album.isEmpty())sheet.append("\n").append(track.album);
             // A file on the phone says how it is encoded.
             if(track.source.equals("local")){String file=LocalMusic.technical(this,track,getString(R.string.audio_mono),getString(R.string.audio_stereo));if(!file.isEmpty())sheet.append("\n\n").append(file);}
+            JSONObject about=null;
+            if(track.source.equals("deezer")&&MediaServer.ready(this,"deezer"))try{
+                about=WebMusic.deezerAbout(this,track.id);StringBuilder facts=new StringBuilder();
+                if(!about.optString("released").isEmpty())facts.append(getString(R.string.song_info_released,about.optString("released")));
+                if(!about.optString("track").isEmpty())facts.append(facts.length()>0?"\n":"").append(getString(R.string.song_info_position,about.optString("disc").isEmpty()||about.optString("disc").equals("1")?about.optString("track"):about.optString("disc")+"-"+about.optString("track")));
+                if(!about.optString("isrc").isEmpty())facts.append(facts.length()>0?"\n":"").append("ISRC ").append(about.optString("isrc"));
+                if(!about.optString("loudness").isEmpty())facts.append(facts.length()>0?"\n":"").append(getString(R.string.song_info_loudness,about.optString("loudness")));
+                if(about.optBoolean("explicit"))facts.append(facts.length()>0?"\n":"").append(getString(R.string.song_info_explicit));
+                if(facts.length()>0)sheet.append("\n\n").append(facts);
+                if(WebMusic.deezerMadeByAi(this,Collections.singletonList(track.id)).contains(track.id))sheet.append("\n\n").append(getString(R.string.song_info_ai_deezer));
+            }catch(Exception e){android.util.Log.w("Sonora","deezer song "+why(e));}
+            JSONArray own=about==null?null:about.optJSONArray("credits");
             if(apple)try{if(WebMusic.madeByAi(this,track.id))sheet.append("\n\n").append(getString(R.string.song_info_ai));}catch(Exception e){android.util.Log.w("Sonora","ai mark "+SyncDiagnostics.code(e));}
             try{
                 // Apple names its own credits; every other song is looked up in MusicBrainz by title and artist.
                 JSONArray credits;String matched="";
                 if(apple)credits=WebMusic.credits(this,track.id);
+                else if(own!=null&&own.length()>0)credits=own; // Deezer names its own.
                 else{JSONObject found=Credits.find(track);credits=found.getJSONArray("rows");matched=found.optString("matched");}
                 if(credits.length()==0)sheet.append("\n\n").append(getString(apple?R.string.credits_none:R.string.credits_none_any));
                 for(String section:new String[]{"performance","writing","production","other"}){
@@ -1935,12 +1964,43 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(()->{selectSource(kind);open("home");},()->syncServer(kind)));
         if(MediaServer.own(kind)){labels.add(R.string.server_libraries);actions.add(()->chooseLibraries(kind));}
         if(kind.equals("jellyfin")){labels.add(R.string.remote_players);actions.add(()->pickPlayer(null));}
+        if(kind.equals("deezer")){labels.add(R.string.deezer_profiles);actions.add(this::deezerProfiles);}
         labels.add(R.string.server_logout);actions.add(
             ()->confirmSignOut(R.string.server_logout,()->{
                 if(PlaybackService.current!=null&&PlaybackService.current.source.equals(kind))PlaybackService.command(this,"stop");
-                MediaServer.forget(this,kind);Offline.drop(this,kind);library.synced(kind,Collections.emptyList());getSharedPreferences(kind+"_library",0).edit().clear().apply();loadPlaylists();
+                MediaServer.forget(this,kind);Offline.drop(this,kind);if(kind.equals("deezer"))getSharedPreferences("deezer",0).edit().clear().apply();library.synced(kind,Collections.emptyList());getSharedPreferences(kind+"_library",0).edit().clear().apply();loadPlaylists();
                 if(source.equals(kind))source="all";drawTabs();showRows();}));
         choose(MediaServer.label(kind),labels,actions);
+    }
+    /** A Deezer family plan's profiles: each has its own songs and playlists, so the library is read again after a switch. */
+    private void deezerProfiles(){
+        notice(getString(R.string.loading));
+        io.execute(()->{
+            JSONArray found=null;try{found=WebMusic.deezerProfiles(this);}catch(Exception e){android.util.Log.w("Sonora","deezer profiles "+why(e));}
+            JSONArray all=found;
+            main.post(()->{
+                if(!alive)return;notice("");
+                if(all==null){toast(R.string.server_failed);return;}
+                if(all.length()<2){toast(R.string.deezer_profiles_none);return;}
+                String[] names=new String[all.length()];int current=-1;
+                for(int i=0;i<all.length();i++){JSONObject one=all.optJSONObject(i);names[i]=one.optString("name")+(one.optString("detail").isEmpty()?"":" · "+one.optString("detail"));if(one.optBoolean("current"))current=i;}
+                int on=current;
+                dialog().setTitle(R.string.deezer_profiles).setSingleChoiceItems(names,current,(d,which)->{
+                    d.dismiss();if(which==on)return;String id=all.optJSONObject(which).optString("id");
+                    notice(getString(R.string.loading));
+                    io.execute(()->{
+                        boolean moved=true;try{WebMusic.deezerSwitch(this,id);}catch(Exception e){moved=false;android.util.Log.w("Sonora","deezer switch "+why(e));}
+                        boolean done=moved;
+                        main.post(()->{
+                            if(!alive)return;notice("");
+                            if(!done){toast(R.string.deezer_profile_failed);return;}
+                            library.synced("deezer",Collections.emptyList());getSharedPreferences("deezer_library",0).edit().clear().apply();loadPlaylists();
+                            toast(R.string.deezer_profile_switched);showRows();syncServer("deezer");
+                        });
+                    });
+                }).setNegativeButton(R.string.cancel,null).show();
+            });
+        });
     }
     /** Which of a server's music libraries are read. The server is read again once the choice changes. */
     private void chooseLibraries(String kind){
