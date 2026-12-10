@@ -20,3 +20,6 @@ app/src/main/jniLibs/
 # The clean branch checked out for the upstream translation pull request
 /sonora-zh-tw-pr/
 /backups/
+
+# Sonora 13K: a separate small build kept beside the app, with its own signing key
+/tiny13k/
