@@ -139,6 +139,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         subtitle=text("",12,MUTED);subtitle.setPadding(dp(18),dp(8),dp(18),dp(8));subtitle.setBackgroundColor(CARD);subtitle.setVisibility(View.GONE);
         videoPanel=vertical();videoPanel.setVisibility(View.GONE);videoPanel.setPadding(dp(16),dp(8),dp(16),dp(8));
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
+        scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{View inside=scroll.getChildAt(0);if(more!=null&&inside!=null&&inside.getHeight()-y-scroll.getHeight()<scroll.getHeight()*2)more.run();});
         rows=vertical();rows.setPadding(dp(16),dp(4),dp(16),dp(24));scroll.addView(rows);
         if(!landscape){
             root.addView(subtitle);root.addView(videoPanel);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -282,7 +283,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
 
     // ---- Pages ---------------------------------------------------------------------------------
     private void showRows(){
-        if(rows==null)return;rows.removeAllViews();visible.clear();drawSide();
+        if(rows==null)return;rows.removeAllViews();visible.clear();more=null;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         switch(page){
             case "home"->homePage();
@@ -660,22 +661,20 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinkedHashMap<String,List<Track>> groups=new LinkedHashMap<>();
         for(Track t:filtered(library.all()))if(!t.album.trim().isEmpty())groups.computeIfAbsent(t.album.trim()+"\u0000"+firstArtist(t),k->new ArrayList<>()).add(t);
         if(groups.isEmpty()){empty(R.string.albums_empty);return;}
-        List<View> cards=new ArrayList<>();
-        for(var entry:groups.entrySet()){List<Track> tracks=entry.getValue();Track first=tracks.get(0);
+        List<Map.Entry<String,List<Track>>> entries=new ArrayList<>(groups.entrySet());
+        grid(entries.size(),i->{var entry=entries.get(i);List<Track> tracks=entry.getValue();Track first=tracks.get(0);
             View c=card(artwork(first),first.album,firstArtist(first),false,()->openDetail(getString(R.string.album_label),first.album,firstArtist(first),first,"",tracks));
-            JSONObject pin=pinFor("album",entry.getKey(),first.album,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});cards.add(c);}
-        grid(cards,columns(2,150),0);
+            JSONObject pin=pinFor("album",entry.getKey(),first.album,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});return c;},columns(2,150));
     }
     private void artistsPage(){
         pageTitle(R.string.artists);
         TreeMap<String,List<Track>> groups=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for(Track t:filtered(library.all())){String a=firstArtist(t);if(!a.isEmpty())groups.computeIfAbsent(a,k->new ArrayList<>()).add(t);}
         if(groups.isEmpty()){empty(R.string.artists_empty);return;}
-        List<View> cards=new ArrayList<>();
-        for(var entry:groups.entrySet()){List<Track> tracks=entry.getValue();String name=entry.getKey();
+        List<Map.Entry<String,List<Track>>> entries=new ArrayList<>(groups.entrySet());
+        grid(entries.size(),i->{var entry=entries.get(i);List<Track> tracks=entry.getValue();String name=entry.getKey();
             View c=card(artwork(tracks.get(0)),name,getString(R.string.song_count,tracks.size()),true,()->openDetail(getString(R.string.artist_label),name,"",tracks.get(0),"",tracks));
-            JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});cards.add(c);}
-        grid(cards,columns(3,115),0);
+            JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});return c;},columns(3,115));
     }
     private void playlistsPage(){
         pageTitle(R.string.playlists);
@@ -711,7 +710,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void open(String next){
         if(next.equals("accounts")&&!page.equals("accounts"))accountsReturn=page.equals("detail")?returnPage:page;
         if(REMEMBERED.contains(next))getSharedPreferences("view",0).edit().putString("last_page",next).apply();
-        request++;page=next;searchNotice="";drawTabs();drawActions();showRows();toTop();}
+        request++;page=next;searchNotice="";gridOf="";drawTabs();drawActions();showRows();toTop();}
     /** Back to the top of the page, once the new page has been laid out. */
     private void toTop(){scroll.scrollTo(0,0);scroll.post(()->scroll.scrollTo(0,0));}
     private void goBack(){if(page.equals("detail"))open(returnPage);else if(page.equals("accounts"))open(accountsReturn);}
@@ -736,6 +735,28 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** How wide the page column is, sideways. */
     private int pageWidth(){return getResources().getDisplayMetrics().widthPixels-(sideOpen()?dp(SIDE_WIDTH):0)-(queueOpen()?dp(QUEUE_WIDTH):0);}
+    /** What adds the next rows of a long grid, when there are more; and how far the grid last shown had been built. */
+    private Runnable more;private String gridOf="";private int gridBuilt;
+    /** A long grid is built as it is scrolled to: a couple of screens of cards first, more as the end comes near.
+     *  Drawn again in place, it is built as far as it had been, so the page stays where it was. */
+    private void grid(int count,java.util.function.IntFunction<View> make,int columns){
+        String key=page+"|"+source+"|"+columns+"|"+count;int batch=columns*6,first=key.equals(gridOf)?Math.max(batch*2,gridBuilt):batch*2;gridOf=key;
+        int[] built={0};
+        Runnable add=()->{
+            int to=Math.min(count,built[0]+batch);
+            for(int i=built[0];i<to;i+=columns){
+                LinearLayout line=horizontal();line.setPadding(0,dp(4),0,dp(4));
+                for(int c=0;c<columns;c++){
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(c>0)lp.leftMargin=dp(12);
+                    line.addView(i+c<count?make.apply(i+c):new View(this),lp);
+                }
+                rows.addView(line);
+            }
+            built[0]=to;gridBuilt=to;
+        };
+        do add.run();while(built[0]<count&&built[0]<first);
+        more=()->{if(built[0]<count)add.run();};
+    }
     private void grid(List<View> cards,int columns,int height){
         for(int i=0;i<cards.size();i+=columns){
             LinearLayout line=horizontal();line.setPadding(0,dp(4),0,dp(4));

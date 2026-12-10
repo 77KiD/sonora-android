@@ -46,6 +46,18 @@ final class Artwork {
     }
     private static void sized(ImageView image,String key,Executor worker,Source source){
         android.view.ViewGroup.LayoutParams at=image.getLayoutParams();int side=at==null?-1:Math.max(at.width,at.height);
+        // A picture that fills its frame is as large as the frame turns out to be, known once it is laid out.
+        if(side<=0&&at!=null){
+            side=Math.max(image.getWidth(),image.getHeight());
+            if(side<=0){
+                image.addOnLayoutChangeListener(new android.view.View.OnLayoutChangeListener(){
+                    @Override public void onLayoutChange(android.view.View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+                        if(r-l<=0&&b-t<=0)return;image.removeOnLayoutChangeListener(this);
+                        if(key.equals(image.getTag()))image.post(()->{if(key.equals(image.getTag()))sized(image,key,worker,source);});
+                    }});
+                return;
+            }
+        }
         int limit=side<=0?LARGE:side<=200?200:side<=420?420:LARGE;String sizedKey=key+"@"+limit;
         Bitmap existing=CACHE.get(sizedKey);if(existing==null&&limit<LARGE)existing=CACHE.get(key+"@"+LARGE);
         if(existing!=null){bind(image,existing);return;}
