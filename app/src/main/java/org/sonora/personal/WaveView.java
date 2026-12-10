@@ -114,6 +114,7 @@ final class WaveView extends View {
                 xs[0]=0;ys[0]=crest(bands[0],height,inset,span);
                 for(int i=0;i<BANDS;i++){xs[i+1]=step*(i+0.5f);ys[i+1]=crest(bands[i],height,inset,span);}
                 xs[BANDS+1]=width;ys[BANDS+1]=crest(bands[BANDS-1],height,inset,span);
+                if(meshed){mesh(canvas,WEIGHTS[c],width,height);continue;}
                 trace();
                 area.set(path);area.lineTo(width,height);area.lineTo(0,height);area.close();
                 fill.setAlpha(Math.round(255*WEIGHTS[c]*presence));canvas.drawPath(area,fill);
@@ -125,6 +126,41 @@ final class WaveView extends View {
         }
         // Thirty frames a second keep the wave smooth for a fraction of the power a full rate would take.
         if(playing||presence>0)postInvalidateDelayed(FRAME);
+    }
+    // On a phone that draws triangles on its graphics chip the wave is handed over as strips of them. Curved lines
+    // this wide are otherwise drawn in software and uploaded again for every frame, which costs a quarter of a
+    // processor for as long as the cover shows.
+    private static final int SUB=4,POINTS=(BANDS+1)*SUB+1;
+    private final boolean meshed=android.os.Build.VERSION.SDK_INT>=29;
+    private final float[] px=new float[POINTS],py=new float[POINTS],nx=new float[POINTS],ny=new float[POINTS],corners=new float[POINTS*4];
+    private final int[] tints=new int[POINTS*4];
+    private final Paint plain=new Paint();
+    /** One channel: the fill under the line, the glow as a band that fades to both sides, and the line itself. */
+    private void mesh(Canvas canvas,float weight,int width,int height){
+        int n=xs.length,k=0;
+        for(int i=0;i<n-1;i++){int b=Math.max(0,i-1),a=Math.min(n-1,i+2);
+            float x0=xs[i],y0=ys[i],x1=x0+(xs[i+1]-xs[b])/6,y1=y0+(ys[i+1]-ys[b])/6,x3=xs[i+1],y3=ys[i+1],x2=x3-(xs[a]-xs[i])/6,y2=y3-(ys[a]-ys[i])/6;
+            for(int j=0;j<SUB;j++,k++){float u=j/(float)SUB,v=1-u,c0=v*v*v,c1=3*v*v*u,c2=3*v*u*u,c3=u*u*u;px[k]=c0*x0+c1*x1+c2*x2+c3*x3;py[k]=c0*y0+c1*y1+c2*y2+c3*y3;}}
+        px[k]=xs[n-1];py[k]=ys[n-1];
+        for(int j=0;j<POINTS;j++){int b=Math.max(0,j-1),a=Math.min(POINTS-1,j+1);
+            float dx=px[a]-px[b],dy=py[a]-py[b],length=(float)Math.hypot(dx,dy);if(length<1e-4f){nx[j]=0;ny[j]=-1;}else{nx[j]=dy/length;ny[j]=-dx/length;}}
+        float shown=weight*presence;
+        for(int j=0;j<POINTS;j++){
+            corners[4*j]=px[j];corners[4*j+1]=py[j];corners[4*j+2]=px[j];corners[4*j+3]=height;
+            tints[2*j]=withAlpha(color,(FILL+(FILL_BASE-FILL)*py[j]/height)*shown);tints[2*j+1]=withAlpha(color,FILL_BASE*shown);}
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLE_STRIP,POINTS*4,corners,0,null,0,tints,0,null,0,0,plain);
+        // The three wide faint strokes of the glow add up to this much at the line and to nothing six points away.
+        float reach=GLOW_WIDTHS[0]*density/2,glowing=OPACITY*2*weight*GLOW_OPACITY*presence*0.38f,half=line.getStrokeWidth()/2,edge=Math.max(1,density/2),solid=OPACITY*2*shown;
+        band(canvas,-reach,0,0,glowing);band(canvas,0,glowing,reach,0);
+        band(canvas,-half-edge,0,-half,solid);band(canvas,-half,solid,half,solid);band(canvas,half,solid,half+edge,0);
+    }
+    /** A band along the line between two distances from it, shaded from one strength to the other. */
+    private void band(Canvas canvas,float from,float fromAlpha,float to,float toAlpha){
+        int first=withAlpha(color,fromAlpha),second=withAlpha(color,toAlpha);
+        for(int j=0;j<POINTS;j++){
+            corners[4*j]=px[j]+nx[j]*from;corners[4*j+1]=py[j]+ny[j]*from;corners[4*j+2]=px[j]+nx[j]*to;corners[4*j+3]=py[j]+ny[j]*to;
+            tints[2*j]=first;tints[2*j+1]=second;}
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLE_STRIP,POINTS*4,corners,0,null,0,tints,0,null,0,0,plain);
     }
     private float crest(float level,int height,float inset,float span){return height-inset-span*Math.max(0,Math.min(1,level))*presence;}
     /** A Catmull-Rom spline through the points, so each crest lands on its band, as on the desktop. */
