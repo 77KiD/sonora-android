@@ -40,6 +40,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private Track detailCover;
     private boolean seeking=false,alive=true;
     private String highlighted="";
+    /** The song rows on the page, each as its song's key, the row, its number and its title: what marks the one playing. */
+    private final List<Object[]> songRows=new ArrayList<>();
     private int request=0;
     private Library library;
     private SpotifyAccount account;
@@ -285,7 +287,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Whether each account was signed in when the page was last drawn. */
     private boolean drawnSpotify,drawnYouTube;
     private void showRows(){
-        if(rows==null)return;rows.removeAllViews();visible.clear();more=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
+        if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         switch(page){
             case "home"->homePage();
@@ -390,15 +392,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         visible.addAll(tracks);
         TextView count=text(getString(R.string.song_count,total),11,MUTED);count.setPadding(dp(4),dp(6),0,dp(6));rows.addView(count);
         rows.addView(rule(ROW_BORDER));
-        Track playing=PlaybackService.current;
         int limit=Math.min(tracks.size(),600);
         lazily("table",limit,1,40,i->{
-            int index=i;Track track=tracks.get(i);boolean current=playing!=null&&playing.key().equals(track.key());
+            int index=i;Track track=tracks.get(i);Track playing=PlaybackService.current;boolean current=playing!=null&&playing.key().equals(track.key());
             LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(7),dp(4),dp(7));
             TextView number=text(String.valueOf(i+1),12,current?TEXT:MUTED);number.setGravity(Gravity.CENTER);row.addView(number,new LinearLayout.LayoutParams(dp(30),-2));
             row.addView(artwork(track),new LinearLayout.LayoutParams(dp(42),dp(42)));
             LinearLayout titles=vertical();titles.setPadding(dp(12),0,dp(8),0);
-            TextView title=text(track.title,14,TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);if(current)title.setTypeface(interBold);titles.addView(title);
+            TextView title=text(track.title,14,TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);titles.addView(title);
             String who=track.artist.trim().isEmpty()?getString(R.string.unknown_artist):track.artist;
             TextView artist=text(who+" · "+getString(sourceLabel(track.source)),12,MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);titles.addView(artist);
             row.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
@@ -409,9 +410,16 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             row.addView(heart,new LinearLayout.LayoutParams(dp(38),dp(38)));
             TextView length=text(track.duration>0?clock(track.duration):"",12,MUTED);length.setGravity(Gravity.END);length.setSingleLine(true);row.addView(length,new LinearLayout.LayoutParams(dp(46),-2));
             row.setClickable(true);row.setFocusable(true);row.setContentDescription(track.title+"，"+track.artist);
-            if(current)row.setBackground(round(ROW_ACTIVE,6));else row.setBackground(selectable());
+            songRows.add(new Object[]{track.key(),row,number,title});markRow(row,number,title,current);
             row.setOnClickListener(v->play(index));row.setOnLongClickListener(v->{trackMenu(track);return true;});rows.addView(row);
         });
+    }
+    private void markRow(View row,TextView number,TextView title,boolean current){
+        number.setTextColor(current?TEXT:MUTED);title.setTypeface(current?interBold:inter);row.setBackground(current?round(ROW_ACTIVE,6):selectable());
+    }
+    /** A song that starts moves the mark from the row that had it to the row that takes it; no other row is touched. */
+    private void markPlaying(String was,String now){
+        for(Object[] r:songRows){String key=(String)r[0];if(key.equals(was)||key.equals(now))markRow((View)r[1],(TextView)r[2],(TextView)r[3],key.equals(now));}
     }
     // ---- A service's own home page ------------------------------------------------------------------
     /** Each service's home page as the service itself lays it out, kept for half an hour. */
@@ -858,7 +866,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(nowTitle==null)return;
         showVideo();
         Track track=PlaybackService.current;boolean has=track!=null;
-        String key=has?track.key():"";if(!key.equals(highlighted)){highlighted=key;if(!visible.isEmpty()){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}}
+        String key=has?track.key():"";if(!key.equals(highlighted)){String was=highlighted;highlighted=key;markPlaying(was,key);}
         put(nowTitle,has?track.title:getString(R.string.nothing_playing));put(nowArtist,has?track.artist+" · "+getString(sourceLabel(track.source)):"");
         if(has&&!(track.id+"|"+track.artwork).equals(nowCover.getTag(R.id.artwork_key)))Artwork.load(this,nowCover,track,io);
         boolean liked=has&&library.favorite(track);if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.invalidate();}
