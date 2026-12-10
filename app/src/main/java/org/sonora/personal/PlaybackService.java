@@ -100,7 +100,7 @@ public final class PlaybackService extends Service {
     }
     private void drop(java.util.Set<String> gone){
         boolean mine=current!=null&&current.source.equals("local")&&gone.contains(current.id);
-        radioStaged.removeIf(t->t.source.equals("local")&&gone.contains(t.id));
+        radioStaged.removeIf(t->t.source.equals("local")&&gone.contains(t.id));source.removeIf(t->t.source.equals("local")&&gone.contains(t.id));
         List<Integer> removed=new ArrayList<>();
         for(int i=queue.size()-1;i>=0;i--){Track t=queue.get(i);if(t.source.equals("local")&&gone.contains(t.id)&&!(mine&&i==index)){queue.remove(i);removed.add(i);}}
         if(!removed.isEmpty())moved(removed);
@@ -119,10 +119,36 @@ public final class PlaybackService extends Service {
         for(int b:back){if(removed.contains(b))continue;int less=0;for(int r:removed)if(r<b)less++;kept.addLast(b-less);}
         back.clear();back.addAll(kept);upcoming=-1;if(queuedNext>=0)queuedNext=-2;dropAhead();
     }
-    /** The song played before this one; with none, the one before it in the list, or this one again when shuffled. */
+    /** The songs the user picked, in the order they were picked in: what a shuffle mixes and what turning it off
+     *  goes back to, as on the computer. The similar songs Sonora adds are not among them. */
+    private final List<Track> source=new ArrayList<>();
+    /**
+     * Lays the queue out anew for the shuffle as it now stands, as the computer does. What was played stays above
+     * the song playing. Shuffled, every other song picked follows in a new order; unshuffled, the songs after this
+     * one in the order they were picked in. The similar songs not played yet stay last. A queue just picked
+     * (`fresh`) has no history: shuffled, it opens with the song picked and mixes all the others.
+     */
+    private void reorder(boolean fresh){
+        if(source.isEmpty()||queue.isEmpty()||index<0||index>=queue.size())return;
+        Track now=queue.get(index);
+        List<Track> past=new ArrayList<>();
+        if(!fresh){
+            if(back.isEmpty())past.addAll(queue.subList(0,index));
+            else for(int at:back)if(at>=0&&at<queue.size()&&at!=index)past.add(0,queue.get(at));
+        }
+        List<Track> suggested=new ArrayList<>();
+        for(int i=index+1;i<queue.size();i++){Track t=queue.get(i);if(radioAdded.contains(t.key())&&!heard.contains(t.key()))suggested.add(t);}
+        List<Track> next=new ArrayList<>();
+        if(shuffle){for(Track t:source)if(!t.key().equals(now.key()))next.add(t);java.util.Collections.shuffle(next);}
+        else{int at=-1;for(int i=0;i<source.size();i++)if(source.get(i).key().equals(now.key())){at=i;break;}next.addAll(source.subList(at+1,source.size()));}
+        queue.clear();queue.addAll(past);queue.add(now);queue.addAll(next);queue.addAll(suggested);
+        index=past.size();back.clear();for(int i=0;i<index;i++)back.push(i);
+        upcoming=-1;if(queuedNext>=0)queuedNext=-2;dropAhead();
+    }
+    /** The song played before this one; with none, the one before it in the list. */
     private int previous(){
         while(!back.isEmpty()){int i=back.pop();if(i>=0&&i<queue.size()&&i!=index)return i;}
-        return shuffle?index:(index-1+queue.size())%queue.size();
+        return (index-1+queue.size())%queue.size();
     }
     /** The song playing and how far it got, so play after Sonora was closed carries on from there. */
     private void savePlace(){
@@ -218,7 +244,7 @@ public final class PlaybackService extends Service {
                 queue.clear();queue.addAll(handed);back.clear();
                 if(queue.isEmpty()){stopSelf();return START_NOT_STICKY;}
                 index=to;
-                endRadio();radioSeed=queue.get(0);pickSeeds();
+                endRadio();radioSeed=queue.get(0);pickSeeds();source.clear();source.addAll(queue);if(shuffle)reorder(true);
                 current=queue.get(index);ensureForeground();playCurrent();
                 if(runsLow())extendRadio(fallback,null);
             }catch(Exception e){fail("queue_invalid");stopSelf();}
@@ -226,7 +252,7 @@ public final class PlaybackService extends Service {
         else if("pause".equals(action))pause();
         else if("next".equals(action))skip(1);
         else if("previous".equals(action))skip(-1);
-        else if("shuffle".equals(action)){shuffle=!shuffle;upcoming=-1;publish(0);}
+        else if("shuffle".equals(action)){shuffle=!shuffle;reorder(false);publish(0);}
         else if("repeat".equals(action)){repeat=(repeat+1)%3;publish(0);}
         else if("stop".equals(action))stopSelf();
         else if(action!=null&&action.startsWith("widget_"))widget(intent);
@@ -238,7 +264,7 @@ public final class PlaybackService extends Service {
         String action=intent.getAction();
         // Shuffle and repeat only change how the queue goes on; they start nothing.
         if("widget_shuffle".equals(action)||"widget_repeat".equals(action)){
-            if("widget_shuffle".equals(action)){shuffle=!shuffle;upcoming=-1;}else repeat=(repeat+1)%3;
+            if("widget_shuffle".equals(action)){shuffle=!shuffle;reorder(false);}else repeat=(repeat+1)%3;
             publish(0);SonoraWidget.refresh(this);
             if(!playing&&!loading){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;if(current==null)stopSelf();}
             return;
@@ -256,7 +282,7 @@ public final class PlaybackService extends Service {
         }else if(current==null||queue.isEmpty())start=Library.anySongs(this);
         if(start!=null){
             if(start.isEmpty()){stopSelf();return;}
-            endRadio();queue.clear();queue.addAll(start);back.clear();index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);radioSeed=queue.get(0);pickSeeds();
+            endRadio();queue.clear();queue.addAll(start);back.clear();index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);radioSeed=queue.get(0);pickSeeds();source.clear();source.addAll(queue);if(shuffle)reorder(true);
             // A song that happens to be the one last left goes on from where it was.
             if(!"widget_recent".equals(action)){var place=getSharedPreferences("playback",0);long at2=place.getLong("position",0);
                 if(current.key().equals(place.getString("key",""))&&at2>5000&&(current.duration<=0||at2<current.duration-5000))startAt=at2;}
@@ -622,9 +648,7 @@ public final class PlaybackService extends Service {
     }
     /** How many songs are left to play after this one. */
     private int ahead(){
-        if(!shuffle||queue.size()<2)return queue.size()-1-index;
-        int left=0;for(int i=0;i<queue.size();i++)if(i!=index&&!shuffled.contains(queue.get(i).key()))left++;
-        return left;
+        return queue.size()-1-index;
     }
     private boolean runsLow(){return repeat!=1&&ahead()<LOOKAHEAD;}
     /** The YouTube Music song a station of `from` runs on: the song itself, or its like there when it is from
@@ -654,10 +678,7 @@ public final class PlaybackService extends Service {
     /** Whether the song playing is the last the queue will play by itself. */
     private boolean atEnd(){
         if(repeat==1)return false;
-        if(!shuffle||queue.size()<2)return index+1>=queue.size();
-        // Shuffled, the queue is through once every song of it has had its turn.
-        for(int i=0;i<queue.size();i++)if(i!=index&&!shuffled.contains(queue.get(i).key()))return false;
-        return true;
+        return index+1>=queue.size();
     }
     /** Moves the similar songs kept aside into the queue; false when there are none. */
     private boolean takeStaged(){
@@ -740,15 +761,7 @@ public final class PlaybackService extends Service {
         return radioSeed;
     }
     private int step(int direction){
-        if(shuffle&&queue.size()>1){
-            // A shuffle plays every song once before any comes round again.
-            // The similar songs Sonora added wait, in their order, until the queue's own songs are through.
-            List<Integer> left=new ArrayList<>();int added=-1;
-            for(int i=0;i<queue.size();i++){String key=queue.get(i).key();if(i==index||shuffled.contains(key))continue;if(!radioAdded.contains(key))left.add(i);else if(added<0)added=i;}
-            if(!left.isEmpty())return left.get(new Random().nextInt(left.size()));
-            if(added>=0)return added;
-            shuffled.clear();int next=new Random().nextInt(queue.size()-1);return next>=index?next+1:next;
-        }
+        // A shuffle lays the queue out in the order it plays in, so the next song is the next one down.
         return (index+direction+queue.size())%queue.size();
     }
     /**
@@ -758,7 +771,7 @@ public final class PlaybackService extends Service {
     private void maybeQueue(){
         if(!playing||loading||current==null||!current.source.equals("spotify")||queuedNext>=0||queuePending)return;
         if(repeat==2||queue.size()<2||duration<=0||duration-position>30000||duration-position<FADE+2000)return;
-        if(index+1>=queue.size()&&!shuffle&&repeat!=1)return;
+        if(index+1>=queue.size()&&repeat!=1)return;
         int next=upcoming();Track to=queue.get(next);
         if(!to.source.equals("spotify"))return;
         queuePending=true;int token=generation;
@@ -784,7 +797,7 @@ public final class PlaybackService extends Service {
         if(!playing||loading||current==null||repeat==2||queue.size()<2||player==null)return;
         if(!pagePlays||!videoWanted())return;
         if(duration<FADE*2||duration-position>FADE||duration-position<800)return;
-        if(index+1>=queue.size()&&!shuffle&&repeat!=1)return;
+        if(index+1>=queue.size()&&repeat!=1)return;
         int next=upcoming();Track to=queue.get(next);
         // Only YouTube fades into YouTube. A Spotify song waits for the YouTube song to end: starting the Spotify
         // app takes a few seconds, and fading out over them cut the YouTube song short.
