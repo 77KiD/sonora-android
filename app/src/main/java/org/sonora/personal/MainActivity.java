@@ -1691,7 +1691,16 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         long left=PlaybackService.sleepAt==0?0:Math.max(1,(PlaybackService.sleepAt-SystemClock.elapsedRealtime()+59_999)/60_000);
         settingRow(getString(R.string.sleep_timer),getString(R.string.sleep_timer_detail),valueChevron(left==0?getString(R.string.off):getString(R.string.sleep_left,(int)left)),this::chooseSleep);
         settingRow(getString(R.string.keep_awake),getString(R.string.keep_awake_detail),toggleSwitch(keepAwake(),on->view().edit().putBoolean("keep_awake",on).apply()),null);
+        settingRow(getString(R.string.stream_quality),getString(R.string.stream_quality_detail),valueChevron(getString(QUALITY_LABELS[Math.max(0,Arrays.asList(QUALITIES).indexOf(YouTubeAudio.quality(this)))])),this::chooseQuality);
         settingRow(getString(R.string.show_video),getString(R.string.show_video_detail),toggleSwitch(videoShown(),on->{view().edit().putBoolean("show_video",on).apply();PlaybackService.videoMode();showVideo();}),null);
+    }
+    private static final String[] QUALITIES={"lossless","high","normal","low"};
+    private static final int[] QUALITY_LABELS={R.string.quality_lossless,R.string.quality_high,R.string.quality_normal,R.string.quality_low};
+    private void chooseQuality(){
+        String[] names=new String[QUALITIES.length];for(int i=0;i<names.length;i++)names[i]=getString(QUALITY_LABELS[i]);
+        dialog().setTitle(R.string.stream_quality).setSingleChoiceItems(names,Math.max(0,Arrays.asList(QUALITIES).indexOf(YouTubeAudio.quality(this))),(d,which)->{
+            view().edit().putString("stream_quality",QUALITIES[which]).apply();d.dismiss();if(page.equals("settings"))showRows();
+        }).setNegativeButton(R.string.cancel,null).show();
     }
     private void chooseSleep(){
         int[] minutes={0,15,30,45,60,90};String[] names=new String[minutes.length];

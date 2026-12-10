@@ -126,6 +126,12 @@
     <string name="artists">Artistas</string>
     <string name="pinned">Fijado</string>
     <string name="pin">Fijar</string>
+    <string name="stream_quality">Calidad de streaming</string>
+    <string name="stream_quality_detail">«Sin pérdida» reproduce la canción tal como está guardada cuando Tidal, Jellyfin o Subsonic la tienen así; una calidad menor gasta menos datos. Se aplica desde la siguiente canción. YouTube no tiene sonido sin pérdida y reproduce su mejor calidad, y Spotify sigue el ajuste de su propia aplicación</string>
+    <string name="quality_lossless">Sin pérdida</string>
+    <string name="quality_high">Alta</string>
+    <string name="quality_normal">Normal</string>
+    <string name="quality_low">Ahorro de datos</string>
     <string name="show_video">Mostrar el vídeo de YouTube</string>
     <string name="show_video_detail">Si se desactiva, las canciones de YouTube solo descargan y reproducen el sonido sin cargar el vídeo, lo que ahorra datos y batería, y las canciones ya escuchadas no se vuelven a descargar</string>
     <string name="previous_page">Página anterior</string>

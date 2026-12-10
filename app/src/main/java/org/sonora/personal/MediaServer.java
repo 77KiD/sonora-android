@@ -255,7 +255,8 @@ final class MediaServer {
     }
     /** Where a Tidal song plays from: one FLAC or AAC file. A protected, spatial or preview-only stream is refused. */
     private static String tidalStream(Context context,Track track)throws Exception{
-        for(String quality:new String[]{"LOSSLESS","HIGH"}){
+        String asked=YouTubeAudio.quality(context);
+        for(String quality:asked.equals("low")?new String[]{"LOW","HIGH"}:asked.equals("lossless")?new String[]{"LOSSLESS","HIGH"}:new String[]{"HIGH","LOW"}){
             JSONObject answer=tidal(context,"/tracks/"+enc(track.id)+"/playbackinfopostpaywall","&audioquality="+quality+"&playbackmode=STREAM&assetpresentation=FULL");
             if(answer.optString("assetPresentation").equals("PREVIEW"))throw new java.io.IOException("preview");
             if(!answer.optString("manifestMimeType").equals("application/vnd.tidal.bts"))continue;
@@ -381,9 +382,11 @@ final class MediaServer {
     static String stream(Context context,Track track)throws Exception{
         if(track.source.equals("tidal"))return tidalStream(context,track);
         JSONObject c=need(context,track.source);String url=c.getString("url");
+        // The most kilobits a second a server is asked to send: one that can convert a song sends it smaller.
+        String asked=YouTubeAudio.quality(context);int most=asked.equals("low")?96:asked.equals("normal")?192:asked.equals("high")?320:0;
         if(track.source.equals("jellyfin"))return url+"/Audio/"+enc(track.id)+"/universal?UserId="+c.getString("user_id")+"&DeviceId="+c.optString("device")
-            +"&MaxStreamingBitrate=320000&Container=mp3,aac,m4a%7Caac,m4a%7Calac,flac,ogg,opus,wav&TranscodingContainer=mp3&TranscodingProtocol=http&AudioCodec=mp3&api_key="+enc(c.getString("token"));
-        if(track.source.equals("subsonic"))return url+"/rest/stream.view?id="+enc(track.id)+"&"+subsonicAuth(c);
+            +"&MaxStreamingBitrate="+(most>0?most*1000:140000000)+"&Container=mp3,aac,m4a%7Caac,m4a%7Calac,flac,ogg,opus,wav&TranscodingContainer=mp3&TranscodingProtocol=http&AudioCodec=mp3&api_key="+enc(c.getString("token"));
+        if(track.source.equals("subsonic"))return url+"/rest/stream.view?id="+enc(track.id)+(most>0?"&maxBitRate="+most:"")+"&"+subsonicAuth(c);
         int bar=track.id.indexOf('|');if(bar<0)throw new java.io.IOException("no_part");
         return url+track.id.substring(bar+1)+"?X-Plex-Token="+enc(c.getString("token"));
     }

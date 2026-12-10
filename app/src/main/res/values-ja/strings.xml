@@ -126,6 +126,12 @@
     <string name="artists">アーティスト</string>
     <string name="pinned">固定済み</string>
     <string name="pin">固定</string>
+    <string name="stream_quality">ストリーミング音質</string>
+    <string name="stream_quality_detail">「ロスレス」は Tidal、Jellyfin、Subsonic にロスレスの音源があれば元の音質で再生します。音質を下げると通信量を節約できます。次の曲から適用されます。YouTube にロスレスはなく最高音質で再生し、Spotify は Spotify アプリ側の設定に従います</string>
+    <string name="quality_lossless">ロスレス</string>
+    <string name="quality_high">高</string>
+    <string name="quality_normal">標準</string>
+    <string name="quality_low">データ節約</string>
     <string name="show_video">YouTube の動画を表示</string>
     <string name="show_video_detail">オフにすると YouTube の曲は音声だけをダウンロードして再生し、動画を読み込みません。通信量と電池を節約でき、一度聴いた曲は再ダウンロード不要です</string>
     <string name="previous_page">前のページ</string>

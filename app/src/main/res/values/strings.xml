@@ -134,6 +134,12 @@
     <string name="artists">Artists</string>
     <string name="pinned">Pinned</string>
     <string name="pin">Pin</string>
+    <string name="stream_quality">Streaming quality</string>
+    <string name="stream_quality_detail">Lossless plays a song as it is stored, where Tidal, Jellyfin or Subsonic has it so; lower quality uses less data. It applies from the next song. YouTube has no lossless sound and plays its best, and Spotify follows the Spotify app\'s own setting</string>
+    <string name="quality_lossless">Lossless</string>
+    <string name="quality_high">High</string>
+    <string name="quality_normal">Normal</string>
+    <string name="quality_low">Data saver</string>
     <string name="show_video">Show the YouTube video</string>
     <string name="show_video_detail">When off, YouTube songs download and play sound only without loading the video, which saves data and battery, and songs you heard before need no new download</string>
     <string name="previous_page">Previous page</string>

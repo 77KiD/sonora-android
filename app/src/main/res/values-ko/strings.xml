@@ -126,6 +126,12 @@
     <string name="artists">아티스트</string>
     <string name="pinned">고정됨</string>
     <string name="pin">고정</string>
+    <string name="stream_quality">스트리밍 음질</string>
+    <string name="stream_quality_detail">‘무손실’은 Tidal, Jellyfin, Subsonic에 무손실 음원이 있으면 원본 음질로 재생합니다. 음질이 낮을수록 데이터를 덜 씁니다. 다음 곡부터 적용됩니다. YouTube에는 무손실이 없어 가장 좋은 음질로 재생하고, Spotify는 Spotify 앱의 설정을 따릅니다</string>
+    <string name="quality_lossless">무손실</string>
+    <string name="quality_high">높음</string>
+    <string name="quality_normal">보통</string>
+    <string name="quality_low">데이터 절약</string>
     <string name="show_video">YouTube 동영상 화면 표시</string>
     <string name="show_video_detail">끄면 YouTube 곡은 소리만 내려받아 재생하고 동영상은 불러오지 않습니다. 데이터와 배터리를 아끼며, 들었던 곡은 다시 내려받지 않습니다</string>
     <string name="previous_page">이전 페이지</string>

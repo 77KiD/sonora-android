@@ -208,9 +208,23 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
             Arc::new(YtMusic::anonymous())
         };
         let id = data["id"].as_str().context("video missing")?;
-        let format = tokio::time::timeout(Duration::from_secs(45), api.best_audio(id))
-            .await
-            .context("yt_stream_timeout")??;
+        // A ceiling asks for the best stream at or below that many bits a second, to spend less data. The
+        // library hands such a stream over already arriving; the phone downloads it itself, so only what
+        // the stream is gets kept and the download is let go.
+        let format = match data["ceiling"].as_u64().filter(|ceiling| *ceiling > 0) {
+            Some(ceiling) => {
+                tokio::time::timeout(
+                    Duration::from_secs(45),
+                    api.open_audio_within(id, Some(ceiling as u32)),
+                )
+                .await
+                .context("yt_stream_timeout")??
+                .0
+            }
+            None => tokio::time::timeout(Duration::from_secs(45), api.best_audio(id))
+                .await
+                .context("yt_stream_timeout")??,
+        };
         return Ok(json!({
             "url": format.url,
             "itag": format.itag,
