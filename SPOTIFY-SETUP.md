@@ -1,14 +1,29 @@
-# Spotify 登入：0.4.0 起使用原專案方案
+# Spotify 設定
 
-此版已移除 0.3 的官方 App 配對與 Client ID 設定入口，直接使用 Sonora 原始的 `spotifyapis::auth::OAuth`。
+Sonora Android 以**你自己在 Spotify 註冊的應用程式**登入：音樂庫、搜尋、收藏與播放清單走 Spotify 公開的 Web API，歌曲則由手機上的官方 Spotify App 播放（App Remote）。Sonora 本身不處理、不解密也不保存 Spotify 的音訊。
 
-1. 覆蓋安裝 `Sonora-Personal-0.4.0.apk`，開啟「帳號與同步」。
-2. 點「登入 Spotify」。
-3. 在 App 內顯示的 `accounts.spotify.com` 官方頁面自行登入，並同意授權。
-4. 完成後原核心驗證 callback、交換授權碼，再連線播放服務。成功後自動返回 Sonora；音樂庫會嘗試自動同步，也可手動同步。
+## 需要準備
 
-不需自行建立 Developer 應用程式、不需填 Client ID／Client Secret，也不需安裝官方 Spotify App。原專案的公開 client ID 與本機 loopback redirect 沿用 `../sonora-zh-tw/crates/spotify/src/auth.rs` 的預設值。loopback 只在手機內運作，不需讓電腦開機，也不需在路由器設定連接埠。
+- 手機已安裝官方 Spotify App 並登入。
+- 建立應用程式的帳號需要 Premium。
 
-仍需要 Spotify Premium 才能使用現有的獨立播放核心。若網頁授權成功而播放服務連線失敗，返回 Sonora 後可按「重試連線」；也可重新開啟網頁登入。不要提供帳密、cookie 或 token 給開發者。
+## 步驟
 
-目前已驗證官方登入表單及取消／重試；未使用真實帳號完成授權或播放。若原專案的公開 OAuth 設定被 Spotify 拒絕，不能宣稱登入已修好，需要再依實際回應處理。
+1. 在 Sonora 開啟「管理帳號」的 Spotify 項目。畫面會列出要填進 Spotify 後台的三個值：Redirect URI、Android package、SHA1 fingerprint。
+2. 點「開發者後台」，在 Spotify for Developers 建立一個應用程式，把上面三個值照樣填入，並勾選 Web API 與 Android。
+3. 把後台顯示的 Client ID（32 個字元）貼回 Sonora。**不需要、也不要填 Client Secret。**
+4. 點登入，在 Spotify 的官方頁面自行登入並同意授權，完成後自動返回。
+
+其他人要用同一個應用程式登入，必須先在後台的 User Management 加入對方的帳號。
+
+## 這種方式下沒有的功能
+
+Spotify 首頁推薦、Spotify 歌詞與電台；只追蹤而非自己建立的播放清單讀不到歌曲；Spotify 歌曲不能下載，也不經過 Sonora 的等化器。
+
+## 常見狀況
+
+- **Spotify 拒絕登入**：確認 Client ID、Redirect URI，以及帳號已加入 User Management。
+- **按了播放沒聲音**：Sonora 會開啟 Spotify App；回到 Sonora 後自動開始播放。
+- **更換 Client ID**：同一頁的「更換 Client ID 並登出」。
+
+Client ID 只保存在手機上，不在原始碼或 APK 內。不要把帳號密碼、cookie 或 token 提供給任何人。

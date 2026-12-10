@@ -1,54 +1,63 @@
-# Sonora Android 0.4.0
+# Sonora Android
 
-繁體中文、自用側載版，沒有推送至 GitHub。此版把 YouTube Music 帳號／音樂庫及 Spotify OAuth 改為直接呼叫原專案的 Rust 核心，Android 只負責網站視窗、裝置儲存、畫面與播放介接。
+桌面版 [Sonora](https://github.com/sonorahq/sonora) 的 Android 自用側載版。畫面與播放以 Java 撰寫，YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`。
 
-## 安裝與操作
+版本號由 `app/build.gradle` 決定：以 `versionBase` 為起點，每 10 次提交末位加一。
 
-1. 將 `Sonora-Personal-0.4.0.apk` 傳到手機並覆蓋安裝，保留舊版資料；不要先解除安裝。
-2. YouTube Music 原本已連結的使用者：到「帳號與同步」按「同步音樂庫」。這版使用原始 `ytmusic-rs` 的 `library_playlists()` 與 `liked_songs()`，兩項各自讀取、保存並顯示結果，歌曲讀取失敗不再阻擋播放清單。
-3. 若回傳 0 個播放清單，確認顯示的帳號名稱；點「選擇 YouTube Music 帳號／頻道」，選擇實際存放清單的頻道，再同步。切換頻道成功後會清掉上一頻道的同步快照，以免混入不同頻道的資料；App 收藏與本機檔案保留。
-4. 尚未登入 YouTube Music：點登入，於真正的 YouTube／Google 網站自行操作。回到 `music.youtube.com` 後確認登入。會讀取網站目前的 session index 與品牌頻道身分，交由原核心驗證；若 Google 拒絕此網頁環境，該裝置的登入仍未達成。
-5. Spotify：點「登入 Spotify」，在 App 內的 Spotify 官方網站登入並同意授權，完成後自動返回。不需安裝官方 Spotify App、不需自行註冊 Client ID。仍需要 Premium 才能使用既有獨立播放核心。詳細見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md)。
-6. 同一搜尋框搜尋各來源。頂部選單只篩選結果；共用歌曲庫、收藏、最近播放及混合佇列沿用 0.3。長按歌曲可收藏／追加到佇列，點歌曲會以目前清單建立新佇列。
+## 音訊來源
 
-## 直接重用的原始程式
+| 來源 | 登入方式 | 播放方式 | 收藏寫回 | 播放清單編輯 | 下載 |
+|---|---|---|---|---|---|
+| YouTube Music | App 內的 Google 網站 | 純音訊，或影片（WebView） | 可（按讚） | 否 | 可 |
+| Spotify | 自己的 Client ID，見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md) | 手機上的 Spotify App（App Remote） | 可 | 可 | 否 |
+| TIDAL | 裝置代碼登入 | 單一 FLAC／AAC 檔，或 Hi-Res 的 DASH 分段 | 可 | 否 | 否 |
+| Apple Music | App 內的 Apple 網站 | 完整歌曲經手機本身的 Widevine；不可用時播 30 秒試聽 | 否 | 否 | 否 |
+| Deezer | App 內的 Deezer 網站 | 只有服務提供的 30 秒試聽 | 否 | 否 | 否 |
+| Jellyfin／Plex／Subsonic | 自己伺服器的帳號（Plex 另可用 PIN） | 原始檔或轉碼 | 可 | 可 | 可 |
+| 本機音樂 | 無 | 檔案 | 不適用 | 可（含 M3U 匯入匯出） | 不適用 |
+| 網路電台 | 無 | 串流 | 不適用 | 不適用 | 否 |
 
-| 功能 | 原始核心 |
-|---|---|
-| YouTube Music 搜尋、驗證、帳號／頻道、喜歡的歌曲、播放清單與分頁 | [sonorahq/ytmusic-rs](https://github.com/sonorahq/ytmusic-rs)，固定 `f6257099c282ee1f83a2bc8197fd2ceb97126e8e`，與本機 Sonora 使用的版本相同 |
-| Spotify 登入、PKCE、state 驗證、授權碼交換、取消、refresh grant | 本機 `../sonora-zh-tw/crates/spotifyapis/src/auth.rs`；同原專案的公開 client／loopback 設定 |
-| Android JNI 介接 | `native/src/upstream.rs`，把上述實際函式接到 Android，不自行解析 YouTube 音樂庫回應 |
+幾項刻意的限制：
 
-為 Android 新增的上游相容變更僅包含：`spotifyapis::Session::access_token` 供播放橋接使用，以及 Android HTTP client 使用正常驗證的 Mozilla 根憑證。Windows 原有 HTTP 行為保留；相應 lockfile 已透過 Cargo 更新。
+- **Deezer 完整歌曲**與 **Spotify 音訊**都受保護，本 App 不解密，也不保存。Deezer 因此只有試聽，Spotify 一律交給官方 App 播放。
+- 播放的若是試聽片段，播放列會標示「試聽片段」。
+- 下載只限 YouTube 與自己的伺服器。
+- Google Cast 只投放自己伺服器的歌曲與網路電台。
+- 等化器需要 Android 9 以上；App 本身最低 Android 8.0。
+- 交叉淡化與音量正規化只在部分來源有作用。
 
-## 已驗證及限制
+## 其他功能
 
-- Android 16 x86_64 上實際執行原 `ytmusic-rs` 搜尋，`Beethoven` 回傳 40 首，有原核心解析的藝人、專輯與長度。
-- Spotify 在 Sonora 內顯示 `accounts.spotify.com` 的 Welcome back／Email／Continue 表單；取消並再次開啟成功，沒有跳至官方 App。
-- ARM64 與 x86_64 release 庫皆已編譯；APK 建置、Lint、簽章及覆蓋安裝已檢查。
-- 個人帳號播放清單、品牌頻道選擇、Spotify 完整授權及授權後播放仍需要真實帳號驗證。此環境沒有使用者帳號，不會把顯示登入表單當成登入成功。
-- **Spotify**：只以使用者自己的 Client ID 登入；音樂庫、搜尋與首頁走 Web API，播放交給手機上的 Spotify App（App Remote）。原生函式庫不再含 librespot，也不處理任何音訊。
-- 同步為讀取快照；App 收藏不會寫回平台，也沒有跨平台播放清單編輯。
-- 詳細結果見 [verification/integration-0.4.md](verification/integration-0.4.md)。
+背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora 連結並接續播放。
 
-## 儲存與來源
+串流中途斷線時會自動再要一次並從中斷處接續，仍失敗才顯示錯誤。收藏與「已聽完」因網路問題沒能告知服務時會先保留，之後再補送。
 
-舊版 Android 憑證及起始 cookie 使用 Android Keystore AES-GCM 保存。原核心的 Spotify refresh grant 與 YouTube 旋轉 cookie store 保存在 App 的 `noBackupFilesDir`；這些檔案由上游程式直接管理，依賴 Android 私有目錄與裝置儲存保護，並非全部另外做 App 層 AES 加密。APK 不含使用者登入資料。
+## 安裝
 
-介面沿用原 Sonora 字型、圖示、配色及手機排版；GPUI 元件仍未直接在 Android 執行。Sonora／ytmusic-rs：GPL-3.0-or-later，見 `COPYING`。字型與第三方授權位於 `app/src/main/assets/`。
+把 `Sonora-Personal-<版本>-release.apk` 傳到手機後覆蓋安裝，不要先解除安裝，舊資料才會保留。之後的版本必須以同一把簽章金鑰簽署才能覆蓋。
 
-## 重建
+## 儲存
 
-需要 Java 17、Android SDK 36、NDK、Rust stable、ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen）。本機使用工作區內可攜式 libclang 18.1.1；也可設定 `LIBCLANG_PATH` 指向自己的 libclang.dll 目錄。
+各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。APK 不含任何人的登入資料，Spotify 的 Client ID 也不在原始碼內。
 
-```powershell
-.\build.ps1
-```
+## 建置
 
-只改 Java／畫面時可沿用已編譯的原生庫：
+需要 Java 17、Android SDK 36、NDK、Rust stable 與 ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄）。
 
 ```powershell
-.\build.ps1 -SkipNative
+.\build.ps1 -Release
 ```
 
-輸出 `Sonora-Personal-<版本>.apk`（版本由 `app/build.gradle` 決定，每 10 次提交自動加一），最低 Android 8.0，預設只含 ARM64；模擬器用 `.\build.ps1 -Architectures arm64-v8a,x86_64`。要給別人的版本，建置前先執行 `.\gradlew.bat clean`：增量建置會在 APK 裡留下空洞，檔案會大上好幾倍。覆蓋安裝請保留原簽章金鑰。
+只改 Java 或畫面時可沿用已編譯的原生庫：
+
+```powershell
+.\build.ps1 -SkipNative -Release
+```
+
+- 不加 `-Release` 是較快的除錯版，輸出 `Sonora-Personal-<版本>.apk`。
+- `-Release` 會縮減並最佳化，輸出 `Sonora-Personal-<版本>-release.apk`，需要 `%USERPROFILE%\.sonora-signing` 裡的簽章金鑰；第一次先執行 `scripts\new-signing-key.ps1`。金鑰不屬於這個版本庫。
+- 預設只含 ARM64；模擬器用 `-Architectures arm64-v8a,x86_64`。
+
+## 授權
+
+Sonora 與 ytmusic-rs 採 GPL-3.0-or-later，見 `COPYING`。字型與第三方授權位於 `app/src/main/assets/`。`verification/` 內是早期版本（0.3、0.4）的驗證紀錄，不代表目前版本。
