@@ -758,9 +758,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void lazily(String shape,int count,int step,int batch,java.util.function.IntConsumer add){
         String key=page+"|"+source+"|"+shape+"|"+count;int first=key.equals(gridOf)?Math.max(batch*2,gridBuilt):batch*2;gridOf=key;
         int[] built={0};
-        Runnable next=()->{int to=Math.min(count,built[0]+batch);for(int i=built[0];i<to;i+=step)add.accept(i);built[0]=to;gridBuilt=to;};
-        do next.run();while(built[0]<count&&built[0]<first);
-        more=()->{if(built[0]<count)next.run();};
+        java.util.function.IntConsumer next=many->{int to=Math.min(count,built[0]+many);for(int i=built[0];i<to;i+=step)add.accept(i);built[0]=to;gridBuilt=to;};
+        do next.accept(batch);while(built[0]<count&&built[0]<first);
+        // While the page moves, a few rows at a time: a whole batch built within one frame is a stutter.
+        int few=Math.max(step,batch/5/step*step);
+        more=()->{if(built[0]<count)next.accept(few);};
     }
     private void grid(int count,java.util.function.IntFunction<View> make,int columns){
         lazily("grid"+columns,count,columns,columns*6,i->{
