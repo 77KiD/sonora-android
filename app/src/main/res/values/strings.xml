@@ -124,6 +124,7 @@
     <string name="now_playing">Now playing</string>
     <string name="queue_empty">The queue is empty</string>
     <string name="cover_view">Cover</string>
+    <string name="queue_history">History</string>
     <string name="up_next">Up next</string>
     <string name="queue_shuffled">Up next (shuffled)</string>
     <string name="spotify_client_invalid">Enter the 32-character Client ID the Dashboard shows.</string>

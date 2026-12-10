@@ -157,6 +157,18 @@ public final class PlaybackService extends Service {
         service.main.post(()->{service.main.removeCallbacks(service.sleeper);sleepAt=minutes>0?SystemClock.elapsedRealtime()+minutes*60000L:0;if(minutes>0)service.main.postDelayed(service.sleeper,minutes*60000L);});
     }
     static List<Track> queue(){return active==null?new ArrayList<>():new ArrayList<>(active.queue);}
+    /** Where in the queue the songs played before this one are, earliest first: the queue's history. */
+    static List<Integer> played(){
+        PlaybackService service=active;List<Integer> out=new ArrayList<>();if(service==null)return out;
+        for(int at:service.back)if(at>=0&&at<service.queue.size())out.add(0,at);
+        return out;
+    }
+    /** Whether `songs` is the queue as it stands, so picking one of them is a move within it. */
+    private boolean sameQueue(List<Track> songs){
+        if(songs.size()<2||songs.size()!=queue.size())return false;
+        for(int i=0;i<songs.size();i++)if(!songs.get(i).key().equals(queue.get(i).key()))return false;
+        return true;
+    }
     static void seek(long value){if(active!=null)active.main.post(()->active.seekTo(value));}
     @Override public void onCreate(){
         super.onCreate();active=this;SpotifyRemote.listen(this::remoteState);
@@ -196,13 +208,19 @@ public final class PlaybackService extends Service {
         if("queue".equals(action)){
             try{
                 List<Track> handed;synchronized(PlaybackService.class){handed=pending;pending=null;}
-                if(handed==null){stopSelf();return START_NOT_STICKY;}queue.clear();queue.addAll(handed);back.clear();
-                if(queue.isEmpty()){stopSelf();return START_NOT_STICKY;}
-                index=Math.max(0,Math.min(intent.getIntExtra("index",0),queue.size()-1));
+                if(handed==null){stopSelf();return START_NOT_STICKY;}
+                int to=Math.max(0,Math.min(intent.getIntExtra("index",0),handed.size()-1));
                 List<Track> fallback;synchronized(PlaybackService.class){fallback=radioFallback;radioFallback=null;}
-                endRadio();radioSeed=queue.get(0);
+                // A song picked from the queue itself moves on to it: the history and the similar songs stay.
+                if(current!=null&&to!=index&&sameQueue(handed)){
+                    remember();index=to;upcoming=-1;current=queue.get(index);ensureForeground();playCurrent();return START_NOT_STICKY;
+                }
+                queue.clear();queue.addAll(handed);back.clear();
+                if(queue.isEmpty()){stopSelf();return START_NOT_STICKY;}
+                index=to;
+                endRadio();radioSeed=queue.get(0);pickSeeds();
                 current=queue.get(index);ensureForeground();playCurrent();
-                if(atEnd())extendRadio(fallback,null);
+                if(runsLow())extendRadio(fallback,null);
             }catch(Exception e){fail("queue_invalid");stopSelf();}
         }else if("toggle".equals(action)){if(current==null||queue.isEmpty())widget(intent);else if(playing||loading)pause();else resume();}
         else if("pause".equals(action))pause();
@@ -235,11 +253,11 @@ public final class PlaybackService extends Service {
         if("widget_recent".equals(action)){
             start=new ArrayList<>();at=intent.getIntExtra("index",0);
             try{JSONArray a=new JSONArray(intent.getStringExtra("tracks"));for(int i=0;i<a.length();i++)start.add(Track.from(a.getJSONObject(i)));}catch(Exception ignored){}
-        }else if(current==null||queue.isEmpty()){start=new Library(this).history("all");if(start.isEmpty())start=new Library(this).all();}
+        }else if(current==null||queue.isEmpty())start=Library.anySongs(this);
         if(start!=null){
             if(start.isEmpty()){stopSelf();return;}
-            endRadio();queue.clear();queue.addAll(start);back.clear();index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);radioSeed=queue.get(0);
-            // Play with nothing loaded takes up the last song where it was left.
+            endRadio();queue.clear();queue.addAll(start);back.clear();index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);radioSeed=queue.get(0);pickSeeds();
+            // A song that happens to be the one last left goes on from where it was.
             if(!"widget_recent".equals(action)){var place=getSharedPreferences("playback",0);long at2=place.getLong("position",0);
                 if(current.key().equals(place.getString("key",""))&&at2>5000&&(current.duration<=0||at2<current.duration-5000))startAt=at2;}
             // A song taken over from the computer goes on from where it was there.
@@ -536,9 +554,9 @@ public final class PlaybackService extends Service {
     private void ended(){
         if(repeat==2){playCurrent();return;}
         if(!atEnd()){remember();index=upcoming();playCurrent();return;}
-        // The queue is played through: only now do similar songs join it, and the music goes on with them.
+        // The queue is played through before its similar songs were found: they are waited for.
         if(takeStaged()){remember();index=upcoming();playCurrent();return;}
-        if(radioSeed!=null&&radioFails<3){extendRadio(null,()->{if(takeStaged()){remember();index=upcoming();playCurrent();}else finish();});return;}
+        if(radioSeed!=null&&radioFails<3){extendRadio(null,()->{if(takeStaged()||!atEnd()){remember();index=upcoming();playCurrent();}else finish();});return;}
         finish();
     }
     private void finish(){
@@ -581,14 +599,57 @@ public final class PlaybackService extends Service {
     // ---- Station ---------------------------------------------------------------------------------
     private static List<Track> radioFallback;
     private final ExecutorService radioWorker=Executors.newSingleThreadExecutor();
-    /** The first song of the queue the user picked. Its songs play first; similar songs are looked up for the song
-     *  playing while the queue's last song plays, and join the queue after it. A press of next looks them up anew. */
+    /** The first song of the queue the user picked. Similar songs join the queue once few of its songs are left to
+     *  play, as on the computer: a song's own station for a queue of one song, where a press of next looks them up
+     *  anew, and for a list a blend of the stations of a few of its songs. */
     private Track radioSeed,radioFrom;
     /** The YouTube Music song the station runs on: the seed itself, or its like there when it is from elsewhere. */
     private String radioId;
     /** The similar songs Sonora added by itself, by key, so a new look-up can take back those not played yet. */
     private final java.util.Set<String> radioAdded=new java.util.HashSet<>();
     private int endChecks;
+    /** How few songs may be left to play before more similar songs are asked for, as on the computer. */
+    private static final int LOOKAHEAD=10;
+    /** How many of a list's songs seed one stretch of its blended station, and how many seed it in all. */
+    private static final int BLEND_WIDTH=3,BLEND_SEEDS=24;
+    /** The songs a list's station is blended from, picked at random, and the one its next stretch starts at; null
+     *  for a queue of one song. */
+    private List<Track> blendSeeds;private int blendAt;
+    private void pickSeeds(){
+        blendSeeds=null;blendAt=0;if(queue.size()<2)return;
+        List<Track> all=new ArrayList<>(queue);java.util.Collections.shuffle(all);
+        blendSeeds=new ArrayList<>(all.subList(0,Math.min(BLEND_SEEDS,all.size())));
+    }
+    /** How many songs are left to play after this one. */
+    private int ahead(){
+        if(!shuffle||queue.size()<2)return queue.size()-1-index;
+        int left=0;for(int i=0;i<queue.size();i++)if(i!=index&&!shuffled.contains(queue.get(i).key()))left++;
+        return left;
+    }
+    private boolean runsLow(){return repeat!=1&&ahead()<LOOKAHEAD;}
+    /** The YouTube Music song a station of `from` runs on: the song itself, or its like there when it is from
+     *  elsewhere, as Spotify gives an app of the user's own no station and a file has none. A file with no artist
+     *  named is not looked for. Off the main thread. */
+    private static String tubeId(Track from) throws Exception{
+        if(from.source.equals("youtube"))return from.id;
+        String who=from.artist.trim();
+        if(from.title.trim().isEmpty()||who.isEmpty()||who.startsWith("<"))return null;
+        for(Track t:YouTubeSearch.search(from.title.trim()+" "+who))if(t.source.equals("youtube"))return t.id;
+        return null;
+    }
+    /** One stretch of the station of the YouTube Music song `id`; `more` takes its continuation. */
+    private static List<Track> station(String id,String continuation,String[] more) throws Exception{
+        JSONObject data=new JSONObject().put("id",id);if(continuation!=null)data.put("continuation",continuation);
+        long session=YouTubeAccount.live;if(session!=0)data.put("session",session);
+        JSONObject r;try{r=NativeBridge.INSTANCE.call("yt_radio",data);}catch(Exception e){if(session==0)throw e;data.remove("session");r=NativeBridge.INSTANCE.call("yt_radio",data);}
+        if(more!=null)more[0]=r.isNull("continuation")?null:r.optString("continuation",null);
+        return YouTubeAccount.tracks(r.getJSONArray("tracks"));
+    }
+    /** Deals the songs of `lanes` out in turn, first of each, then second of each, each song once. */
+    private static List<Track> deal(List<List<Track>> lanes){
+        List<Track> dealt=new ArrayList<>();java.util.Set<String> seen=new java.util.HashSet<>();
+        for(int i=0;;i++){boolean any=false;for(List<Track> lane:lanes)if(i<lane.size()){any=true;Track t=lane.get(i);if(seen.add(t.key()))dealt.add(t);}if(!any)return dealt;}
+    }
     private final List<Track> radioStaged=new ArrayList<>();
     /** Whether the song playing is the last the queue will play by itself. */
     private boolean atEnd(){
@@ -607,10 +668,11 @@ public final class PlaybackService extends Service {
     private boolean radioPending;
     private int radioToken,radioFails;
     private Runnable radioAfter;
-    private void endRadio(){radioToken++;radioSeed=null;radioFrom=null;radioId=null;radioNext=null;radioPending=false;radioFails=0;radioAfter=null;radioStaged.clear();radioAdded.clear();heard.clear();shuffled.clear();}
-    /** After a press of next: the similar songs not played yet give way to those of the song now playing. */
+    private void endRadio(){radioToken++;radioSeed=null;radioFrom=null;radioId=null;radioNext=null;radioPending=false;radioFails=0;radioAfter=null;radioStaged.clear();radioAdded.clear();heard.clear();shuffled.clear();blendSeeds=null;blendAt=0;}
+    /** After a press of next in a queue of one song: the similar songs not played yet give way to those of the
+     *  song now playing. A list keeps its blend. */
     private void refreshRadio(){
-        if(radioSeed==null||repeat==1||current==null||!YouTubeAccount.signedIn(this))return;
+        if(blendSeeds!=null||radioSeed==null||repeat==1||current==null||!YouTubeAccount.signedIn(this))return;
         radioToken++;radioPending=false;radioAfter=null;radioFrom=null;radioId=null;radioNext=null;radioFails=0;
         extendRadio(null,null,true);
     }
@@ -623,29 +685,26 @@ public final class PlaybackService extends Service {
     private void extendRadio(List<Track> fallback,Runnable after,boolean fresh){
         if(radioPending){if(after!=null)radioAfter=after;return;}
         if(radioSeed==null){if(after!=null)after.run();return;}
+        boolean blend=blendSeeds!=null&&!fresh;
+        // A list's station ends once every seed picked for it has had its stretch.
+        if(blend&&blendAt>=blendSeeds.size()){if(after!=null)after.run();return;}
+        List<Track> round=blend?new ArrayList<>(blendSeeds.subList(blendAt,Math.min(blendAt+BLEND_WIDTH,blendSeeds.size()))):null;
         radioPending=true;int token=radioToken;boolean tube=YouTubeAccount.signedIn(this);
-        Track from=radioNext!=null&&radioFrom!=null?radioFrom:current!=null?current:lastStationSong();String continuation=radioNext,station=radioNext!=null?radioId:null;
+        Track from=radioNext!=null&&radioFrom!=null?radioFrom:current!=null?current:lastStationSong();String continuation=blend?null:radioNext,station=!blend&&radioNext!=null?radioId:null;
         radioWorker.execute(()->{
             List<Track> found=new ArrayList<>();String next=null,on=station;
             try{
                 // Signed out of YouTube Music no station is asked of it: what was handed over follows instead.
-                if(tube&&on==null){
-                    if(from.source.equals("youtube"))on=from.id;
-                    else{
-                        // Spotify gives an app of the user's own no station, and a file has none: the same song on
-                        // YouTube Music stands in for it. A file with no artist named is not looked for.
-                        String who=from.artist.trim();
-                        if(!from.title.trim().isEmpty()&&!who.isEmpty()&&!who.startsWith("<")){
-                            List<Track> like=YouTubeSearch.search(from.title.trim()+" "+who);
-                            for(Track t:like)if(t.source.equals("youtube")){on=t.id;break;}
-                        }
-                    }
-                }
-                if(tube&&on!=null){
-                    JSONObject data=new JSONObject().put("id",on);if(continuation!=null)data.put("continuation",continuation);
-                    long session=YouTubeAccount.live;if(session!=0)data.put("session",session);
-                    JSONObject r;try{r=NativeBridge.INSTANCE.call("yt_radio",data);}catch(Exception e){if(session==0)throw e;data.remove("session");r=NativeBridge.INSTANCE.call("yt_radio",data);}
-                    found=YouTubeAccount.tracks(r.getJSONArray("tracks"));next=r.isNull("continuation")?null:r.optString("continuation",null);
+                if(tube&&round!=null){
+                    List<List<Track>> lanes=new ArrayList<>();
+                    for(Track seed:round)try{
+                        String id=tubeId(seed);if(id==null)continue;
+                        List<Track> lane=station(id,null,null);lane.removeIf(t->t.id.equals(id)||t.title.equalsIgnoreCase(seed.title));lanes.add(lane);
+                    }catch(Exception e){android.util.Log.w("Sonora","radio seed "+SyncDiagnostics.code(e));}
+                    found=deal(lanes);
+                }else if(tube){
+                    if(on==null)on=tubeId(from);
+                    if(on!=null){String[] more=new String[1];found=station(on,continuation,more);next=more[0];}
                 }
             }catch(Exception e){android.util.Log.w("Sonora","radio "+SyncDiagnostics.code(e));}
             List<Track> got=found;String more=next,ran=on;
@@ -661,12 +720,14 @@ public final class PlaybackService extends Service {
                 java.util.Set<String> have=new java.util.HashSet<>();for(Track t:queue)have.add(t.key());for(Track t:radioStaged)have.add(t.key());
                 have.addAll(heard);
                 // The stand-in for a song from elsewhere is that song again, and is left out.
-                boolean other=!from.source.equals("youtube");
+                boolean other=round==null&&!from.source.equals("youtube");
                 int added=0;for(Track t:got){if(other&&(t.id.equals(ran)||t.title.equalsIgnoreCase(from.title)))continue;if(have.add(t.key())){radioStaged.add(t);radioAdded.add(t.key());added++;}}
                 if(added==0&&fallback!=null)for(Track t:fallback)if(have.add(t.key())){radioStaged.add(t);radioAdded.add(t.key());added++;}
-                radioFrom=more!=null?from:null;radioNext=more;radioId=more!=null?ran:null;
-                // With the queue's own songs through, what was found shows in the queue at once.
-                if(added>0&&atEnd())takeStaged();
+                if(round!=null)blendAt+=round.size();
+                else{radioFrom=more!=null?from:null;radioNext=more;radioId=more!=null?ran:null;}
+                // What was found shows in the queue at once, after the songs already there.
+                if(added>0)takeStaged();
+                android.util.Log.i("Sonora","radio "+(round!=null?"blend":fresh?"fresh":"station")+" +"+added+", "+ahead()+" ahead");
                 if(added>0)radioFails=0;else radioFails++;
                 Runnable waiting=radioAfter;radioAfter=null;
                 if(after!=null)after.run();if(waiting!=null)waiting.run();
@@ -681,8 +742,11 @@ public final class PlaybackService extends Service {
     private int step(int direction){
         if(shuffle&&queue.size()>1){
             // A shuffle plays every song once before any comes round again.
-            List<Integer> left=new ArrayList<>();for(int i=0;i<queue.size();i++)if(i!=index&&!shuffled.contains(queue.get(i).key()))left.add(i);
+            // The similar songs Sonora added wait, in their order, until the queue's own songs are through.
+            List<Integer> left=new ArrayList<>();int added=-1;
+            for(int i=0;i<queue.size();i++){String key=queue.get(i).key();if(i==index||shuffled.contains(key))continue;if(!radioAdded.contains(key))left.add(i);else if(added<0)added=i;}
             if(!left.isEmpty())return left.get(new Random().nextInt(left.size()));
+            if(added>=0)return added;
             shuffled.clear();int next=new Random().nextInt(queue.size()-1);return next>=index?next+1:next;
         }
         return (index+direction+queue.size())%queue.size();
@@ -799,7 +863,7 @@ public final class PlaybackService extends Service {
     private final Runnable tick=new Runnable(){@Override public void run(){
         if((playing||loading)&&current!=null)acquireWake();
         // Similar songs are looked up while the queue's last song plays, so they are ready when it ends.
-        if(radioSeed!=null&&!radioPending&&radioFails<3&&radioStaged.isEmpty()&&(playing||loading)&&(!shuffle||++endChecks%6==0)&&atEnd())extendRadio(null,null);
+        if(radioSeed!=null&&!radioPending&&radioFails<3&&radioStaged.isEmpty()&&(playing||loading)&&++endChecks%4==0&&(blendSeeds==null||blendAt<blendSeeds.size())&&runsLow())extendRadio(null,null);
         if(media!=null&&playing)try{position=media.getCurrentPosition();}catch(IllegalStateException ignored){}
         long tickNow=SystemClock.elapsedRealtime();
         if((playing||loading)&&tickNow-savedAt>10000)savePlace();

@@ -88,6 +88,13 @@ final class Library {
         save(new ArrayList<>(all.values()));
     }
     /** Local documents, synced provider songs and kept songs in one library. */
+    /** What play starts with nothing loaded: the library's songs in an order drawn anew each time, or with an empty
+     *  library the songs played lately. */
+    static List<Track> anySongs(Context context){
+        Library library=new Library(context);List<Track> songs=library.all();
+        if(songs.isEmpty())return library.history("all");
+        java.util.Collections.shuffle(songs);return songs;
+    }
     synchronized List<Track> all(){
         List<Track> kept=keptAll;if(kept!=null)return new ArrayList<>(kept);
         LinkedHashMap<String,Track> tracks=new LinkedHashMap<>();

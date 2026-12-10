@@ -116,6 +116,7 @@
     <string name="now_playing">En reproducción</string>
     <string name="queue_empty">La cola está vacía</string>
     <string name="cover_view">Carátula</string>
+    <string name="queue_history">Historial</string>
     <string name="up_next">A continuación</string>
     <string name="queue_shuffled">A continuación (aleatorio)</string>
     <string name="spotify_client_invalid">Introduce el Client ID de 32 caracteres que muestra el Dashboard.</string>

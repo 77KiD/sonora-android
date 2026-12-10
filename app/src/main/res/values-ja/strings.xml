@@ -116,6 +116,7 @@
     <string name="now_playing">再生中</string>
     <string name="queue_empty">再生キューは空です</string>
     <string name="cover_view">カバー</string>
+    <string name="queue_history">履歴</string>
     <string name="up_next">次に再生</string>
     <string name="queue_shuffled">次に再生（シャッフル）</string>
     <string name="spotify_client_invalid">Dashboard に表示される 32 文字の Client ID を入力してください。</string>

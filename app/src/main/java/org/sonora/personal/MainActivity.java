@@ -2218,19 +2218,28 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
     }
     private void drawWideQueue(){wideQueueDrawn=drawQueue(wideQueue,wideQueueScroll,wideQueueDrawn,accent);}
-    /** The desktop's queue: the song before, the one playing, then what comes next. Returns what it drew, so the
-     *  same queue is not drawn twice. */
+    /** The desktop's queue: the history, the song playing, then what comes next. It opens with the song before as
+     *  the only history row in view; the rest is a scroll up. Returns what it drew, so the same queue is not drawn
+     *  twice. */
     private String drawQueue(LinearLayout box,ScrollView holder,String before,int highlight){
         List<Track> queue=PlaybackService.queue();Track now=PlaybackService.current;int at=-1;
         for(int i=0;i<queue.size();i++)if(now!=null&&queue.get(i).key().equals(now.key())){at=i;break;}
-        String drawn=queue.size()+"|"+at+"|"+(now==null?"":now.key())+"|"+PlaybackService.shuffle+"|"+highlight;
+        List<Integer> past=PlaybackService.played();
+        // Before anything was played the songs ahead of the one picked stand as the history, as on the desktop.
+        if(past.isEmpty())for(int i=Math.max(0,at-50);i<at;i++)past.add(i);
+        while(past.size()>50)past.remove(0);
+        String drawn=queue.size()+"|"+at+"|"+(now==null?"":now.key())+"|"+PlaybackService.shuffle+"|"+highlight+"|"+past.size();
         if(drawn.equals(before))return before;box.removeAllViews();
         if(queue.isEmpty()){TextView t=text(getString(R.string.queue_empty),14,box==wideQueue?NIGHT_MUTED:MUTED);t.setPadding(dp(12),dp(30),0,0);box.addView(t);return drawn;}
-        if(at>0)queueRow(box,queue,at-1,false,highlight).setAlpha(0.55f);
+        View last=null;
+        if(!past.isEmpty()){queueLabel(box,R.string.queue_history);for(int p:past)if(p<queue.size()){last=queueRow(box,queue,p,false,highlight);last.setAlpha(0.55f);}}
         if(at>=0){queueLabel(box,R.string.now_playing);queueRow(box,queue,at,true,highlight);}
         queueLabel(box,PlaybackService.shuffle?R.string.queue_shuffled:R.string.up_next);
         for(int i=at+1;i<Math.min(queue.size(),at+81);i++)queueRow(box,queue,i,false,highlight);
-        holder.post(()->holder.scrollTo(0,0));return drawn;
+        // The rows have no place until they are laid out: the queue is put where it rests once they have.
+        View pin=last;box.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){@Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+            box.removeOnLayoutChangeListener(this);holder.post(()->holder.scrollTo(0,pin==null||pin.getParent()!=box?0:pin.getTop()));}});
+        return drawn;
     }
     private void queueLabel(LinearLayout box,int label){TextView t=text(getString(label),11,box==wideQueue?NIGHT_MUTED:MUTED);t.setTypeface(interBold);t.setPadding(dp(8),dp(14),0,dp(6));box.addView(t);}
     private View queueRow(LinearLayout box,List<Track> queue,int index,boolean current,int highlight){

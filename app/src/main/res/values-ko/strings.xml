@@ -116,6 +116,7 @@
     <string name="now_playing">재생 중</string>
     <string name="queue_empty">재생 대기열이 비어 있습니다</string>
     <string name="cover_view">커버</string>
+    <string name="queue_history">재생 기록</string>
     <string name="up_next">다음 재생</string>
     <string name="queue_shuffled">다음 재생(셔플)</string>
     <string name="spotify_client_invalid">Dashboard에 표시된 32자 Client ID를 입력하세요.</string>

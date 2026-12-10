@@ -167,7 +167,7 @@ public final class AutoService extends MediaBrowserService {
         io.execute(()->{
             try{
                 List<Track> found=search(context,query);
-                if(found.isEmpty()){Library library=new Library(context);found=library.history("all");if(found.isEmpty())found=library.all();}
+                if(found.isEmpty())found=Library.anySongs(context);
                 if(!found.isEmpty())PlaybackService.play(context,found,0);
             }catch(Exception e){android.util.Log.w("Sonora","car search "+e.getClass().getSimpleName());}
         });
