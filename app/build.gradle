@@ -22,6 +22,8 @@ android {
         versionCode 10 + versionSteps
         versionName "${versionText}-personal"
     }
+    // Only the languages the app is written in: the libraries bring their own words in some ninety more.
+    androidResources { localeFilters += ['en', 'zh-rTW', 'zh-rCN', 'ja', 'ko', 'es'] }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     // build.ps1 -Release: unused code and resources are dropped and the app is not debuggable. It signs the result itself.
     buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }

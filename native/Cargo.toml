@@ -24,5 +24,6 @@ ytmusic = { path = "vendor/ytmusic" }
 
 [profile.release]
 opt-level = "s"
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 strip = true
