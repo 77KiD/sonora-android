@@ -399,8 +399,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             String who=track.artist.trim().isEmpty()?getString(R.string.unknown_artist):track.artist;
             TextView artist=text(who+" · "+getString(sourceLabel(track.source)),12,MUTED);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);artist.setPadding(0,dp(3),0,0);titles.addView(artist);
             row.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
-            if(library.favorite(track)){ImageView heart=new ImageView(this);heart.setImageDrawable(tinted(R.drawable.up_heart_filled,TEXT,14));row.addView(heart,new LinearLayout.LayoutParams(dp(14),dp(14)));}
-            TextView length=text(track.duration>0?clock(track.duration):"",12,MUTED);length.setPadding(dp(10),0,0,0);row.addView(length);
+            // Every row has its heart in the same place: a tap keeps the song or lets it go.
+            ImageView heart=new ImageView(this);heart.setScaleType(ImageView.ScaleType.CENTER);
+            Runnable drawHeart=()->{boolean kept=library.favorite(track);heart.setImageDrawable(tinted(kept?R.drawable.up_heart_filled:R.drawable.up_heart,kept?TEXT:MUTED,16));heart.setContentDescription(getString(kept?R.string.unfavorite:R.string.favorite));};
+            drawHeart.run();heart.setBackground(selectable());heart.setOnClickListener(v->{library.toggleFavorite(track);drawHeart.run();updatePlayer();});
+            row.addView(heart,new LinearLayout.LayoutParams(dp(38),dp(38)));
+            TextView length=text(track.duration>0?clock(track.duration):"",12,MUTED);length.setGravity(Gravity.END);length.setSingleLine(true);row.addView(length,new LinearLayout.LayoutParams(dp(46),-2));
             row.setClickable(true);row.setFocusable(true);row.setContentDescription(track.title+"，"+track.artist);
             if(current)row.setBackground(round(ROW_ACTIVE,6));else row.setBackground(selectable());
             row.setOnClickListener(v->play(index));row.setOnLongClickListener(v->{trackMenu(track);return true;});rows.addView(row);
@@ -2005,8 +2009,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private SeekBar wideSeek;
     private Glyph wideHeart,wideToggle,wideShuffle,wideRepeat,wideShrink;
     private LinearLayout wideControls,wideSwitch,wideQueue;
-    /** The buttons that move the song to the phone or the computer, or null with no computer paired. */
-    private TextView[] wideMoves;
+    /** The button whose menu moves the song to the phone or the computer, or null with no computer paired. */
+    private Glyph wideDevice;
     private FrameLayout wideRight;
     private ScrollView wideQueueScroll;
     private WaveView wideWave;
@@ -2088,18 +2092,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         wideRepeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));buttons.addView(wideRepeat,new LinearLayout.LayoutParams(dp(48),dp(size)));
         wideControls.addView(buttons);
         // With a computer paired, the song moves between the two from here.
-        // They stand beside the view switch upright and above it sideways.
-        wideMoves=null;
+        // One button beside the view switch opens the two as a menu, as the computer's device button does.
+        wideDevice=null;
         if(DesktopLink.paired(this)){
-            wideMoves=new TextView[2];
-            int[] moveLabels={R.string.desktop_take,R.string.desktop_send};Runnable[] acts={this::takeFromDesktop,this::sendToDesktop};
-            for(int i=0;i<2;i++){
-                Runnable act=acts[i];TextView move=text(getString(moveLabels[i]),12,Color.WHITE);move.setGravity(Gravity.CENTER);move.setSingleLine(true);move.setPadding(dp(14),0,dp(14),0);
-                move.setBackground(round(0x26FFFFFF,16));move.setOnClickListener(v->act.run());wideMoves[i]=move;
-            }
+            wideDevice=icon("monitor",R.string.playback_device,()->{});wideDevice.tint=Color.WHITE;
+            GradientDrawable around=round(0x40000000,12);around.setStroke(dp(1),0x30FFFFFF);wideDevice.setBackground(around);
+            wideDevice.setOnClickListener(v->{
+                PopupMenu popup=new PopupMenu(themed(),v);popup.getMenu().add(0,0,0,R.string.desktop_take);popup.getMenu().add(0,1,1,R.string.desktop_send);
+                popup.setOnMenuItemClickListener(item->{if(item.getItemId()==0)takeFromDesktop();else sendToDesktop();return true;});popup.show();
+            });
         }
         wideRight=new FrameLayout(this);
-        wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(DesktopLink.paired(this)?96:56));wideQueueScroll.addView(wideQueue);
+        wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(56));wideQueueScroll.addView(wideQueue);
         wideRight.addView(wideQueueScroll,new FrameLayout.LayoutParams(-1,-1));
         lyricScroll=new ScrollView(this);lyricScroll.setVerticalScrollBarEnabled(false);lyricBox=vertical();lyricScroll.addView(lyricBox);
         // The line being sung sits in the middle, so the lyrics pad half their own height above and below.
@@ -2125,26 +2129,20 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             body.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
             body.addView(wideControls,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout foot=horizontal();foot.setGravity(Gravity.CENTER);
-            if(wideMoves!=null){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.rightMargin=dp(10);foot.addView(wideMoves[0],at);}
             foot.addView(wideSwitch);
-            if(wideMoves!=null){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.leftMargin=dp(10);foot.addView(wideMoves[1],at);}
+            if(wideDevice!=null){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(dp(40),dp(40));at.leftMargin=dp(10);foot.addView(wideDevice,at);}
             LinearLayout.LayoutParams switchAt=new LinearLayout.LayoutParams(-1,-2);switchAt.topMargin=dp(10);body.addView(foot,switchAt);
         }else{
             LinearLayout left=vertical();left.setGravity(Gravity.CENTER);left.addView(wideGroup);left.addView(wideControls);
             body.addView(left,new LinearLayout.LayoutParams(0,-1,1));
             LinearLayout.LayoutParams rightParams=new LinearLayout.LayoutParams(0,-1,1);rightParams.leftMargin=dp(16);body.addView(wideRight,rightParams);
             // The view switch, then the button back to the library, in the bottom right corner as on the desktop.
-            LinearLayout corner=horizontal();corner.setGravity(Gravity.CENTER_VERTICAL);corner.addView(wideSwitch);
+            LinearLayout corner=horizontal();corner.setGravity(Gravity.CENTER_VERTICAL);
+            if(wideDevice!=null){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(dp(40),dp(40));at.rightMargin=dp(10);corner.addView(wideDevice,at);}
+            corner.addView(wideSwitch);
             wideShrink=icon("minimize",R.string.exit_full_screen,this::hideWide);wideShrink.tint=Color.WHITE;
             LinearLayout.LayoutParams shrinkAt=new LinearLayout.LayoutParams(dp(40),dp(40));shrinkAt.leftMargin=dp(10);corner.addView(wideShrink,shrinkAt);
-            LinearLayout stack=vertical();stack.setGravity(Gravity.CENTER_HORIZONTAL);
-            if(wideMoves!=null){
-                LinearLayout moves=horizontal();moves.setGravity(Gravity.CENTER);
-                for(TextView move:wideMoves){LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(-2,dp(32));at.leftMargin=dp(5);at.rightMargin=dp(5);moves.addView(move,at);}
-                LinearLayout.LayoutParams movesAt=new LinearLayout.LayoutParams(-2,-2);movesAt.bottomMargin=dp(8);stack.addView(moves,movesAt);
-            }
-            stack.addView(corner);
-            FrameLayout.LayoutParams cornerAt=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);cornerAt.setMargins(0,0,dp(14),dp(10));wide.addView(stack,cornerAt);
+            FrameLayout.LayoutParams cornerAt=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);cornerAt.setMargins(0,0,dp(14),dp(10));wide.addView(corner,cornerAt);
         }
     }
     private void toggleFavoriteNow(){Track t=PlaybackService.current;if(t!=null){library.toggleFavorite(t);showRows();updatePlayer();}}
@@ -2173,7 +2171,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(wide==null)return;main.removeCallbacks(wideIdle);
         boolean hide=idle&&wideMode().equals("cover")&&(asked||PlaybackService.playing);wideHidden=hide;
         List<View> fading=new ArrayList<>();fading.add(wideControls);fading.add(wideSwitch);if(wideShrink!=null)fading.add(wideShrink);
-        if(wideMoves!=null)for(TextView move:wideMoves)fading.add(move);
+        if(wideDevice!=null)fading.add(wideDevice);
         for(View v:fading){
             v.animate().cancel();
             if(hide)v.animate().alpha(0).setDuration(400).withEndAction(()->v.setVisibility(View.INVISIBLE));
