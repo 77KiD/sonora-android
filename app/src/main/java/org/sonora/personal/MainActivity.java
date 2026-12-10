@@ -2291,7 +2291,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void queueLabel(LinearLayout box,int label){TextView t=text(getString(label),11,box==wideQueue?NIGHT_MUTED:MUTED);t.setTypeface(interBold);t.setPadding(dp(8),dp(14),0,dp(6));box.addView(t);}
     private View queueRow(LinearLayout box,List<Track> queue,int index,boolean current,int highlight){
         Track track=queue.get(index);
-        LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(8),dp(5));
+        // A row of the history is drawn faint. Nothing in a row lies over anything else, and saying so lets the
+        // faintness go on each part as it is drawn, instead of the row being drawn aside and blended in every frame.
+        LinearLayout row=new LinearLayout(this){@Override public boolean hasOverlappingRendering(){return false;}};row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(8),dp(5));
         row.addView(artwork(track),new LinearLayout.LayoutParams(dp(38),dp(38)));
         LinearLayout names=vertical();names.setPadding(dp(12),0,0,0);
         TextView title=text(track.title,14,current?highlight:box==wideQueue?Color.WHITE:TEXT);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);if(current)title.setTypeface(interBold);names.addView(title);
