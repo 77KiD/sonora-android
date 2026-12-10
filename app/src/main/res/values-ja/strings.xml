@@ -252,7 +252,6 @@
     <string name="subscriptions">登録アーティスト</string>
     <string name="subscriptions_sign_in">YouTube Music にログインすると、登録しているアーティストがここに表示されます。</string>
     <string name="subscriptions_empty">YouTube Music でまだアーティストを登録していません。</string>
-    <string name="explore">探す</string>
     <string name="explore_moods">ムードとシーン</string>
     <string name="explore_genres">ジャンル</string>
     <string name="comments">コメント</string>
@@ -289,6 +288,7 @@
     <string name="song_info_position">トラック：%1$s</string>
     <string name="song_info_loudness">ラウドネス：%1$s LUFS</string>
     <string name="song_info_explicit">露骨な歌詞を含みます</string>
+    <string name="preview_playing">プレビュー</string>
     <string name="quality_hires">ハイレゾ（Tidal のみ）</string>
     <string name="quality_lossless">ロスレス</string>
     <string name="quality_high">高</string>

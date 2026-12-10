@@ -262,7 +262,6 @@
     <string name="subscriptions">Subscriptions</string>
     <string name="subscriptions_sign_in">Sign in to YouTube Music to see the artists you follow.</string>
     <string name="subscriptions_empty">You do not follow any artist on YouTube Music yet.</string>
-    <string name="explore">Explore</string>
     <string name="explore_moods">Moods and moments</string>
     <string name="explore_genres">Genres</string>
     <string name="comments">Comments</string>
@@ -299,6 +298,7 @@
     <string name="song_info_position">Track %1$s</string>
     <string name="song_info_loudness">Loudness %1$s LUFS</string>
     <string name="song_info_explicit">Explicit lyrics</string>
+    <string name="preview_playing">Preview</string>
     <string name="quality_hires">Hi-Res (Tidal only)</string>
     <string name="quality_lossless">Lossless</string>
     <string name="quality_high">High</string>

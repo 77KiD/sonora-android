@@ -252,7 +252,6 @@
     <string name="subscriptions">訂閱的藝人</string>
     <string name="subscriptions_sign_in">登入 YouTube Music 後，這裡會列出你訂閱的藝人。</string>
     <string name="subscriptions_empty">你在 YouTube Music 還沒有訂閱任何藝人。</string>
-    <string name="explore">探索</string>
     <string name="explore_moods">心情與時刻</string>
     <string name="explore_genres">類型</string>
     <string name="comments">留言</string>
@@ -289,6 +288,7 @@
     <string name="song_info_position">曲序：%1$s</string>
     <string name="song_info_loudness">響度：%1$s LUFS</string>
     <string name="song_info_explicit">含有不雅歌詞</string>
+    <string name="preview_playing">試聽片段</string>
     <string name="quality_hires">Hi-Res 高解析（僅 Tidal）</string>
     <string name="quality_lossless">無損</string>
     <string name="quality_high">高</string>

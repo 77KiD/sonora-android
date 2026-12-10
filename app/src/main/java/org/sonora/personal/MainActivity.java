@@ -250,6 +250,16 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         search.setTypeface(inter);search.setPadding(dp(14),0,dp(14),0);GradientDrawable field=round(BG,8);field.setStroke(dp(1),BORDER);search.setBackground(field);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setInputType(InputType.TYPE_CLASS_TEXT);search.setContentDescription(getString(R.string.search_hint));
         search.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){search();return true;}return false;});
+        // An emptied box goes back to what the page shows before a search: the sources, and YouTube Music's moods and genres.
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence text,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence text,int start,int before,int count){}
+            @Override public void afterTextChanged(android.text.Editable text){
+                if(text.length()>0||!page.equals("search")||results.isEmpty())return;
+                boolean typing=search.hasFocus();request++;results=new ArrayList<>();searchNotice="";drawActions();showRows();
+                if(typing){search.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(search,InputMethodManager.SHOW_IMPLICIT);}
+            }
+        });
         searchBox.addView(search,new LinearLayout.LayoutParams(0,dp(44),1));
         TextView go=pill(R.string.search,false,this::search);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(44));lp.leftMargin=dp(8);searchBox.addView(go,lp);
     }
@@ -300,11 +310,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(took>=50)android.util.Log.d("Sonora","page "+page+" drawn in "+took+"ms");
     }
     private void drawRows(){
-        if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
+        if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;exploreHolder=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         switch(page){
             case "home"->homePage();
-            case "search"->{pageTitle(R.string.search);rows.addView(searchBox);if(results.isEmpty())browse();else table(filtered(results));}
+            case "search","explore"->{page="search";pageTitle(R.string.search);rows.addView(searchBox);if(results.isEmpty()){browse();exploreShelves();}else table(filtered(results));}
             case "history"->{pageTitle(R.string.history);List<Track> t=filtered(library.history("all"));if(t.isEmpty())empty(R.string.no_results);else table(t);}
             case "songs"->{List<Track> t=sortSongs(filtered(library.all()));collectionHeader(null,"",getString(R.string.library),getString(R.string.songs),meta(t,""),t,"music",t.isEmpty()?null:sortButton());if(t.isEmpty())empty(R.string.library_empty);else table(t);}
             case "favorites"->{List<Track> t=filtered(library.favorites("all"));collectionHeader(null,"",getString(R.string.pinned),getString(R.string.favorites),meta(t,""),t,"heart");if(t.isEmpty())empty(R.string.favorites_empty);else table(t);}
@@ -315,7 +325,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "radio"->radioPage();
             case "downloads"->downloadsPage();
             case "subscriptions"->subscriptionsPage();
-            case "explore"->explorePage();
             case "genre"->genrePage();
             case "accounts"->accountsPage();
             case "detail"->{List<Track> t=filtered(results);collectionHeader(detailCover,detailArtwork,detailKind,detailTitle,results.isEmpty()&&!detailMeta.isEmpty()?detailMeta:meta(t,detailMeta),t,"music");if(detailAlbums.length()>0)albumStrip();if(!t.isEmpty())table(t);}
@@ -809,6 +818,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(next.equals("accounts")&&!page.equals("accounts"))accountsReturn=page.equals("detail")?returnPage:page;
         if(REMEMBERED.contains(next))getSharedPreferences("view",0).edit().putString("last_page",next).apply();
         if(!next.equals("detail"))detailStack.clear();detailReplace=false;
+        // The search page opened with nothing in its box shows no songs left over from another page.
+        if(next.equals("search")&&!page.equals("search")&&search!=null&&search.getText().toString().trim().isEmpty())results=new ArrayList<>();
         request++;page=next;searchNotice="";gridOf="";drawTabs();drawActions();showRows();toTop();}
     /** Back to the top of the page, once the new page has been laid out. */
     private void toTop(){scroll.scrollTo(0,0);scroll.post(()->scroll.scrollTo(0,0));}
@@ -991,17 +1002,28 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             });
         });
     }
-    /** YouTube Music's moods and genres, as tiles with the colour YouTube gives each. */
-    private void explorePage(){
-        pageTitle(R.string.explore);
+    /**
+     * YouTube Music's moods and genres, as tiles with the colour YouTube gives each. They sit under the search box
+     * while nothing is searched for, in a holder of their own: when they arrive only the holder is filled, so the
+     * search box above keeps its place, its focus and the keyboard.
+     */
+    private LinearLayout exploreHolder;
+    private void exploreShelves(){exploreHolder=vertical();rows.addView(exploreHolder);fillExplore();}
+    private void fillExplore(){
+        LinearLayout holder=exploreHolder,outer=rows;if(holder==null)return;
+        holder.removeAllViews();rows=holder;
+        try{exploreTiles();}finally{rows=outer;}
+    }
+    private void exploreTiles(){
         if(genres==null){
-            pageNote(genresFailed?R.string.network_error:R.string.loading);
+            // Offline, the search page simply has no tiles; it is asked again the next time the page is drawn.
+            if(!genresFailed)pageNote(R.string.loading);
             if(!genresAsked){
                 genresAsked=true;
                 io.execute(()->{
                     JSONObject found=null;try{found=youtube.genres();}catch(Exception e){android.util.Log.w("Sonora","youtube genres "+why(e));}
                     JSONObject got=found;
-                    main.post(()->{if(!alive)return;genres=got;genresFailed=got==null;if(got==null)genresAsked=false;if(page.equals("explore"))showRows();});
+                    main.post(()->{if(!alive)return;genres=got;genresFailed=got==null;if(got==null)genresAsked=false;if(page.equals("search")&&exploreHolder!=null&&exploreHolder.getParent()==rows)fillExplore();});
                 });
             }
             return;
@@ -1036,7 +1058,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
     }
     private void genrePage(){
-        TextView crumb=text("\u2039  "+getString(R.string.explore),12,MUTED);crumb.setPadding(dp(2),dp(14),0,0);crumb.setOnClickListener(v->open("explore"));rows.addView(crumb);
+        TextView crumb=text("\u2039  "+getString(R.string.search),12,MUTED);crumb.setPadding(dp(2),dp(14),0,0);crumb.setOnClickListener(v->open("search"));rows.addView(crumb);
         TextView t=text(genreTitle,26,TEXT);t.setTypeface(interBold);t.setPadding(dp(2),dp(4),0,dp(6));rows.addView(t);
         if(genreShelves==null){pageNote(genreFailed?R.string.network_error:R.string.loading);return;}
         if(genreShelves.length()==0){pageNote(R.string.no_results);return;}
@@ -1507,9 +1529,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         showVideo();
         Track track=PlaybackService.current;boolean has=track!=null;
         String key=has?track.key():"";if(!key.equals(highlighted)){String was=highlighted;highlighted=key;markPlaying(was,key);}
-        put(nowTitle,has?track.title:getString(R.string.nothing_playing));put(nowArtist,has?(track.artist.trim().isEmpty()?"":track.artist+" · ")+getString(sourceLabel(track.source)):"");
+        put(nowTitle,has?track.title:getString(R.string.nothing_playing));boolean preview=has&&PlaybackService.preview&&WebAccount.is(track.source);
+        put(nowArtist,has?(preview?getString(R.string.preview_playing)+" · ":"")+(track.artist.trim().isEmpty()?"":track.artist+" · ")+getString(sourceLabel(track.source)):"");
         if(has&&!(track.id+"|"+track.artwork).equals(nowCover.getTag(R.id.artwork_key)))Artwork.load(this,nowCover,track,io);
-        boolean liked=has&&library.favorite(track);if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.invalidate();}
+        boolean liked=has&&library.favorite(track);if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.setContentDescription(getString(liked?R.string.unfavorite:R.string.favorite));nowHeart.invalidate();}
         String state=PlaybackService.playing||PlaybackService.loading?"pause":"play";
         if(!state.equals(toggle.kind)){toggle.kind=state;toggle.invalidate();}toggle.setContentDescription(getString(state.equals("pause")?R.string.pause:R.string.play));
         // Play with nothing chosen starts the songs played last, as the widget does, so the button stays live.
@@ -2729,7 +2752,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         navItem(menu,"play",R.string.radio,"radio",close);
         navItem(menu,"download",R.string.downloads,"downloads",close);
         navItem(menu,"artist",R.string.subscriptions,"subscriptions",close);
-        navItem(menu,"search",R.string.explore,"explore",close);
         navLabel(menu,R.string.pinned);
         List<JSONObject> pins=pins();
         if(pins.isEmpty()){TextView hint=text(getString(R.string.pin_hint),12,MUTED);hint.setLineSpacing(0,1.2f);hint.setPadding(dp(10),dp(2),dp(10),dp(6));menu.addView(hint);}
@@ -3451,7 +3473,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;awaitDesktop();askLocalMusic();io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);awaitDesktop();askLocalMusic();io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){
@@ -3465,7 +3487,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=TRIM_MEMORY_UI_HIDDEN)Artwork.trim();}
     @Override protected void onPause(){foreground=false;leaveDesktop();PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
-    @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")){goBack();return;}if(page.equals("genre")){open("explore");return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")){goBack();return;}if(page.equals("genre")){open("search");return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
     @Override protected void onDestroy(){Offline.changed=null;PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
     private void toast(int message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}

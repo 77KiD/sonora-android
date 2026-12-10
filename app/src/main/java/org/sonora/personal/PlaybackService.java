@@ -21,6 +21,8 @@ public final class PlaybackService extends Service {
     static volatile PlaybackService active;
     static volatile Track current;
     static volatile boolean playing=false,loading=false,shuffle=false;
+    /** Whether what plays of a Deezer or Apple Music song is the 30-second preview rather than the song. */
+    static volatile boolean preview=false;
     static volatile int repeat=0;
     private static List<Track> pending;
     static volatile long position=0,duration=0;
@@ -350,7 +352,7 @@ public final class PlaybackService extends Service {
         // Apple Music plays whole through the phone's own Widevine when the account may stream the song.
         // Tidal's best quality comes as DASH segments, which the same player joins.
         if(current.source.equals("tidal")||WebAccount.is(current.source)){
-            Track asked=current;
+            Track asked=current;preview=false;
             new Thread(()->{
                 String found=null,problem="server_open";WebMusic.Whole opened=null;
                 String segments=whole&&asked.source.equals("tidal")?MediaServer.tidalDash(this,asked):null;
@@ -358,7 +360,7 @@ public final class PlaybackService extends Service {
                     catch(Exception e){String why=e instanceof java.io.IOException?String.valueOf(e.getMessage()):e.getClass().getSimpleName();android.util.Log.w("Sonora","apple whole song unavailable: "+(why.matches("[0-9A-Za-z_ ]{1,40}")?why:"error"));}
                 if(opened==null&&segments==null)try{found=MediaServer.stream(this,asked);}catch(Exception e){if("preview".equals(e.getMessage()))problem="tidal_preview";else if("no_stream".equals(e.getMessage()))problem="tidal_no_stream";}
                 String url=found,reason=problem;WebMusic.Whole song=opened;
-                main.post(()->{if(token!=generation)return;if(song!=null||segments!=null)playStreamed(song,segments,token,from);else if(url==null)fail(reason);else playServerFrom(url,token,from);});
+                main.post(()->{if(token!=generation)return;preview=song==null&&segments==null&&url!=null&&WebAccount.is(asked.source);if(song!=null||segments!=null)playStreamed(song,segments,token,from);else if(url==null)fail(reason);else playServerFrom(url,token,from);});
             },"sonora-tidal").start();
             return;
         }
@@ -393,6 +395,7 @@ public final class PlaybackService extends Service {
         new Thread(()->{String url=Radio.resolve(asked.id);main.post(()->{if(token==generation)playServerFrom(url,token,0);});},"sonora-radio").start();
     }
     private void playServerFrom(String url,int token,long from){
+        boolean[] began={false};
         try{
             MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));media=created;
             created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
@@ -401,10 +404,22 @@ public final class PlaybackService extends Service {
             created.setOnPreparedListener(p->{
                 if(token!=generation)return;
                 if(p.getDuration()>0)duration=p.getDuration();if(from>0&&from<duration-1000)p.seekTo(from,MediaPlayer.SEEK_CLOSEST);
-                loading=false;p.start();playing=true;unplayable=0;updateMetadata();publish(0);
+                loading=false;p.start();playing=true;began[0]=true;unplayable=0;updateMetadata();publish(0);
             });
             created.setOnCompletionListener(p->{if(token==generation)ended();});
-            created.setOnErrorListener((p,what,extra)->{if(token==generation)fail("server_error:"+what+"/"+extra);return true;});
+            created.setOnErrorListener((p,what,extra)->{
+                if(token!=generation)return true;
+                // A stream that breaks off, as on a network that drops for a moment, is asked for once more and
+                // taken up where it stopped; a station has no place to return to and starts where it is now.
+                if(url!=null&&url.startsWith("http")&&retried!=token&&current!=null){
+                    retried=token;boolean station=current.source.equals("radio");long at=station?0:began[0]?Math.max(0,position):from;
+                    android.util.Log.w("Sonora","stream broke off ("+what+"/"+extra+"), asked for again at "+at+"ms");
+                    releaseMedia();loading=true;publish(0);
+                    main.postDelayed(()->{if(token!=generation||current==null)return;if(station)playRadio(token);else playServer(token,at,false);},1500);
+                    return true;
+                }
+                fail("server_error:"+what+"/"+extra);return true;
+            });
             created.prepareAsync();
         }catch(Exception e){fail("server_open");}
     }

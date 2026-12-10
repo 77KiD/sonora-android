@@ -252,7 +252,6 @@
     <string name="subscriptions">订阅的艺人</string>
     <string name="subscriptions_sign_in">登录 YouTube Music 后，这里会列出你订阅的艺人。</string>
     <string name="subscriptions_empty">你在 YouTube Music 还没有订阅任何艺人。</string>
-    <string name="explore">探索</string>
     <string name="explore_moods">心情与时刻</string>
     <string name="explore_genres">流派</string>
     <string name="comments">评论</string>
@@ -289,6 +288,7 @@
     <string name="song_info_position">曲序：%1$s</string>
     <string name="song_info_loudness">响度：%1$s LUFS</string>
     <string name="song_info_explicit">含有不雅歌词</string>
+    <string name="preview_playing">试听片段</string>
     <string name="quality_hires">Hi-Res 高解析（仅 Tidal）</string>
     <string name="quality_lossless">无损</string>
     <string name="quality_high">高</string>

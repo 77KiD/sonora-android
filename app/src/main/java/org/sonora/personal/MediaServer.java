@@ -271,6 +271,22 @@ final class MediaServer {
             throw new java.io.IOException(code==401?"rejected":"HTTP "+code);
         }
     }
+    /** Stars a song on Tidal, or takes the star away, as the desktop does: a form names the song to add, the address the one to remove. */
+    private static void tidalFavorite(Context context,String id,boolean on)throws Exception{
+        String refusedToken=null;
+        while(true){
+            JSONObject c=need(context,"tidal");String token=tidalToken(context,refusedToken);
+            String at=TIDAL_API+"/users/"+enc(c.getString("user_id"))+"/favorites/tracks"+(on?"":"/"+enc(id))+"?countryCode="+enc(c.optString("country","US"));
+            Map<String,String> headers=Map.of("Authorization","Bearer "+token,"x-tidal-client-version",TIDAL_VERSION);
+            int code;
+            if(on)code=(int)exchange(at,"trackIds="+enc(id),headers)[0];
+            else try{send("DELETE",at,null,headers);code=204;}catch(java.io.IOException refused){if(!"rejected".equals(refused.getMessage()))throw refused;code=401;}
+            if(code<400)return;
+            // A refusal renews the token once, as a read does.
+            if(code==401&&refusedToken==null){refusedToken=token;continue;}
+            throw new java.io.IOException(code==401||code==403?"rejected":"HTTP "+code);
+        }
+    }
     private static String tidalImage(String uuid,String size){return "https://resources.tidal.com/images/"+uuid.replace('-','/')+"/"+size+".jpg";}
     private static Track tidalSong(JSONObject wrapper){
         JSONObject o=wrapper.optJSONObject("item");if(o==null)o=wrapper;
@@ -308,7 +324,7 @@ final class MediaServer {
     /** Where a Tidal song plays from: one FLAC or AAC file. A protected, spatial or preview-only stream is refused. */
     private static String tidalStream(Context context,Track track)throws Exception{
         String asked=YouTubeAudio.quality(context);
-        for(String quality:asked.equals("low")?new String[]{"LOW","HIGH"}:asked.equals("lossless")?new String[]{"LOSSLESS","HIGH"}:new String[]{"HIGH","LOW"}){
+        for(String quality:asked.equals("low")?new String[]{"LOW","HIGH"}:asked.equals("lossless")?new String[]{"LOSSLESS","HIGH","LOW"}:new String[]{"HIGH","LOW"}){
             JSONObject answer=tidal(context,"/tracks/"+enc(track.id)+"/playbackinfopostpaywall","&audioquality="+quality+"&playbackmode=STREAM&assetpresentation=FULL");
             if(answer.optString("assetPresentation").equals("PREVIEW"))throw new java.io.IOException("preview");
             if(!answer.optString("manifestMimeType").equals("application/vnd.tidal.bts"))continue;
@@ -505,8 +521,9 @@ final class MediaServer {
     /** Whether a source is one of the listener's own servers, which are the ones written back to here. */
     static boolean own(String source){return source.equals("jellyfin")||source.equals("plex")||source.equals("subsonic");}
 
-    /** Makes a song a favorite on its server, or no longer one: a star on Subsonic, a favorite on Jellyfin, five stars on Plex. */
+    /** Makes a song a favorite on its server, or no longer one: a star on Subsonic and Tidal, a favorite on Jellyfin, five stars on Plex. */
     static void favorite(Context context,Track track,boolean on)throws Exception{
+        if(track.source.equals("tidal")){tidalFavorite(context,track.id,on);return;}
         JSONObject c=need(context,track.source);
         switch(track.source){
             case "subsonic":subsonic(c,on?"star":"unstar","&id="+enc(track.id));break;

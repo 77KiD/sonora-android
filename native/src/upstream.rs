@@ -420,6 +420,19 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
         kept.insert(id, api);
         return Ok(json!({"session":id,"name":profile.name}));
     }
+    if command == "yt_rate" {
+        // A like on YouTube Music, or its removal, as the desktop sends it.
+        let api = youtube(data)?;
+        tokio::time::timeout(
+            Duration::from_secs(20),
+            api.rate_track(
+                data["id"].as_str().context("video missing")?,
+                data["liked"].as_bool().unwrap_or(true),
+            ),
+        )
+        .await??;
+        return Ok(json!({}));
+    }
     if command == "yt_close" {
         if let Some(id) = data["session"].as_u64() {
             sessions()
