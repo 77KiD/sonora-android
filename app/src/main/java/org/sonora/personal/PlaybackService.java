@@ -216,6 +216,14 @@ public final class PlaybackService extends Service {
             @Override public void onPlayFromMediaId(String id,Bundle extras){AutoService.play(getApplicationContext(),id);}
             @Override public void onPlayFromSearch(String query,Bundle extras){AutoService.playSearch(getApplicationContext(),query);}
             @Override public void onSkipToQueueItem(long id){int to=(int)id;if(to>=0&&to<queue.size()&&to!=index)skip(to-index);}
+            // The keys a car shows beside its own: shuffle, the heart and repeat.
+            @Override public void onCustomAction(String action,Bundle extras){
+                if("shuffle".equals(action)){shuffle=!shuffle;reorder(false);}
+                else if("repeat".equals(action))repeat=(repeat+1)%3;
+                else if("like".equals(action)&&current!=null)likes().toggleFavorite(current);
+                else return;
+                publish(0);SonoraWidget.refresh(PlaybackService.this);
+            }
             @Override public void onPause(){pause();}
             @Override public void onSkipToNext(){skip(1);}
             @Override public void onSkipToPrevious(){skip(-1);}
@@ -921,23 +929,46 @@ public final class PlaybackService extends Service {
         else if(now-quietSince>=QUIET){android.util.Log.i("Sonora","other app quiet, resuming");resume();return;}
         main.postDelayed(this,1000);
     }};
+    private Library likes;
+    private Library likes(){if(likes==null)likes=new Library(this);return likes;}
+    /** The cover of the song playing, for a car and the lock screen, and the song it belongs to. */
+    private android.graphics.Bitmap cover;private String coverOf="";
     private void updateMetadata(){
         if(current==null)return;
-        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,current.title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST,current.artist).putString(MediaMetadata.METADATA_KEY_ALBUM,current.album)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());
+        Track song=current;String key=song.key();
+        if(!key.equals(coverOf)){
+            // The cover is read behind, and the song is told again once it is there.
+            coverOf=key;cover=null;
+            Thread reader=new Thread(()->{
+                android.graphics.Bitmap found=Artwork.bitmap(this,song);if(found==null)return;
+                int side=Math.max(found.getWidth(),found.getHeight());
+                android.graphics.Bitmap sized=side>512?android.graphics.Bitmap.createScaledBitmap(found,found.getWidth()*512/side,found.getHeight()*512/side,true):found;
+                main.post(()->{if(key.equals(coverOf)&&current!=null){cover=sized;updateMetadata();}});
+            },"cover");reader.setDaemon(true);reader.start();
+        }
+        MediaMetadata.Builder data=new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,song.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST,song.artist).putString(MediaMetadata.METADATA_KEY_ALBUM,song.album)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION,duration);
+        if(cover!=null)data.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,cover);
+        if(song.artwork!=null&&song.artwork.startsWith("http")){data.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI,song.artwork);data.putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,song.artwork);}
+        session.setMetadata(data.build());
     }
     /** What the media session and the notification last showed. The system moves a playing song's time on by
      *  itself, so the progress Sonora reports every second only reaches them when something else changes. */
-    private int sessionState=-1;private long sessionShownAt,sessionPosition;private String notified="";
+    private int sessionState=-1;private long sessionShownAt,sessionPosition;private String notified="",sessionKeys="";
     private void updateSession(){
         int state=loading?PlaybackState.STATE_BUFFERING:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED;
         long now=SystemClock.elapsedRealtime(),expected=sessionPosition+(sessionState==PlaybackState.STATE_PLAYING?now-sessionShownAt:0);
-        if(state==sessionState&&Math.abs(position-expected)<1500)return;
-        sessionState=state;sessionShownAt=now;sessionPosition=position;
+        boolean liked=current!=null&&likes().favorite(current);String keys=shuffle+"|"+repeat+"|"+liked;
+        if(state==sessionState&&Math.abs(position-expected)<1500&&keys.equals(sessionKeys))return;
+        sessionState=state;sessionShownAt=now;sessionPosition=position;sessionKeys=keys;
         long actions=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP
             |PlaybackState.ACTION_PLAY_FROM_MEDIA_ID|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM;
-        session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(state,position,playing?1:0,now).setActiveQueueItemId(index).build());
+        session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(state,position,playing?1:0,now).setActiveQueueItemId(index)
+            .addCustomAction(new PlaybackState.CustomAction.Builder("shuffle",getString(R.string.shuffle),shuffle?R.drawable.auto_shuffle_on:R.drawable.up_shuffle).build())
+            .addCustomAction(new PlaybackState.CustomAction.Builder("like",getString(liked?R.string.unfavorite:R.string.favorite),liked?R.drawable.up_heart_filled:R.drawable.up_heart).build())
+            .addCustomAction(new PlaybackState.CustomAction.Builder("repeat",getString(R.string.repeat),repeat==2?R.drawable.up_repeat_one:repeat==1?R.drawable.auto_repeat_on:R.drawable.up_repeat).build())
+            .build());
     }
     /** The queue a car lists, told again only when its songs or the place in it changed. */
     private String queueShown="";
@@ -950,7 +981,9 @@ public final class PlaybackService extends Service {
         int from=Math.max(0,index-20),to=Math.min(queue.size(),index+80);
         List<MediaSession.QueueItem> items=new ArrayList<>();
         for(int i=from;i<to;i++){Track t=queue.get(i);
-            items.add(new MediaSession.QueueItem(new android.media.MediaDescription.Builder().setMediaId(t.key()).setTitle(t.title).setSubtitle(t.artist).build(),i));}
+            android.media.MediaDescription.Builder d=new android.media.MediaDescription.Builder().setMediaId(t.key()).setTitle(t.title).setSubtitle(t.artist);
+            if(t.artwork!=null&&t.artwork.startsWith("http"))d.setIconUri(Uri.parse(t.artwork));
+            items.add(new MediaSession.QueueItem(d.build(),i));}
         session.setQueue(items);session.setQueueTitle(getString(R.string.queue));
         if(moved)sessionState=-1;
     }

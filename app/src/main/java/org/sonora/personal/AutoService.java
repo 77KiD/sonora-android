@@ -59,8 +59,9 @@ public final class AutoService extends MediaBrowserService {
     private List<MediaItem> children(String parent)throws Exception{
         Library library=new Library(this);
         switch(parent){
-            case ROOT:return Arrays.asList(folder(HOME,getString(R.string.home),null,null,false),folder(HISTORY,getString(R.string.history),null,null,false),
-                folder(LIBRARY,getString(R.string.library),null,null,false),folder(PLAYLISTS,getString(R.string.playlists),null,null,true));
+            // The tabs carry the sidebar's icons; the home page and the songs played lately are laid out as covers.
+            case ROOT:return Arrays.asList(folder(HOME,getString(R.string.home),null,drawn(R.drawable.up_home),true),folder(HISTORY,getString(R.string.history),null,drawn(R.drawable.up_history),true),
+                folder(LIBRARY,getString(R.string.library),null,drawn(R.drawable.up_music),false),folder(PLAYLISTS,getString(R.string.playlists),null,drawn(R.drawable.up_queue),true));
             case HOME:{
                 // The home page: the quick picks, then the listener's playlists.
                 List<Track> recent=library.history("all");if(recent.isEmpty())recent=library.favorites("all");
@@ -70,8 +71,8 @@ public final class AutoService extends MediaBrowserService {
                 return out;
             }
             case HISTORY:return songs(HISTORY,library.history("all"));
-            case LIBRARY:return Arrays.asList(folder(FAVORITES,getString(R.string.favorites),null,null,false),folder(SONGS,getString(R.string.songs),null,null,false),
-                folder(ALBUMS,getString(R.string.albums),null,null,true),folder(ARTISTS,getString(R.string.artists),null,null,false));
+            case LIBRARY:return Arrays.asList(folder(FAVORITES,getString(R.string.favorites),null,drawn(R.drawable.up_heart),false),folder(SONGS,getString(R.string.songs),null,drawn(R.drawable.up_music),false),
+                folder(ALBUMS,getString(R.string.albums),null,drawn(R.drawable.up_album),true),folder(ARTISTS,getString(R.string.artists),null,drawn(R.drawable.up_artist),false));
             case FAVORITES:return songs(FAVORITES,library.favorites("all"));
             case SONGS:{List<Track> all=library.all();all.sort((a,b)->a.title.compareToIgnoreCase(b.title));return songs(SONGS,all);}
             case ALBUMS:return groups(library.all(),true);
@@ -126,7 +127,7 @@ public final class AutoService extends MediaBrowserService {
         if(detail!=null&&!detail.isEmpty())d.setSubtitle(detail);
         Uri icon=picture(artwork);if(icon!=null)d.setIconUri(icon);
         Bundle extras=new Bundle();
-        if(grid)extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT",2);
+        if(grid){extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT",2);extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT",2);}
         if(group!=null)extras.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT",group);
         if(!extras.isEmpty())d.setExtras(extras);
         return new MediaItem(d.build(),MediaItem.FLAG_BROWSABLE);
@@ -138,13 +139,15 @@ public final class AutoService extends MediaBrowserService {
         for(int i=0;i<kept.size();i++){Track t=kept.get(i);
             MediaDescription.Builder d=new MediaDescription.Builder().setMediaId("song|"+i+"|"+list).setTitle(t.title.isEmpty()?getString(R.string.unknown_title):t.title)
                 .setSubtitle(t.artist.isEmpty()?getString(R.string.unknown_artist):t.artist);
-            Uri icon=picture(t.artwork);if(icon!=null)d.setIconUri(icon);
+            Uri icon=picture(t.artwork);d.setIconUri(icon!=null?icon:Uri.parse(drawn(R.drawable.up_music)));
             if(group!=null){Bundle extras=new Bundle();extras.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT",group);d.setExtras(extras);}
             out.add(new MediaItem(d.build(),MediaItem.FLAG_PLAYABLE));}
         return out;
     }
     /** A cover the car can fetch by itself; covers kept inside Sonora or behind a server's sign-in are left out. */
-    private static Uri picture(String artwork){return artwork!=null&&(artwork.startsWith("https://")||artwork.startsWith("http://"))?Uri.parse(artwork):null;}
+    private static Uri picture(String artwork){return artwork!=null&&(artwork.startsWith("https://")||artwork.startsWith("http://")||artwork.startsWith("android.resource://"))?Uri.parse(artwork):null;}
+    /** One of Sonora's own icons, as an address a car can read. */
+    private String drawn(int icon){return "android.resource://"+getPackageName()+"/"+icon;}
 
     /** Plays the song a car picked: the list it was shown in, from that song on. Runs off the main thread. */
     static void play(Context context,String id){
