@@ -6,6 +6,8 @@
     <string name="plex" translatable="false">Plex</string>
     <string name="subsonic" translatable="false">Subsonic</string>
     <string name="tidal" translatable="false">Tidal</string>
+    <string name="deezer" translatable="false">Deezer</string>
+    <string name="applemusic" translatable="false">Apple Music</string>
     <string name="spotify_client" translatable="false">Spotify Client ID</string>
     <string name="spotify_relogin">Sign in to Spotify again</string>
     <string name="liked_songs">Liked songs</string>
@@ -136,6 +138,58 @@
     <string name="pin">Pin</string>
     <string name="stream_quality">Streaming quality</string>
     <string name="stream_quality_detail">Adjusts the quality music plays at</string>
+    <string name="equalizer">Equalizer</string>
+    <string name="equalizer_detail">Shapes the sound with ten bands or a preset</string>
+    <string name="equalizer_on">Use the equalizer</string>
+    <string name="equalizer_preset">Preset: %1$s</string>
+    <string name="equalizer_custom">Custom</string>
+    <string name="equalizer_note">Shapes what Sonora itself plays. Spotify, which its own app plays, and a YouTube song shown as a video are not changed.</string>
+    <string name="eq_flat">Flat</string>
+    <string name="eq_bass_boost">Bass boost</string>
+    <string name="eq_bass_reducer">Bass reducer</string>
+    <string name="eq_treble_boost">Treble boost</string>
+    <string name="eq_vocal">Vocal</string>
+    <string name="eq_rock">Rock</string>
+    <string name="eq_pop">Pop</string>
+    <string name="eq_jazz">Jazz</string>
+    <string name="eq_classical">Classical</string>
+    <string name="eq_electronic">Electronic</string>
+    <string name="eq_acoustic">Acoustic</string>
+    <string name="eq_loudness">Loudness</string>
+    <string name="apple_home_recent">Recently played</string>
+    <string name="apple_home_for_you">For you</string>
+    <string name="apple_home_charts">Charts</string>
+    <string name="song_info">Song info</string>
+    <string name="song_info_ai">This artist is listed as making music with AI (Soul Over AI)</string>
+    <string name="credits_none">Apple Music lists no credits for this song</string>
+    <string name="credits_failed">Couldn\'t load the credits</string>
+    <string name="credits_performance">Performing artists</string>
+    <string name="credits_writing">Composition &amp; lyrics</string>
+    <string name="credits_production">Production &amp; engineering</string>
+    <string name="credits_other">Other</string>
+    <string name="playlist_add">Add to playlist</string>
+    <string name="playlist_new">New playlist…</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="playlist_added">Added to the playlist</string>
+    <string name="playlist_remove_song">Remove from this playlist</string>
+    <string name="playlist_removed">Removed from the playlist</string>
+    <string name="playlist_rename">Rename playlist</string>
+    <string name="playlist_renamed">Playlist renamed</string>
+    <string name="playlist_delete">Delete playlist</string>
+    <string name="playlist_delete_detail">Delete “%1$s”? This cannot be undone.</string>
+    <string name="playlist_deleted">Playlist deleted</string>
+    <string name="playlist_failed">Couldn\'t change the playlist</string>
+    <string name="playlist_refused">Refused by the service. Sign in again, then retry.</string>
+    <string name="spotify_devices">Spotify Connect devices</string>
+    <string name="spotify_devices_none">No device is awake. Open Spotify on the device you want to play on.</string>
+    <string name="spotify_devices_failed">Couldn\'t reach Spotify\'s devices. This needs Spotify Premium, and signing in to Spotify again.</string>
+    <string name="spotify_device_moved">Playback moved to the device</string>
+    <string name="spotify_device_volume">Volume: %1$d%%</string>
+    <string name="go_album">Go to album</string>
+    <string name="go_artist">Go to artist</string>
+    <string name="catalog_none">Nothing was found for this on the service or in your library</string>
+    <string name="credits_source">Matched on MusicBrainz by title and artist: %1$s\nRoles are shown as MusicBrainz lists them.</string>
+    <string name="quality_hires">Hi-Res (Tidal only)</string>
     <string name="quality_lossless">Lossless</string>
     <string name="quality_high">High</string>
     <string name="quality_normal">Normal</string>
@@ -332,4 +386,10 @@
     <string name="desktop_failed">The computer did not do it.</string>
     <string name="language">Language</string>
     <string name="language_system">System</string>
+    <string name="preview_only">30-second previews only</string>
+    <string name="web_login_detail">Sign in on the official %1$s website below. Sonora comes back by itself once you are signed in.</string>
+    <string name="web_login_waiting">No sign-in found yet. Finish signing in on the website first.</string>
+    <string name="web_login_done">Signed in to %1$s. Syncing the library…</string>
+    <string name="web_login_expired">The sign-in has expired. Please sign in again.</string>
+    <string name="preview_only_detail">Deezer plays only the 30-second preview it offers; its full-length streams are protected and are not opened. Apple Music plays whole songs through the phone\'s own DRM when the subscription allows it, and the preview otherwise.</string>
 </resources>

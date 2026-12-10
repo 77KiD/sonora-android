@@ -23,7 +23,7 @@ import java.util.List;
 final class SpotifyWeb {
     static final String REDIRECT="sonora://spotify-callback";
     private static final String AUTHORIZE="https://accounts.spotify.com/authorize",TOKEN="https://accounts.spotify.com/api/token",API="https://api.spotify.com/v1";
-    private static final String SCOPES="user-library-read playlist-read-private playlist-read-collaborative user-read-recently-played user-top-read";
+    private static final String SCOPES="user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-read-recently-played user-top-read user-read-playback-state user-modify-playback-state";
     // Kept apart from the encrypted sign in, which clears its own file whole when it is dropped.
     private static final String PREFS="spotify_client",CLIENT="client_id";
     private static final Object RENEWING=new Object();
@@ -106,6 +106,110 @@ final class SpotifyWeb {
     }
     private static JSONObject json(Object[] answer){try{return new JSONObject((String)answer[1]);}catch(Exception e){return new JSONObject();}}
     /** One read of the Web API. A refused token is renewed once, and a call asked to slow down waits once. */
+    /**
+     * One call that changes something on the account. A sign in from before Sonora asked for the right to change
+     * it is refused, which the caller hears as "rejected": signing in to Spotify again grants it.
+     */
+    private static JSONObject send(Context context,String method,String path,JSONObject body)throws Exception{
+        String refused=null;
+        while(true){
+            String token=token(context,refused);
+            HttpURLConnection connection=(HttpURLConnection)URI.create(API+path).toURL().openConnection();
+            try{
+                connection.setConnectTimeout(12000);connection.setReadTimeout(30000);connection.setRequestMethod(method);
+                connection.setRequestProperty("Authorization","Bearer "+token);connection.setRequestProperty("Accept","application/json");
+                if(body!=null||!method.equals("DELETE")){
+                    byte[] bytes=(body==null?"":body.toString()).getBytes(StandardCharsets.UTF_8);
+                    connection.setDoOutput(true);if(body!=null)connection.setRequestProperty("Content-Type","application/json");
+                    connection.setFixedLengthStreamingMode(bytes.length);try(var out=connection.getOutputStream()){out.write(bytes);}
+                }
+                int code=connection.getResponseCode();
+                if(code==401&&refused==null){refused=token;continue;}
+                // What was asked and how it was answered, without the ids in it, so a change that did not take can be told from one that did.
+                int mark=path.indexOf('?');android.util.Log.i("Sonora","spotify "+method+" "+(mark<0?path:path.substring(0,mark)).replaceAll("[A-Za-z0-9]{22}","*")+" "+code);
+                if(code>=400)throw new java.io.IOException(code==401||code==403?"rejected":"HTTP "+code);
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                try(InputStream stream=connection.getInputStream()){byte[] buffer=new byte[8192];int n;while(stream!=null&&(n=stream.read(buffer))!=-1&&bytes.size()<1<<20)bytes.write(buffer,0,n);}
+                String text=bytes.toString("UTF-8").trim();
+                try{return text.isEmpty()?new JSONObject():new JSONObject(text);}catch(org.json.JSONException notJson){return new JSONObject();}
+            }finally{connection.disconnect();}
+        }
+    }
+    /** Saves a song to the account's Liked Songs, or takes it out. */
+    static void saved(Context context,String uri,boolean on)throws Exception{
+        String id=uri.startsWith("spotify:track:")?uri.substring(14):uri;if(!id.matches("[A-Za-z0-9]{22}"))return;
+        send(context,on?"PUT":"DELETE","/me/library?uris="+enc("spotify:track:"+id),null);
+    }
+    private static String bare(String playlist)throws Exception{
+        String id=playlist.startsWith("spotify:playlist:")?playlist.substring(17):playlist;
+        if(!id.matches("[A-Za-z0-9]{1,64}"))throw new java.io.IOException("playlist_id");
+        return id;
+    }
+    static JSONObject createPlaylist(Context context,String name)throws Exception{
+        JSONObject made=send(context,"POST","/me/playlists",new JSONObject().put("name",name).put("public",false));
+        if(made.optString("id").isEmpty())throw new java.io.IOException("not_made");
+        JSONObject owner=made.optJSONObject("owner");
+        return new JSONObject().put("id","spotify:playlist:"+made.optString("id")).put("title",made.optString("name",name)).put("source","spotify")
+            .put("owner",owner==null||owner.isNull("display_name")?"":owner.optString("display_name")).put("artwork","");
+    }
+    static void playlistAdd(Context context,String playlist,String uri)throws Exception{
+        send(context,"POST","/playlists/"+bare(playlist)+"/items",new JSONObject().put("uris",new JSONArray().put(uri)));
+    }
+    /** Takes a song out of a playlist: every place it holds in it, which is how Spotify removes by name. */
+    static void playlistRemove(Context context,String playlist,String uri)throws Exception{
+        send(context,"DELETE","/playlists/"+bare(playlist)+"/items",new JSONObject().put("items",new JSONArray().put(new JSONObject().put("uri",uri))));
+    }
+    static void playlistRename(Context context,String playlist,String name)throws Exception{send(context,"PUT","/playlists/"+bare(playlist),new JSONObject().put("name",name));}
+    static void playlistDelete(Context context,String playlist)throws Exception{send(context,"DELETE","/me/library?uris="+enc("spotify:playlist:"+bare(playlist)),null);}
+
+    // ---- Albums and artists ------------------------------------------------------------------------
+    private static String image(JSONObject o){JSONArray images=o==null?null:o.optJSONArray("images");JSONObject first=images==null?null:images.optJSONObject(0);return first==null?"":first.optString("url");}
+    /** The album a song is on and its first artist, which a song kept in the library does not carry the ids of. */
+    static Catalog.Ref about(Context context,Track track)throws Exception{
+        String id=track.id.startsWith("spotify:track:")?track.id.substring(14):track.id;if(!id.matches("[A-Za-z0-9]{22}"))throw new java.io.IOException("track_id");
+        JSONObject o=get(context,"/tracks/"+id),album=o.optJSONObject("album");JSONArray artists=o.optJSONArray("artists");JSONObject artist=artists==null?null:artists.optJSONObject(0);
+        Catalog.Ref ref=new Catalog.Ref();
+        if(album!=null&&!album.optString("id").isEmpty()){ref.album="spotify:album:"+album.optString("id");ref.albumTitle=album.optString("name");ref.albumArt=image(album);}
+        if(artist!=null&&!artist.optString("id").isEmpty()){ref.artist=artist.optString("id");ref.artistName=artist.optString("name");}
+        return ref;
+    }
+    private static boolean by(JSONObject song,String artist){
+        JSONArray names=song==null?null:song.optJSONArray("artists");
+        for(int i=0;names!=null&&i<names.length();i++){JSONObject one=names.optJSONObject(i);if(one!=null&&artist.equals(one.optString("id")))return true;}
+        return false;
+    }
+    static Catalog.Page artist(Context context,String id,String name)throws Exception{
+        if(!id.matches("[A-Za-z0-9]{22}"))throw new java.io.IOException("artist_id");
+        Catalog.Page page=new Catalog.Page();JSONObject o=get(context,"/artists/"+id);page.name=o.optString("name",name);page.artwork=image(o);
+        for(int offset=0;offset<30;offset+=10){
+            JSONObject list=get(context,"/artists/"+id+"/albums?include_groups=album,single&limit=10&offset="+offset);JSONArray items=list.optJSONArray("items");
+            for(int i=0;items!=null&&i<items.length();i++){JSONObject a=items.optJSONObject(i);if(a==null||a.optString("id").isEmpty())continue;
+                page.albums.put(Catalog.card("spotify","spotify:album:"+a.optString("id"),a.optString("name"),Catalog.year(a.optString("release_date")),image(a)));}
+            if(items==null||items.length()<10||list.isNull("next"))break;
+        }
+        // Spotify no longer names an artist's most played songs to an app like this one: a search for songs
+        // by the artist's name stands in for them, kept to the songs that are in fact this artist's.
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        for(int offset=0;offset<20;offset+=10){
+            JSONObject tracks=get(context,"/search?type=track&limit=10&offset="+offset+"&q="+enc("artist:\""+page.name.replace("\"","")+"\"")).optJSONObject("tracks");
+            JSONArray items=tracks==null?null:tracks.optJSONArray("items");
+            for(int i=0;items!=null&&i<items.length();i++){JSONObject row=items.optJSONObject(i);if(!by(row,id))continue;Track t=song(row,"");if(t!=null&&seen.add(t.id))page.songs.add(t);}
+            if(items==null||items.length()<10)break;
+        }
+        return page;
+    }
+
+    /** The places the account can play on just now: phones, computers and speakers Spotify knows to be awake. */
+    static JSONArray devices(Context context)throws Exception{
+        JSONArray found=get(context,"/me/player/devices").optJSONArray("devices");return found==null?new JSONArray():found;
+    }
+    /** Moves what is playing to another device, which goes on playing it. Spotify does this for Premium accounts. */
+    static void transfer(Context context,String device)throws Exception{
+        send(context,"PUT","/me/player",new JSONObject().put("device_ids",new JSONArray().put(device)).put("play",true));
+    }
+    static void volume(Context context,String device,int percent)throws Exception{
+        send(context,"PUT","/me/player/volume?volume_percent="+Math.max(0,Math.min(100,percent))+"&device_id="+enc(device),null);
+    }
     private static JSONObject get(Context context,String path)throws Exception{
         String refused=null;boolean slowed=false;
         while(true){

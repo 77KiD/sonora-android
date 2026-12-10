@@ -99,7 +99,7 @@ final class Library {
         List<Track> kept=keptAll;if(kept!=null)return new ArrayList<>(kept);
         LinkedHashMap<String,Track> tracks=new LinkedHashMap<>();
         for(Track t:read())tracks.put(t.key(),t);
-        for(String provider:new String[]{"spotify","youtube","tidal","jellyfin","plex","subsonic"})for(Track t:synced(provider))tracks.put(t.key(),t);
+        for(String provider:new String[]{"spotify","youtube","applemusic","tidal","deezer","jellyfin","plex","subsonic"})for(Track t:synced(provider))tracks.put(t.key(),t);
         for(Track t:favorites("all"))tracks.putIfAbsent(t.key(),t);
         List<Track> made=new ArrayList<>(tracks.values());keptAll=made;return new ArrayList<>(made);
     }
@@ -164,7 +164,9 @@ final class Library {
     boolean favorite(Track track) { return context.getSharedPreferences("favorites",0).contains(track.source+":"+track.id); }
     void toggleFavorite(Track track) {
         var prefs=context.getSharedPreferences("favorites",0); String key=track.source+":"+track.id;
-        forget();if(prefs.contains(key)) prefs.edit().remove(key).apply(); else prefs.edit().putString(key,track.json().toString()).apply();
+        boolean was=prefs.contains(key);
+        forget();if(was) prefs.edit().remove(key).apply(); else prefs.edit().putString(key,track.json().toString()).apply();
+        WriteBack.favorite(context,track,!was);
         SonoraWidget.refresh(context);
     }
     /** Makes every one of `tracks` a favorite that is not one yet, and says how many were new. */

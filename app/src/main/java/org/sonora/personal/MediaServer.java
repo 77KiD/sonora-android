@@ -21,12 +21,12 @@ import java.util.Map;
  * kept. Songs play straight from the server. Addresses, tokens and answers are never logged.
  */
 final class MediaServer {
-    static final String[] KINDS={"tidal","jellyfin","plex","subsonic"};
+    static final String[] KINDS={"applemusic","tidal","deezer","jellyfin","plex","subsonic"};
     private static final int PAGE=500,MOST=30000;
     private static final Map<String,JSONObject> SIGNED=new HashMap<>();
 
     static boolean is(String source){for(String kind:KINDS)if(kind.equals(source))return true;return false;}
-    static int label(String kind){return switch(kind){case "tidal"->R.string.tidal;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;default->R.string.subsonic;};}
+    static int label(String kind){return switch(kind){case "applemusic"->R.string.applemusic;case "deezer"->R.string.deezer;case "tidal"->R.string.tidal;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;default->R.string.subsonic;};}
 
     /** The sign in for a server, or null when there is none. */
     static synchronized JSONObject config(Context context,String kind){
@@ -35,9 +35,10 @@ final class MediaServer {
         try{String text=new SecureStore(context,"server_"+kind).read();if(text!=null)found=new JSONObject(text);}catch(Exception ignored){}
         SIGNED.put(kind,found);return found;
     }
-    static boolean ready(Context context,String kind){return config(context,kind)!=null;}
-    static String name(Context context,String kind){JSONObject c=config(context,kind);if(kind.equals("tidal"))return c==null?"":c.optString("user");return c==null?"":c.optString("user")+(c.optString("user").isEmpty()?"":" · ")+URI.create(c.optString("url")).getHost();}
-    static synchronized void forget(Context context,String kind){new SecureStore(context,"server_"+kind).clear();SIGNED.put(kind,null);}
+    // Deezer and Apple Music sign in on their own websites; WebAccount keeps that, and WebMusic reads them.
+    static boolean ready(Context context,String kind){return WebAccount.is(kind)?WebAccount.signedIn(context,kind):config(context,kind)!=null;}
+    static String name(Context context,String kind){if(WebAccount.is(kind))return "";JSONObject c=config(context,kind);if(kind.equals("tidal"))return c==null?"":c.optString("user");return c==null?"":c.optString("user")+(c.optString("user").isEmpty()?"":" · ")+URI.create(c.optString("url")).getHost();}
+    static synchronized void forget(Context context,String kind){if(WebAccount.is(kind)){WebAccount.forget(context,kind);return;}new SecureStore(context,"server_"+kind).clear();SIGNED.put(kind,null);}
     private static synchronized void keep(Context context,String kind,JSONObject config)throws Exception{new SecureStore(context,"server_"+kind).save(config.toString());SIGNED.put(kind,config);}
     private static JSONObject need(Context context,String kind)throws Exception{JSONObject c=config(context,kind);if(c==null)throw new java.io.IOException("signed_out");return c;}
 
@@ -253,6 +254,27 @@ final class MediaServer {
         Track t=new Track(String.valueOf(o.optLong("id")),title,artist.toString(),album==null?"":album.optString("title"),"tidal",o.optLong("duration")*1000,cover.isEmpty()?"":tidalImage(cover,"640x640"));
         t.added=date(wrapper.optString("created"));return title.isEmpty()?null:t;
     }
+    /** Whether the listener asked for the best a service has. Only Tidal has more than lossless; elsewhere it is lossless. */
+    static boolean hiRes(Context context){return "hires".equals(context.getSharedPreferences("view",0).getString("stream_quality","lossless"));}
+    /**
+     * A Tidal song at its best, when that was asked for: the DASH manifest Tidal answers with, which names FLAC
+     * segments of up to 24 bits at 192 kHz. Null when the listener did not ask, when Tidal answers with one file
+     * instead, and when the stream is protected or a spatial mix, so the caller goes on to {@link #stream}.
+     */
+    static String tidalDash(Context context,Track track){
+        if(!hiRes(context))return null;
+        try{
+            JSONObject answer=tidal(context,"/tracks/"+enc(track.id)+"/playbackinfopostpaywall","&audioquality=HI_RES_LOSSLESS&playbackmode=STREAM&assetpresentation=FULL");
+            if(answer.optString("assetPresentation").equals("PREVIEW")||!answer.optString("manifestMimeType").equals("application/dash+xml"))return null;
+            String manifest=new String(android.util.Base64.decode(answer.optString("manifest"),android.util.Base64.DEFAULT),StandardCharsets.UTF_8);
+            if(manifest.length()>1<<20||manifest.contains("ContentProtection"))return null;
+            java.util.regex.Matcher codecs=java.util.regex.Pattern.compile("codecs=\"([^\"]*)\"").matcher(manifest);
+            while(codecs.find()){String codec=codecs.group(1).toLowerCase(java.util.Locale.ROOT);
+                if(codec.startsWith("ec-3")||codec.startsWith("eac3")||codec.startsWith("ac-")||codec.startsWith("ac3")||codec.startsWith("ac4")||codec.startsWith("mh"))return null;}
+            android.util.Log.i("Sonora","tidal answers "+answer.optString("audioQuality").replaceAll("[^A-Z_]","")+" at "+answer.optInt("bitDepth")+"-bit "+answer.optInt("sampleRate")+" Hz");
+            return manifest;
+        }catch(Exception e){android.util.Log.w("Sonora","tidal hi-res unavailable: "+e.getClass().getSimpleName());return null;}
+    }
     /** Where a Tidal song plays from: one FLAC or AAC file. A protected, spatial or preview-only stream is refused. */
     private static String tidalStream(Context context,Track track)throws Exception{
         String asked=YouTubeAudio.quality(context);
@@ -303,6 +325,7 @@ final class MediaServer {
     }
     /** Every song on the server, a page at a time. */
     static List<Track> songs(Context context,String kind)throws Exception{
+        if(WebAccount.is(kind))return WebMusic.songs(context,kind);
         JSONObject c=need(context,kind);LinkedHashMap<String,Track> found=new LinkedHashMap<>();
         if(kind.equals("tidal")){
             for(int start=0;start<MOST;start+=1000){
@@ -336,6 +359,7 @@ final class MediaServer {
     }
     /** The server's playlists, in the shape the other services' playlists are kept in. */
     static JSONArray playlists(Context context,String kind)throws Exception{
+        if(WebAccount.is(kind))return WebMusic.playlists(context,kind);
         JSONObject c=need(context,kind);JSONArray out=new JSONArray();
         if(kind.equals("tidal")){
             for(int start=0;start<5000;start+=50){
@@ -365,6 +389,9 @@ final class MediaServer {
         return out;
     }
     static List<Track> playlist(Context context,String kind,String id)throws Exception{
+        if(WebAccount.is(kind))return WebMusic.playlist(context,kind,id);
+        // An album opens the way a playlist does, its id named with `album:` before it.
+        if(id.startsWith("album:"))return albumSongs(context,kind,id.substring(6));
         JSONObject c=need(context,kind);LinkedHashMap<String,Track> found=new LinkedHashMap<>();
         if(kind.equals("tidal")){
             for(int start=0;start<MOST;start+=100){
@@ -381,6 +408,7 @@ final class MediaServer {
     /** Where a song plays from. Jellyfin sends the file as it is when the phone can play it, else as MP3. */
     static String stream(Context context,Track track)throws Exception{
         if(track.source.equals("tidal"))return tidalStream(context,track);
+        if(WebAccount.is(track.source))return WebMusic.preview(context,track);
         JSONObject c=need(context,track.source);String url=c.getString("url");
         // The most kilobits a second a server is asked to send: one that can convert a song sends it smaller.
         String asked=YouTubeAudio.quality(context);int most=asked.equals("low")?96:asked.equals("normal")?192:asked.equals("high")?320:0;
@@ -395,10 +423,331 @@ final class MediaServer {
         try{
             String[] parts=kept.split(":",3);if(parts.length<3||parts[2].isEmpty())return null;
             if(parts[1].equals("tidal"))return parts[2].startsWith("https://resources.tidal.com/")?parts[2]:null;
+            if(WebAccount.is(parts[1]))return WebMusic.picture(parts[1],parts[2]);
             JSONObject c=config(context,parts[1]);if(c==null)return null;String url=c.getString("url"),ref=parts[2];
             if(parts[1].equals("jellyfin"))return url+"/Items/"+enc(ref)+"/Images/Primary?maxWidth="+size+"&quality=85";
             if(parts[1].equals("subsonic"))return url+"/rest/getCoverArt.view?id="+enc(ref)+"&size="+size+"&"+subsonicAuth(c);
             return url+"/photo/:/transcode?width="+size+"&height="+size+"&minSize=1&upscale=1&url="+enc(ref)+"&X-Plex-Token="+enc(c.getString("token"));
         }catch(Exception e){return null;}
+    }
+
+    // ---- Writing back, lyrics and mixes ----------------------------------------------------------------
+    // What the listener does in Sonora is told to their own server, as its own apps tell it: a favorite, a song
+    // begun and a song heard to its end. The server's lyrics and its mix for a song are read from it too.
+
+    /** One call that changes something on a server, by whatever method the server names for it. */
+    private static String send(String method,String url,String body,Map<String,String> headers)throws Exception{
+        URI uri=URI.create(url);String scheme=uri.getScheme();
+        if(!"https".equals(scheme)&&!"http".equals(scheme))throw new IllegalArgumentException("address");
+        HttpURLConnection connection=(HttpURLConnection)uri.toURL().openConnection();
+        connection.setConnectTimeout(12000);connection.setReadTimeout(30000);connection.setRequestMethod(method);
+        connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("User-Agent","Sonora (Android)");
+        for(var header:headers.entrySet())connection.setRequestProperty(header.getKey(),header.getValue());
+        try{
+            // A POST or a PUT that says nothing still sends a body, an empty one, which is what servers expect of them.
+            if(body!=null||method.equals("POST")||method.equals("PUT")){
+                connection.setDoOutput(true);if(body!=null)connection.setRequestProperty("Content-Type","application/json");
+                byte[] bytes=(body==null?"":body).getBytes(StandardCharsets.UTF_8);connection.setFixedLengthStreamingMode(bytes.length);
+                try(var out=connection.getOutputStream()){out.write(bytes);}
+            }
+            int code=connection.getResponseCode();
+            if(code==401||code==403)throw new java.io.IOException("rejected");
+            if(code>=400)throw new java.io.IOException("HTTP "+code);
+            try(InputStream stream=connection.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[16384];int n;
+                while(stream!=null&&(n=stream.read(buffer))!=-1){if(bytes.size()+n>4*1024*1024)throw new java.io.IOException("response too large");bytes.write(buffer,0,n);}
+                return bytes.toString("UTF-8");
+            }
+        }finally{connection.disconnect();}
+    }
+    private static Map<String,String> jellyfinHeaders(JSONObject c)throws Exception{return Map.of("Authorization",jellyfinMark(c.optString("device"),c.getString("token")));}
+    private static String plexKey(Track track){int bar=track.id.indexOf('|');return bar<0?track.id:track.id.substring(0,bar);}
+    private static String plexUrl(JSONObject c,String path)throws Exception{return c.getString("url")+path+(path.contains("?")?"&":"?")+"X-Plex-Token="+enc(c.getString("token"));}
+    private static Map<String,String> plexHeaders(JSONObject c){return Map.of("X-Plex-Client-Identifier",c.optString("client"),"X-Plex-Product","Sonora");}
+    /** Whether a source is one of the listener's own servers, which are the ones written back to here. */
+    static boolean own(String source){return source.equals("jellyfin")||source.equals("plex")||source.equals("subsonic");}
+
+    /** Makes a song a favorite on its server, or no longer one: a star on Subsonic, a favorite on Jellyfin, five stars on Plex. */
+    static void favorite(Context context,Track track,boolean on)throws Exception{
+        JSONObject c=need(context,track.source);
+        switch(track.source){
+            case "subsonic":subsonic(c,on?"star":"unstar","&id="+enc(track.id));break;
+            case "jellyfin":send(on?"POST":"DELETE",c.getString("url")+"/Users/"+c.getString("user_id")+"/FavoriteItems/"+enc(track.id),null,jellyfinHeaders(c));break;
+            case "plex":send("PUT",plexUrl(c,"/:/rate?key="+enc(plexKey(track))+"&identifier=com.plexapp.plugins.library&rating="+(on?"10":"-1")),null,plexHeaders(c));break;
+        }
+    }
+    /**
+     * Tells a server a song has begun, or was heard to its end. The server counts the play and, where it is set
+     * up to, passes it on to Last.fm or ListenBrainz itself: Sonora holds no scrobbling account of its own.
+     */
+    static void played(Context context,Track track,boolean finished,long length)throws Exception{
+        JSONObject c=need(context,track.source);
+        switch(track.source){
+            case "subsonic":subsonic(c,"scrobble","&id="+enc(track.id)+"&submission="+finished+"&time="+System.currentTimeMillis());break;
+            case "jellyfin":{
+                JSONObject body=new JSONObject().put("ItemId",track.id).put("PlayMethod","DirectStream");
+                if(finished)body.put("PositionTicks",Math.max(0,length)*10000);
+                send("POST",c.getString("url")+(finished?"/Sessions/Playing/Stopped":"/Sessions/Playing"),body.toString(),jellyfinHeaders(c));break;
+            }
+            case "plex":if(finished)send("GET",plexUrl(c,"/:/scrobble?key="+enc(plexKey(track))+"&identifier=com.plexapp.plugins.library"),null,plexHeaders(c));break;
+        }
+    }
+
+    private static final java.util.regex.Pattern LRC_TIME=java.util.regex.Pattern.compile("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]");
+    /** Lyrics from text: timed lines when it is LRC, each `[mm:ss.xx]` a line's start, and plain lines otherwise. */
+    static JSONObject lrc(String text)throws Exception{
+        List<long[]> starts=new ArrayList<>();List<String> timed=new ArrayList<>();JSONArray plain=new JSONArray();
+        for(String raw:text.replace("\r","").split("\n")){
+            java.util.regex.Matcher at=LRC_TIME.matcher(raw);int end=0;List<Long> times=new ArrayList<>();
+            while(at.find()&&at.start()==end){
+                String part=at.group(3);long fraction=part==null?0:part.length()==1?Long.parseLong(part)*100:part.length()==2?Long.parseLong(part)*10:Long.parseLong(part);
+                times.add(Long.parseLong(at.group(1))*60000+Long.parseLong(at.group(2))*1000+fraction);end=at.end();
+            }
+            String line=raw.substring(end).trim();
+            for(long time:times){starts.add(new long[]{time,timed.size()});timed.add(line);}
+            if(times.isEmpty()&&!raw.trim().isEmpty()&&!raw.trim().matches("\\[[a-zA-Z#]+:.*\\]"))plain.put(new JSONObject().put("start",0).put("text",raw.trim()));
+        }
+        JSONArray lines=new JSONArray();
+        if(starts.size()>=2){
+            starts.sort((a,b)->Long.compare(a[0],b[0]));
+            for(long[] start:starts){String line=timed.get((int)start[1]);if(!line.isEmpty())lines.put(new JSONObject().put("start",start[0]).put("text",line));}
+            return new JSONObject().put("synced",true).put("lines",lines);
+        }
+        return new JSONObject().put("synced",false).put("lines",plain);
+    }
+    /**
+     * A song's lyrics as its server keeps them, timed where the server has them timed. Null when the server has
+     * none, or is too old to be asked, so the caller looks elsewhere.
+     */
+    static JSONObject lyrics(Context context,Track track){
+        try{
+            JSONObject c=need(context,track.source);
+            switch(track.source){
+                case "jellyfin":{
+                    JSONArray rows=new JSONObject(send("GET",c.getString("url")+"/Audio/"+enc(track.id)+"/Lyrics",null,jellyfinHeaders(c))).optJSONArray("Lyrics");
+                    JSONArray lines=new JSONArray();boolean synced=false;
+                    for(int i=0;rows!=null&&i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||row.optString("Text").trim().isEmpty())continue;
+                        if(row.has("Start"))synced=true;lines.put(new JSONObject().put("start",row.optLong("Start")/10000).put("text",row.optString("Text").trim()));}
+                    return lines.length()==0?null:new JSONObject().put("synced",synced).put("lines",lines);
+                }
+                case "subsonic":{
+                    // Navidrome and other newer servers keep timed lyrics; the older call answers the words alone.
+                    try{
+                        JSONObject list=subsonic(c,"getLyricsBySongId","&id="+enc(track.id)).optJSONObject("lyricsList");JSONArray all=list==null?null:list.optJSONArray("structuredLyrics");
+                        JSONObject best=null;for(int i=0;all!=null&&i<all.length();i++){JSONObject one=all.optJSONObject(i);if(one!=null&&(best==null||(one.optBoolean("synced")&&!best.optBoolean("synced"))))best=one;}
+                        JSONArray rows=best==null?null:best.optJSONArray("line"),lines=new JSONArray();
+                        for(int i=0;rows!=null&&i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&!row.optString("value").trim().isEmpty())lines.put(new JSONObject().put("start",row.optLong("start")).put("text",row.optString("value").trim()));}
+                        if(lines.length()>0)return new JSONObject().put("synced",best.optBoolean("synced")).put("lines",lines);
+                    }catch(java.io.IOException older){}
+                    JSONObject words=subsonic(c,"getLyrics","&artist="+enc(track.artist)+"&title="+enc(track.title)).optJSONObject("lyrics");
+                    String text=words==null?"":words.optString("value");JSONObject read=text.trim().isEmpty()?null:lrc(text);
+                    return read==null||read.getJSONArray("lines").length()==0?null:read;
+                }
+                case "plex":{
+                    // Plex keeps lyrics as one more stream of the song's file, beside its sound.
+                    JSONObject page=plex(c,"/library/metadata/"+enc(plexKey(track)),"");JSONArray songs=page.optJSONArray("Metadata");JSONObject song=songs==null?null:songs.optJSONObject(0);
+                    JSONArray media=song==null?null:song.optJSONArray("Media");
+                    for(int m=0;media!=null&&m<media.length();m++){JSONArray parts=media.optJSONObject(m).optJSONArray("Part");
+                        for(int p=0;parts!=null&&p<parts.length();p++){JSONArray streams=parts.optJSONObject(p).optJSONArray("Stream");
+                            for(int s=0;streams!=null&&s<streams.length();s++){JSONObject stream=streams.optJSONObject(s);String key=stream==null?"":stream.optString("key");
+                                if(stream==null||stream.optInt("streamType")!=4||!key.startsWith("/"))continue;
+                                JSONObject read=lrc(send("GET",plexUrl(c,key),null,Map.of("X-Plex-Client-Identifier",c.optString("client"),"X-Plex-Product","Sonora","Accept","text/plain")));
+                                if(read.getJSONArray("lines").length()>0)return read;}}}
+                    return null;
+                }
+            }
+        }catch(Exception e){android.util.Log.w("Sonora","server lyrics "+e.getClass().getSimpleName());}
+        return null;
+    }
+    /** More songs like one of a Jellyfin server's, as the server's own Instant Mix picks them. */
+    static List<Track> mix(Context context,Track track)throws Exception{
+        JSONObject c=need(context,"jellyfin");Map<String,Track> found=new LinkedHashMap<>();
+        gather(jellyfin(c,"/Items/"+enc(track.id)+"/InstantMix?UserId="+c.getString("user_id")+"&Limit=30&Fields=DateCreated").optJSONArray("Items"),"jellyfin",found);
+        found.remove(track.id);return new ArrayList<>(found.values());
+    }
+
+    // ---- Playlists, made and changed -------------------------------------------------------------------
+    private static String plexItem(JSONObject c,Track track)throws Exception{
+        String machine=plex(c,"/","").optString("machineIdentifier");if(machine.isEmpty())throw new java.io.IOException("no_machine");
+        return "server://"+machine+"/com.plexapp.plugins.library/library/metadata/"+plexKey(track);
+    }
+    static JSONObject createPlaylist(Context context,String kind,String name,Track first)throws Exception{
+        JSONObject c=need(context,kind);String id="";
+        switch(kind){
+            case "subsonic":{
+                JSONObject made=subsonic(c,"createPlaylist","&name="+enc(name)+(first==null?"":"&songId="+enc(first.id))).optJSONObject("playlist");id=made==null?"":made.optString("id");
+                // An older server makes the playlist and says nothing of it: it is looked for by its name.
+                if(id.isEmpty()){JSONObject lists=subsonic(c,"getPlaylists","").optJSONObject("playlists");JSONArray items=lists==null?null:lists.optJSONArray("playlist");
+                    for(int i=0;items!=null&&i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o!=null&&name.equals(o.optString("name")))id=o.optString("id");}}
+                break;
+            }
+            case "jellyfin":{
+                JSONArray ids=new JSONArray();if(first!=null)ids.put(first.id);
+                id=new JSONObject(send("POST",c.getString("url")+"/Playlists",new JSONObject().put("Name",name).put("UserId",c.getString("user_id")).put("MediaType","Audio").put("Ids",ids).toString(),jellyfinHeaders(c))).optString("Id");
+                break;
+            }
+            case "plex":{
+                if(first==null)throw new java.io.IOException("needs_song");
+                JSONObject page=new JSONObject(send("POST",plexUrl(c,"/playlists?type=audio&smart=0&title="+enc(name)+"&uri="+enc(plexItem(c,first))),null,plexHeaders(c))).optJSONObject("MediaContainer");
+                JSONArray made=page==null?null:page.optJSONArray("Metadata");id=made==null||made.optJSONObject(0)==null?"":made.optJSONObject(0).optString("ratingKey");
+                break;
+            }
+            default:throw new java.io.IOException("not_editable");
+        }
+        if(id.isEmpty())throw new java.io.IOException("not_made");
+        return new JSONObject().put("id",id).put("title",name).put("source",kind).put("owner","").put("artwork","");
+    }
+    static void playlistAdd(Context context,String kind,String id,Track track)throws Exception{
+        JSONObject c=need(context,kind);
+        switch(kind){
+            case "subsonic":subsonic(c,"updatePlaylist","&playlistId="+enc(id)+"&songIdToAdd="+enc(track.id));break;
+            case "jellyfin":send("POST",c.getString("url")+"/Playlists/"+enc(id)+"/Items?Ids="+enc(track.id)+"&UserId="+c.getString("user_id"),null,jellyfinHeaders(c));break;
+            case "plex":send("PUT",plexUrl(c,"/playlists/"+enc(id)+"/items?uri="+enc(plexItem(c,track))),null,plexHeaders(c));break;
+            default:throw new java.io.IOException("not_editable");
+        }
+    }
+    /** Takes a song out of a playlist: the first place it holds in it, found by reading the playlist as it stands now. */
+    static void playlistRemove(Context context,String kind,String id,Track track)throws Exception{
+        JSONObject c=need(context,kind);
+        switch(kind){
+            case "subsonic":{
+                JSONObject list=subsonic(c,"getPlaylist","&id="+enc(id)).optJSONObject("playlist");JSONArray rows=list==null?null:list.optJSONArray("entry");
+                for(int i=0;rows!=null&&i<rows.length();i++)if(track.id.equals(rows.optJSONObject(i).optString("id"))){subsonic(c,"updatePlaylist","&playlistId="+enc(id)+"&songIndexToRemove="+i);return;}
+                break;
+            }
+            case "jellyfin":{
+                JSONArray rows=jellyfin(c,"/Playlists/"+enc(id)+"/Items?UserId="+c.getString("user_id")).optJSONArray("Items");
+                for(int i=0;rows!=null&&i<rows.length();i++){JSONObject row=rows.optJSONObject(i);
+                    if(row!=null&&track.id.equals(row.optString("Id"))&&!row.optString("PlaylistItemId").isEmpty()){send("DELETE",c.getString("url")+"/Playlists/"+enc(id)+"/Items?EntryIds="+enc(row.optString("PlaylistItemId")),null,jellyfinHeaders(c));return;}}
+                break;
+            }
+            case "plex":{
+                JSONArray rows=plex(c,"/playlists/"+enc(id)+"/items","").optJSONArray("Metadata");String key=plexKey(track);
+                for(int i=0;rows!=null&&i<rows.length();i++){JSONObject row=rows.optJSONObject(i);
+                    if(row!=null&&key.equals(row.optString("ratingKey"))&&!row.optString("playlistItemID").isEmpty()){send("DELETE",plexUrl(c,"/playlists/"+enc(id)+"/items/"+enc(row.optString("playlistItemID"))),null,plexHeaders(c));return;}}
+                break;
+            }
+            default:throw new java.io.IOException("not_editable");
+        }
+        throw new java.io.IOException("not_in_playlist");
+    }
+    static void playlistRename(Context context,String kind,String id,String name)throws Exception{
+        JSONObject c=need(context,kind);
+        switch(kind){
+            case "subsonic":subsonic(c,"updatePlaylist","&playlistId="+enc(id)+"&name="+enc(name));break;
+            // Jellyfin 10.9 and later; an older server answers that it knows no such call.
+            case "jellyfin":send("POST",c.getString("url")+"/Playlists/"+enc(id),new JSONObject().put("Name",name).toString(),jellyfinHeaders(c));break;
+            case "plex":send("PUT",plexUrl(c,"/playlists/"+enc(id)+"?title="+enc(name)),null,plexHeaders(c));break;
+            default:throw new java.io.IOException("not_editable");
+        }
+    }
+    static void playlistDelete(Context context,String kind,String id)throws Exception{
+        JSONObject c=need(context,kind);
+        switch(kind){
+            case "subsonic":subsonic(c,"deletePlaylist","&id="+enc(id));break;
+            case "jellyfin":send("DELETE",c.getString("url")+"/Items/"+enc(id),null,jellyfinHeaders(c));break;
+            case "plex":send("DELETE",plexUrl(c,"/playlists/"+enc(id)),null,plexHeaders(c));break;
+            default:throw new java.io.IOException("not_editable");
+        }
+    }
+
+    // ---- Albums and artists ------------------------------------------------------------------------
+    private static JSONObject head(JSONArray rows){return rows==null?null:rows.optJSONObject(0);}
+    /** The album a song is on and its first artist, asked of the server since a kept song holds neither id. */
+    static Catalog.Ref about(Context context,Track track)throws Exception{
+        String kind=track.source;JSONObject c=need(context,kind);Catalog.Ref ref=new Catalog.Ref();
+        switch(kind){
+            case "tidal":{
+                JSONObject o=tidal(context,"/tracks/"+enc(track.id),""),album=o.optJSONObject("album"),artist=head(o.optJSONArray("artists"));if(artist==null)artist=o.optJSONObject("artist");
+                if(album!=null&&album.optLong("id")>0){ref.album="album:"+album.optLong("id");ref.albumTitle=album.optString("title");String cover=album.isNull("cover")?"":album.optString("cover");ref.albumArt=cover.isEmpty()?"":"server:tidal:"+tidalImage(cover,"640x640");}
+                if(artist!=null&&artist.optLong("id")>0){ref.artist=String.valueOf(artist.optLong("id"));ref.artistName=artist.optString("name");}
+                break;
+            }
+            case "jellyfin":{
+                JSONObject o=jellyfin(c,"/Users/"+c.getString("user_id")+"/Items/"+enc(track.id));
+                if(!o.optString("AlbumId").isEmpty()){ref.album="album:"+o.optString("AlbumId");ref.albumTitle=o.optString("Album");ref.albumArt=o.optString("AlbumPrimaryImageTag").isEmpty()?"":"server:jellyfin:"+o.optString("AlbumId");}
+                JSONObject artist=head(o.optJSONArray("ArtistItems"));if(artist==null)artist=head(o.optJSONArray("AlbumArtists"));
+                if(artist!=null){ref.artist=artist.optString("Id");ref.artistName=artist.optString("Name");}
+                break;
+            }
+            case "subsonic":{
+                JSONObject o=subsonic(c,"getSong","&id="+enc(track.id)).optJSONObject("song");if(o==null)break;
+                if(!o.optString("albumId").isEmpty()){ref.album="album:"+o.optString("albumId");ref.albumTitle=o.optString("album");ref.albumArt=o.optString("coverArt").isEmpty()?"":"server:subsonic:"+o.optString("coverArt");}
+                ref.artist=o.optString("artistId");ref.artistName=o.optString("artist");
+                break;
+            }
+            case "plex":{
+                JSONObject o=head(plex(c,"/library/metadata/"+enc(plexKey(track)),"").optJSONArray("Metadata"));if(o==null)break;
+                if(!o.optString("parentRatingKey").isEmpty()){ref.album="album:"+o.optString("parentRatingKey");ref.albumTitle=o.optString("parentTitle");ref.albumArt=o.optString("parentThumb").isEmpty()?"":"server:plex:"+o.optString("parentThumb");}
+                ref.artist=o.optString("grandparentRatingKey");ref.artistName=o.optString("grandparentTitle");
+                break;
+            }
+            default:throw new java.io.IOException("no_catalog");
+        }
+        return ref;
+    }
+    /** An album's songs in its own order. */
+    private static List<Track> albumSongs(Context context,String kind,String id)throws Exception{
+        JSONObject c=need(context,kind);LinkedHashMap<String,Track> found=new LinkedHashMap<>();
+        switch(kind){
+            case "tidal":gather(tidal(context,"/albums/"+enc(id)+"/tracks","&limit=100").optJSONArray("items"),kind,found);break;
+            case "jellyfin":gather(jellyfin(c,"/Users/"+c.getString("user_id")+"/Items?ParentId="+enc(id)+"&IncludeItemTypes=Audio&Recursive=true&SortBy=ParentIndexNumber,IndexNumber,SortName&Fields=DateCreated").optJSONArray("Items"),kind,found);break;
+            case "subsonic":{JSONObject album=subsonic(c,"getAlbum","&id="+enc(id)).optJSONObject("album");gather(album==null?null:album.optJSONArray("song"),kind,found);break;}
+            case "plex":gather(plex(c,"/library/metadata/"+enc(id)+"/children","").optJSONArray("Metadata"),kind,found);break;
+            default:throw new java.io.IOException("no_catalog");
+        }
+        return new ArrayList<>(found.values());
+    }
+    /** An artist's page: the songs most played, where the server keeps count, and every album. */
+    static Catalog.Page artist(Context context,String kind,String id,String name)throws Exception{
+        JSONObject c=need(context,kind);Catalog.Page page=new Catalog.Page();page.name=name;LinkedHashMap<String,Track> found=new LinkedHashMap<>();
+        if(id.isEmpty())throw new java.io.IOException("artist_id");
+        switch(kind){
+            case "tidal":{
+                JSONObject o=tidal(context,"/artists/"+enc(id),"");if(!o.optString("name").isEmpty())page.name=o.optString("name");
+                String picture=o.isNull("picture")?"":o.optString("picture");page.artwork=picture.isEmpty()?"":"server:tidal:"+tidalImage(picture,"750x750");
+                gather(tidal(context,"/artists/"+enc(id)+"/toptracks","&limit=30").optJSONArray("items"),kind,found);
+                JSONArray albums=tidal(context,"/artists/"+enc(id)+"/albums","&limit=50").optJSONArray("items");
+                for(int i=0;albums!=null&&i<albums.length();i++){JSONObject a=albums.optJSONObject(i);if(a==null||a.optLong("id")<=0)continue;String cover=a.isNull("cover")?"":a.optString("cover");
+                    page.albums.put(Catalog.card(kind,"album:"+a.optLong("id"),a.optString("title"),Catalog.year(a.optString("releaseDate")),cover.isEmpty()?"":"server:tidal:"+tidalImage(cover,"640x640")));}
+                break;
+            }
+            case "jellyfin":{
+                String user=c.getString("user_id");page.artwork="server:jellyfin:"+id;
+                gather(jellyfin(c,"/Users/"+user+"/Items?ArtistIds="+enc(id)+"&IncludeItemTypes=Audio&Recursive=true&SortBy=PlayCount,SortName&SortOrder=Descending&Limit=50&Fields=DateCreated").optJSONArray("Items"),kind,found);
+                JSONArray albums=jellyfin(c,"/Users/"+user+"/Items?AlbumArtistIds="+enc(id)+"&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=ProductionYear,SortName&SortOrder=Descending").optJSONArray("Items");
+                for(int i=0;albums!=null&&i<albums.length();i++){JSONObject a=albums.optJSONObject(i);if(a==null||a.optString("Id").isEmpty())continue;
+                    boolean cover=a.optJSONObject("ImageTags")!=null&&a.optJSONObject("ImageTags").has("Primary");
+                    page.albums.put(Catalog.card(kind,"album:"+a.optString("Id"),a.optString("Name"),a.optInt("ProductionYear")>0?String.valueOf(a.optInt("ProductionYear")):"",cover?"server:jellyfin:"+a.optString("Id"):""));}
+                break;
+            }
+            case "subsonic":{
+                JSONObject o=subsonic(c,"getArtist","&id="+enc(id)).optJSONObject("artist");JSONArray albums=o==null?null:o.optJSONArray("album");
+                if(o!=null){if(!o.optString("name").isEmpty())page.name=o.optString("name");page.artwork=o.optString("coverArt").isEmpty()?"":"server:subsonic:"+o.optString("coverArt");}
+                for(int i=0;albums!=null&&i<albums.length();i++){JSONObject a=albums.optJSONObject(i);if(a==null||a.optString("id").isEmpty())continue;
+                    page.albums.put(Catalog.card(kind,"album:"+a.optString("id"),a.optString("name"),a.optInt("year")>0?String.valueOf(a.optInt("year")):"",a.optString("coverArt").isEmpty()?"":"server:subsonic:"+a.optString("coverArt")));}
+                try{JSONObject top=subsonic(c,"getTopSongs","&artist="+enc(page.name)+"&count=30").optJSONObject("topSongs");gather(top==null?null:top.optJSONArray("song"),kind,found);}catch(Exception unranked){}
+                // A server with no chart to go by answers nothing: the first albums' songs are listed instead.
+                boolean unranked=found.isEmpty();
+                for(int i=0;unranked&&albums!=null&&i<albums.length()&&i<6&&found.size()<80;i++){JSONObject a=albums.optJSONObject(i);if(a==null||a.optString("id").isEmpty())continue;
+                    JSONObject album=subsonic(c,"getAlbum","&id="+enc(a.optString("id"))).optJSONObject("album");gather(album==null?null:album.optJSONArray("song"),kind,found);}
+                break;
+            }
+            case "plex":{
+                JSONObject o=head(plex(c,"/library/metadata/"+enc(id),"").optJSONArray("Metadata"));
+                if(o!=null){if(!o.optString("title").isEmpty())page.name=o.optString("title");page.artwork=o.optString("thumb").isEmpty()?"":"server:plex:"+o.optString("thumb");}
+                JSONArray albums=plex(c,"/library/metadata/"+enc(id)+"/children","").optJSONArray("Metadata");
+                for(int i=0;albums!=null&&i<albums.length();i++){JSONObject a=albums.optJSONObject(i);if(a==null||a.optString("ratingKey").isEmpty()||!a.optString("type","album").equals("album"))continue;
+                    page.albums.put(Catalog.card(kind,"album:"+a.optString("ratingKey"),a.optString("title"),a.optInt("year")>0?String.valueOf(a.optInt("year")):"",a.optString("thumb").isEmpty()?"":"server:plex:"+a.optString("thumb")));}
+                JSONArray leaves=plex(c,"/library/metadata/"+enc(id)+"/allLeaves","").optJSONArray("Metadata");List<JSONObject> rows=new ArrayList<>();
+                for(int i=0;leaves!=null&&i<leaves.length();i++){JSONObject row=leaves.optJSONObject(i);if(row!=null)rows.add(row);}
+                rows.sort(java.util.Comparator.comparingInt((JSONObject row)->-row.optInt("viewCount")));
+                JSONArray most=new JSONArray();for(int i=0;i<rows.size()&&i<60;i++)most.put(rows.get(i));
+                gather(most,kind,found);
+                break;
+            }
+            default:throw new java.io.IOException("no_catalog");
+        }
+        page.songs.addAll(found.values());return page;
     }
 }

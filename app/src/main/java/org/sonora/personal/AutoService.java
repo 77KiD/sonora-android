@@ -24,6 +24,17 @@ public final class AutoService extends MediaBrowserService {
     private static final Set<String> CALLERS=new HashSet<>(Arrays.asList("com.google.android.projection.gearhead","com.google.android.carassistant",
         "com.google.android.googlequicksearchbox","com.google.android.apps.automotive.templates.host","com.android.systemui"));
     private static final ExecutorService io=Executors.newSingleThreadExecutor();
+    /**
+     * A playlist's songs are its service's to answer, over a car's connection, which can take many seconds. They
+     * are asked for on threads of their own, so the lists read from the phone and the song a driver picks never
+     * wait behind one, and what was answered is kept: a playlist opened again shows at once and is read anew
+     * behind the list, which is drawn again only when the playlist has changed.
+     */
+    private static final ExecutorService net=Executors.newFixedThreadPool(2);
+    private static final long FRESH=10*60*1000;
+    private static final int KEPT_LISTS=60;
+    private static final Map<String,Long> readAt=new ConcurrentHashMap<>();
+    private static final Set<String> reading=ConcurrentHashMap.newKeySet();
     /** The songs of the lists last shown, by the list's id, so a song picked in one plays that list from it. */
     private static final Map<String,List<Track>> shown=Collections.synchronizedMap(new LinkedHashMap<>(8,0.75f,true){
         @Override protected boolean removeEldestEntry(Map.Entry<String,List<Track>> eldest){return size()>12;}});
@@ -39,6 +50,8 @@ public final class AutoService extends MediaBrowserService {
     @Override public void onCreate(){
         super.onCreate();
         bound=bindService(new Intent(this,PlaybackService.class),player,BIND_AUTO_CREATE);
+        // The library is read while the car is still connecting, so its first page does not wait for that.
+        io.execute(()->{try{Library library=new Library(this);library.all();library.history("all");}catch(Exception ignored){}});
     }
     @Override public void onDestroy(){if(bound)unbindService(player);bound=false;if(live==this)live=null;super.onDestroy();}
 
@@ -52,8 +65,65 @@ public final class AutoService extends MediaBrowserService {
         return new BrowserRoot(ROOT,extras);
     }
     @Override public void onLoadChildren(String parent,Result<List<MediaItem>> result){
+        // The tabs and the library's own page are the same every time: they are answered here and now.
+        if(parent.equals(ROOT)||parent.equals(LIBRARY)){List<MediaItem> fixed;try{fixed=children(parent);}catch(Exception e){fixed=new ArrayList<>();}result.sendResult(fixed);return;}
         result.detach();
-        io.execute(()->{List<MediaItem> items;try{items=children(parent);}catch(Exception e){android.util.Log.w("Sonora","car list "+parent+" "+e.getClass().getSimpleName());items=new ArrayList<>();}result.sendResult(items);});
+        boolean remote=parent.startsWith("playlist:");long began=SystemClock.elapsedRealtime();
+        // A playlist kept from before is read from the phone, like any other list; one never read is the network's.
+        (remote&&!has(parent)?net:io).execute(()->{
+            String named=remote?parent.substring(0,Math.max(9,parent.indexOf(':',9))):parent.startsWith("album:")?"album":parent.startsWith("artist:")?"artist":parent;
+            List<MediaItem> items;try{items=children(parent);}catch(Exception e){android.util.Log.w("Sonora","car list "+named+" "+e.getClass().getSimpleName());items=new ArrayList<>();}
+            result.sendResult(items);
+            android.util.Log.i("Sonora","car list "+named+": "+items.size()+" in "+(SystemClock.elapsedRealtime()-began)+"ms");
+            if(remote)renew(parent);
+        });
+    }
+    private java.io.File keptFile(String parent){
+        String name;
+        try{StringBuilder hex=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-1").digest(parent.getBytes(java.nio.charset.StandardCharsets.UTF_8)))hex.append(String.format("%02x",b));name=hex.toString();}
+        catch(Exception e){name=Integer.toHexString(parent.hashCode());}
+        return new java.io.File(new java.io.File(getCacheDir(),"car"),name+".json");
+    }
+    private boolean has(String parent){return shown.containsKey(parent)||keptFile(parent).isFile();}
+    /** A playlist's songs as they were last read, from memory or from the copy on the phone; null when it was never read. */
+    private List<Track> kept(String parent){
+        List<Track> list=shown.get(parent);if(list!=null)return list;
+        try{
+            java.io.File file=keptFile(parent);if(!file.isFile())return null;
+            JSONArray all=new JSONArray(new String(java.nio.file.Files.readAllBytes(file.toPath()),java.nio.charset.StandardCharsets.UTF_8));
+            List<Track> out=new ArrayList<>();for(int i=0;i<all.length();i++)out.add(Track.from(all.getJSONObject(i)));
+            return out;
+        }catch(Exception e){return null;}
+    }
+    /** Keeps what a playlist's service answered: as much of it as a car shows, among the app's other cached files. */
+    private void keep(String parent,List<Track> tracks){
+        List<Track> cut=new ArrayList<>(tracks.subList(0,Math.min(LIMIT,tracks.size())));
+        shown.put(parent,cut);readAt.put(parent,System.currentTimeMillis());
+        try{
+            java.io.File file=keptFile(parent),folder=file.getParentFile();folder.mkdirs();
+            JSONArray all=new JSONArray();for(Track t:cut)all.put(t.json());
+            java.io.File draft=new java.io.File(folder,file.getName()+".part");
+            java.nio.file.Files.write(draft.toPath(),all.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if(!draft.renameTo(file)){file.delete();draft.renameTo(file);}
+            // The playlists opened longest ago make room.
+            java.io.File[] every=folder.listFiles();
+            if(every!=null&&every.length>KEPT_LISTS){Arrays.sort(every,(a,b)->Long.compare(a.lastModified(),b.lastModified()));for(int i=0;i<every.length-KEPT_LISTS;i++)every[i].delete();}
+        }catch(Exception e){android.util.Log.w("Sonora","car keep "+e.getClass().getSimpleName());}
+    }
+    private static String order(List<Track> tracks){StringBuilder out=new StringBuilder();for(int i=0;i<tracks.size()&&i<LIMIT;i++)out.append(tracks.get(i).key()).append('\n');return out.toString();}
+    /** Reads a playlist shown from its kept copy again when that copy is old, and has the car draw it again if it changed. */
+    private void renew(String parent){
+        if(!has(parent))return;
+        Long at=readAt.get(parent);long read=at!=null?at:keptFile(parent).lastModified();
+        if(Math.abs(System.currentTimeMillis()-read)<FRESH||!reading.add(parent))return;
+        net.execute(()->{
+            try{
+                List<Track> had=kept(parent),fresh=playlist(parent);
+                boolean same=had!=null&&order(had).equals(order(fresh));
+                if(same)readAt.put(parent,System.currentTimeMillis());else{keep(parent,fresh);notifyChildrenChanged(parent);}
+            }catch(Exception e){android.util.Log.w("Sonora","car renew "+e.getClass().getSimpleName());}
+            finally{reading.remove(parent);}
+        });
     }
 
     private List<MediaItem> children(String parent)throws Exception{
@@ -84,7 +154,11 @@ public final class AutoService extends MediaBrowserService {
             List<Track> of=new ArrayList<>();for(Track t:library.all())if((album?t.album:t.artist).equalsIgnoreCase(name))of.add(t);
             return songs(parent,of);
         }
-        if(parent.startsWith("playlist:"))return songs(parent,playlist(parent));
+        if(parent.startsWith("playlist:")){
+            List<Track> had=kept(parent);
+            if(had==null){keep(parent,playlist(parent));had=shown.get(parent);if(had==null)had=new ArrayList<>();}
+            return songs(parent,had);
+        }
         return new ArrayList<>();
     }
     /** The songs of the playlist `id` names, read from its service. */
@@ -98,7 +172,7 @@ public final class AutoService extends MediaBrowserService {
     }
     private List<MediaItem> playlists(String group){
         List<MediaItem> out=new ArrayList<>();
-        for(String provider:new String[]{"spotify","youtube","tidal","jellyfin","plex","subsonic"})try{
+        for(String provider:new String[]{"spotify","youtube","applemusic","tidal","deezer","jellyfin","plex","subsonic"})try{
             JSONArray lists=new JSONArray(getSharedPreferences(provider+"_library",0).getString("playlists","[]"));
             for(int i=0;i<lists.length()&&out.size()<LIMIT;i++){JSONObject p=lists.getJSONObject(i);
                 String source=p.optString("source",provider),owner=p.optString("owner");
@@ -107,7 +181,7 @@ public final class AutoService extends MediaBrowserService {
         return out;
     }
     private String label(String source){
-        switch(source){case "spotify":return getString(R.string.spotify);case "youtube":return getString(R.string.youtube);case "tidal":return getString(R.string.tidal);
+        switch(source){case "spotify":return getString(R.string.spotify);case "youtube":return getString(R.string.youtube);case "tidal":return getString(R.string.tidal);case "applemusic":return getString(R.string.applemusic);case "deezer":return getString(R.string.deezer);
             case "jellyfin":return getString(R.string.jellyfin);case "plex":return getString(R.string.plex);case "subsonic":return getString(R.string.subsonic);default:return getString(R.string.local);}
     }
     /** The albums or the artists of `tracks`, by name, each with one of its covers. */

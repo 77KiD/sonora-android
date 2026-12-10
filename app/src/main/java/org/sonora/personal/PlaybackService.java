@@ -73,6 +73,10 @@ public final class PlaybackService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ArrayList<Track> queue=new ArrayList<>();
     private MediaPlayer media;
+    /** A whole Apple Music song and a Tidal song at its best play through this, in place of `media`. */
+    private StreamPlayer streamed;
+    /** The play a broken segment stream was last started anew for, so it is done once a song. */
+    private int retried=-1;
     private MediaSession session;
     private AudioManager audio;
     private AudioFocusRequest focus;
@@ -202,15 +206,15 @@ public final class PlaybackService extends Service {
     }
     static void seek(long value){if(active!=null)active.main.post(()->active.seekTo(value));}
     @Override public void onCreate(){
-        super.onCreate();active=this;SpotifyRemote.listen(this::remoteState);
+        super.onCreate();active=this;Tuning.apply(this);SpotifyRemote.listen(this::remoteState);
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
             if(change==AudioManager.AUDIOFOCUS_LOSS){boolean was=playing||loading||resumeOnFocus;main.removeCallbacks(resumeSoon);resumeOnFocus=false;pause();if(was)interrupted();}
             // A short announcement, as a navigation app's: the focus is kept, so Sonora hears when it is over.
             else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){boolean resume=playing||loading||resumeOnFocus;main.removeCallbacks(resumeSoon);pause(true);resumeOnFocus=resume;}
-            else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){if(media!=null)media.setVolume(0.2f*gain,0.2f*gain);if(aheadMedia!=null)aheadMedia.setVolume(0.2f*aheadSong.gain,0.2f*aheadSong.gain);}
-            else if(change==AudioManager.AUDIOFOCUS_GAIN){if(media!=null)media.setVolume(gain,gain);if(aheadMedia!=null)aheadMedia.setVolume(aheadSong.gain,aheadSong.gain);if(resumeOnFocus){main.removeCallbacks(resumeSoon);main.postDelayed(resumeSoon,RESUME_AFTER);}}
+            else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){if(media!=null)media.setVolume(0.2f*gain,0.2f*gain);if(streamed!=null)streamed.volume(0.2f);if(aheadMedia!=null)aheadMedia.setVolume(0.2f*aheadSong.gain,0.2f*aheadSong.gain);}
+            else if(change==AudioManager.AUDIOFOCUS_GAIN){if(media!=null)media.setVolume(gain,gain);if(streamed!=null)streamed.volume(1f);if(aheadMedia!=null)aheadMedia.setVolume(aheadSong.gain,aheadSong.gain);if(resumeOnFocus){main.removeCallbacks(resumeSoon);main.postDelayed(resumeSoon,RESUME_AFTER);}}
         },main).build();
         wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"sonora:playback");wake.setReferenceCounted(false);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("playback",getString(R.string.notification_channel),NotificationManager.IMPORTANCE_LOW));
@@ -313,7 +317,7 @@ public final class PlaybackService extends Service {
         if(!playing&&!loading&&foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private void ensureForeground(){startForeground(NOTIFICATION,notification());foreground=true;}
-    private void releaseMedia(){if(media!=null){media.release();media=null;}if(song!=null){song.close();song=null;}gain=1;}
+    private void releaseMedia(){if(streamed!=null){streamed.release();streamed=null;}if(media!=null){media.release();media=null;}if(song!=null){song.close();song=null;}gain=1;}
     // ---- A YouTube song as sound only ---------------------------------------------------------------
     /** Whether the YouTube song now playing plays in the player page, for its picture; else its audio stream plays
      *  by itself, as the desktop plays it. */
@@ -335,23 +339,54 @@ public final class PlaybackService extends Service {
     }
     /** Plays the audio stream of the YouTube song from the given place. */
     /** A song on the user's own Jellyfin, Plex or Subsonic server plays straight from it. */
-    private void playServer(int token,long from){
+    private void playServer(int token,long from){playServer(token,from,true);}
+    /** `whole` asks first for what the segment player plays: Apple Music's full song, and Tidal's best quality when
+     *  the listener chose it. Without it, or when that cannot be had, the preview or the single file plays. */
+    private void playServer(int token,long from,boolean whole){
         // Tidal is asked where the song is first, which is the network's to answer, so not on this thread.
-        if(current.source.equals("tidal")){
+        // Deezer is asked the same way for the preview it publishes, and that is all of a Deezer song that plays:
+        // NOT IMPLEMENTED (Deezer full-length playback), 3 of 3. A whole Deezer song would be handed to the
+        // player from here, as an Apple Music one is below; WebMusic.deezerPreview says what is missing.
+        // Apple Music plays whole through the phone's own Widevine when the account may stream the song.
+        // Tidal's best quality comes as DASH segments, which the same player joins.
+        if(current.source.equals("tidal")||WebAccount.is(current.source)){
             Track asked=current;
             new Thread(()->{
-                String found=null,problem="server_open";
-                try{found=MediaServer.stream(this,asked);}catch(Exception e){if("preview".equals(e.getMessage()))problem="tidal_preview";else if("no_stream".equals(e.getMessage()))problem="tidal_no_stream";}
-                String url=found,reason=problem;
-                main.post(()->{if(token!=generation)return;if(url==null)fail(reason);else playServerFrom(url,token,from);});
+                String found=null,problem="server_open";WebMusic.Whole opened=null;
+                String segments=whole&&asked.source.equals("tidal")?MediaServer.tidalDash(this,asked):null;
+                if(whole&&asked.source.equals("applemusic"))try{String quality=YouTubeAudio.quality(this);opened=WebMusic.whole(this,asked.id,quality.equals("low")||quality.equals("normal"));}
+                    catch(Exception e){String why=e instanceof java.io.IOException?String.valueOf(e.getMessage()):e.getClass().getSimpleName();android.util.Log.w("Sonora","apple whole song unavailable: "+(why.matches("[0-9A-Za-z_ ]{1,40}")?why:"error"));}
+                if(opened==null&&segments==null)try{found=MediaServer.stream(this,asked);}catch(Exception e){if("preview".equals(e.getMessage()))problem="tidal_preview";else if("no_stream".equals(e.getMessage()))problem="tidal_no_stream";}
+                String url=found,reason=problem;WebMusic.Whole song=opened;
+                main.post(()->{if(token!=generation)return;if(song!=null||segments!=null)playStreamed(song,segments,token,from);else if(url==null)fail(reason);else playServerFrom(url,token,from);});
             },"sonora-tidal").start();
             return;
         }
         try{playServerFrom(MediaServer.stream(this,current),token,from);}catch(Exception e){fail("server_open");}
     }
+    /** A whole Apple Music song, which the phone's own Widevine licenses and decrypts as it plays, or a Tidal song
+     *  from its DASH manifest. Nothing of either is kept. */
+    private void playStreamed(WebMusic.Whole song,String segments,int token,long from){
+        boolean[] began={false};String named=segments!=null?"tidal":"apple";Track asked=current;
+        try{
+            StreamPlayer.Events events=new StreamPlayer.Events(){
+                @Override public void ready(long length){if(token!=generation)return;began[0]=true;if(length>0)duration=length;loading=false;playing=true;unplayable=0;updateMetadata();publish(0);}
+                @Override public void ended(){if(token==generation)PlaybackService.this.ended();}
+                @Override public void failed(String reason){
+                    if(token!=generation)return;android.util.Log.w("Sonora",named+" segment stream failed: "+reason);
+                    // A song that never started falls back to its preview or its single file; one that broke off midway says so.
+                    // A song that broke off midway is asked for once more and taken up where it stopped.
+                    if(song!=null)WebMusic.forgetWhole(asked.id);
+                    if(began[0]&&retried!=token){retried=token;long at=position;releaseMedia();loading=true;publish(0);playServer(token,at,true);}
+                    else if(began[0])fail(named+"_"+reason);else{releaseMedia();playServer(token,from,false);}
+                }
+            };
+            streamed=segments!=null?StreamPlayer.dash(this,segments,from,events):StreamPlayer.apple(this,song,from,events);
+        }catch(Exception e){android.util.Log.w("Sonora",named+" player: "+e.getClass().getSimpleName());releaseMedia();playServer(token,from,false);}
+    }
     private void playServerFrom(String url,int token,long from){
         try{
-            MediaPlayer created=new MediaPlayer();media=created;
+            MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));media=created;
             created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
             created.setDataSource(url);
@@ -375,7 +410,7 @@ public final class PlaybackService extends Service {
                 if(token!=generation){opened.close();return;}
                 android.util.Log.i("Sonora","youtube audio named after "+(SystemClock.elapsedRealtime()-began)+"ms");
                 try{
-                    MediaPlayer created=new MediaPlayer();media=created;song=opened;gain=opened.gain;
+                    MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));media=created;song=opened;gain=opened.gain;
                     created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
                     created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
                     if(opened.file!=null)created.setDataSource(opened.file.getPath());else created.setDataSource(opened.stream);
@@ -430,7 +465,7 @@ public final class PlaybackService extends Service {
             main.post(()->{
                 if(!key.equals(aheadKey)||aheadSong!=null||media==null){opened.close();return;}
                 try{
-                    MediaPlayer created=new MediaPlayer();aheadMedia=created;aheadSong=opened;
+                    MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));aheadMedia=created;aheadSong=opened;
                     created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
                     created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
                     if(opened.file!=null)created.setDataSource(opened.file.getPath());else created.setDataSource(opened.stream);
@@ -460,7 +495,7 @@ public final class PlaybackService extends Service {
         int token=++generation;index=next;current=queue.get(index);position=0;upcoming=-1;queuedNext=-1;pagePlays=false;unplayable=0;
         try{duration=media.getDuration();if(!media.isPlaying())media.start();}catch(IllegalStateException e){playCurrent();return true;}
         listen(media,token);
-        playing=true;loading=false;new Library(this).record(current);
+        playing=true;loading=false;new Library(this).record(current);WriteBack.started(this,current);
         android.util.Log.i("Sonora","joined youtube audio "+current.id+", gain "+gain);
         updateMetadata();publish(0);return true;
     }
@@ -486,7 +521,7 @@ public final class PlaybackService extends Service {
         // A YouTube song after another plays in the same player.
         if(!pagePlays){video("close");if(player!=null)player.retire();}
         ensureForeground();
-        new Library(this).record(current);
+        new Library(this).record(current);WriteBack.started(this,current);
         if(pagePlays){
             releaseWake();audio.abandonAudioFocusRequest(focus);updateMetadata();loading=false;video("load");publish(0);return;
         }
@@ -500,7 +535,7 @@ public final class PlaybackService extends Service {
             if(youtube){seekOnStart=0;position=from;playAudio(token,from);}
             else if(MediaServer.is(current.source)){seekOnStart=0;position=from;playServer(token,from);}
             else try{
-                MediaPlayer created=new MediaPlayer();media=created;
+                MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));media=created;
                 created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
                 created.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
                 created.setDataSource(this,Uri.parse(current.id));
@@ -594,6 +629,7 @@ public final class PlaybackService extends Service {
     private void acquireWake(){if(!wake.isHeld())wake.acquire(10*60*1000L);}
     private void releaseWake(){if(wake.isHeld())wake.release();}
     private void ended(){
+        WriteBack.finished(this,current,duration);
         if(repeat==2){playCurrent();return;}
         if(!atEnd()){remember();index=upcoming();playCurrent();return;}
         // The queue is played through before its similar songs were found: they are waited for.
@@ -631,6 +667,7 @@ public final class PlaybackService extends Service {
         if(current==null)return;
         if(current.source.equals("spotify")&&(playing||loading)){wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);}
         else if(pagePlays)video("pause");
+        else if(streamed!=null)streamed.pause();
         else if(media!=null)try{media.pause();}catch(IllegalStateException ignored){}
     }
     /** The song after this one, chosen once, so a shuffle names the same song wherever it asks. */
@@ -744,6 +781,12 @@ public final class PlaybackService extends Service {
                     if(on!=null){String[] more=new String[1];found=station(on,continuation,more);next=more[0];}
                 }
             }catch(Exception e){android.util.Log.w("Sonora","radio "+SyncDiagnostics.code(e));}
+            // An Apple Music song with no YouTube station to follow it is followed by Apple's own station for it.
+            if(found.isEmpty()&&round==null&&from!=null&&from.source.equals("applemusic")&&WebAccount.signedIn(this,"applemusic"))
+                try{found=WebMusic.station(this,from.id,"radio"+token);}catch(Exception e){android.util.Log.w("Sonora","apple station "+SyncDiagnostics.code(e));}
+            // A song from the listener's Jellyfin is followed by the server's own Instant Mix for it.
+            if(found.isEmpty()&&round==null&&from!=null&&from.source.equals("jellyfin")&&MediaServer.ready(this,"jellyfin"))
+                try{found=MediaServer.mix(this,from);}catch(Exception e){android.util.Log.w("Sonora","jellyfin mix "+SyncDiagnostics.code(e));}
             List<Track> got=found;String more=next,ran=on;
             main.post(()->{
                 if(token!=radioToken)return;
@@ -799,7 +842,7 @@ public final class PlaybackService extends Service {
     private void advanced(){
         remember();index=queuedNext;queuedNext=-1;upcoming=-1;generation++;
         current=queue.get(index);position=0;duration=current.duration;playing=true;loading=false;
-        new Library(this).record(current);
+        new Library(this).record(current);WriteBack.started(this,current);
         updateMetadata();publish(0);
         // The status pull that started before this change belongs to the old generation; ask again.
         statusPending=false;
@@ -820,7 +863,7 @@ public final class PlaybackService extends Service {
         if(!to.source.equals("youtube"))return;
         remember();
         int token=++generation;index=next;current=to;position=0;duration=to.duration;upcoming=-1;readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+5000;
-        new Library(this).record(current);
+        new Library(this).record(current);WriteBack.started(this,current);
         playing=true;loading=false;audio.abandonAudioFocusRequest(focus);
         video("crossfade",FADE);
         updateMetadata();publish(0);
@@ -836,6 +879,7 @@ public final class PlaybackService extends Service {
         if(skipping){main.removeCallbacks(settle);skipping=false;playing=false;loading=false;releaseWake();publish(0);return;}
         if(current!=null&&pagePlays){video("pause");main.removeCallbacks(parkLater);main.postDelayed(parkLater,PARK_AFTER);playing=false;loading=false;releaseWake();publish(0);return;}
         if(loading){generation++;dropAhead();releaseMedia();}
+        if(streamed!=null)streamed.pause();
         if(media!=null)try{media.pause();}catch(IllegalStateException ignored){}
         // The pause key reaches the app on this phone when its App Remote is not there to ask.
         if(current!=null&&current.source.equals("spotify")&&!(viaRemote&&SpotifyRemote.pause()))wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
@@ -869,7 +913,8 @@ public final class PlaybackService extends Service {
         acquireWake();
         // A YouTube song's sound that was let go starts again where it was.
         boolean again=current.source.equals("youtube")&&position>0&&(duration<=0||position<duration-1000);
-        if(media!=null){try{if(position>=duration)media.seekTo(0);media.start();playing=true;}catch(IllegalStateException e){if(again)startAt=position;playCurrent();}}
+        if(streamed!=null){if(duration>0&&position>=duration)streamed.seek(0);streamed.play();playing=true;}
+        else if(media!=null){try{if(position>=duration)media.seekTo(0);media.start();playing=true;}catch(IllegalStateException e){if(again)startAt=position;playCurrent();}}
         else{if(again)startAt=position;playCurrent();}
         publish(0);
     }
@@ -879,6 +924,7 @@ public final class PlaybackService extends Service {
         if(duration>0)p=Math.min(duration,p);position=p;
         if(pagePlays){if(parked>=0)parked=p;else video("seek");publish(0);return;}
         if(current.source.equals("spotify")){if(viaRemote&&SpotifyRemote.seek(p)){remotePosition=p;remoteAt=SystemClock.elapsedRealtime();}}
+        else if(streamed!=null)streamed.seek(p);
         else if(media!=null)try{media.seekTo(p,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
         publish(0);
     }
@@ -894,6 +940,7 @@ public final class PlaybackService extends Service {
         // Similar songs are looked up while the queue's last song plays, so they are ready when it ends.
         if(radioSeed!=null&&!radioPending&&radioFails<3&&radioStaged.isEmpty()&&(playing||loading)&&++endChecks%4==0&&(blendSeeds==null||blendAt<blendSeeds.size())&&runsLow())extendRadio(null,null);
         if(media!=null&&playing)try{position=media.getCurrentPosition();}catch(IllegalStateException ignored){}
+        if(streamed!=null&&playing)position=streamed.position();
         long tickNow=SystemClock.elapsedRealtime();
         if((playing||loading)&&tickNow-savedAt>10000)savePlace();
         if(viaRemote&&playing&&current!=null&&current.source.equals("spotify"))position=Math.min(duration>0?duration:Long.MAX_VALUE,remotePosition+tickNow-remoteAt);
@@ -1016,7 +1063,7 @@ public final class PlaybackService extends Service {
     }
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
-        savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();
+        savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();Tuning.release();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
