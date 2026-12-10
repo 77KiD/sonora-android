@@ -434,9 +434,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         return true;
     }
     /** The service's home page as last read, or null while it is being read; a page gone old is read again. */
+    /** The services whose kept home page was looked for, and where each is kept. */
+    private final Set<String> homeKept=new HashSet<>();
+    /** A signed-out account's home page is not kept, on the phone or in the window. */
+    private void forgetHome(String provider){homeFeeds.remove(provider);homeRead.remove(provider);homeFile(provider).delete();}
+    private java.io.File homeFile(String provider){return new java.io.File(getCacheDir(),"home-"+provider+".json");}
     private JSONObject homeFeed(String provider){
         boolean spotify=provider.equals("spotify");
         if(spotify&&!account.ready)return null;
+        // Sonora opens on the page as it was last read, kept on the phone, and reads it again behind when it is old.
+        if(!homeFeeds.containsKey(provider)&&homeKept.add(provider))try{
+            JSONObject kept=new JSONObject(new String(java.nio.file.Files.readAllBytes(homeFile(provider).toPath()),java.nio.charset.StandardCharsets.UTF_8)),was=kept.optJSONObject("feed");
+            if(was!=null&&was.optJSONArray("sections")!=null){homeFeeds.put(provider,was);homeRead.put(provider,kept.optLong("at"));if(kept.optBoolean("guest"))homeGuest.add(provider);}
+        }catch(Exception none){}
         JSONObject feed=homeFeeds.get(provider);Long read=homeRead.get(provider);
         boolean old=read==null||System.currentTimeMillis()-read>30*60*1000L;
         // A page read before the YouTube account was back is a guest's page: it is read again as the account's.
@@ -447,12 +457,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 JSONObject got=null;
                 try{got=spotify?SpotifyLibrary.home(this):youtube.home();}catch(Exception e){android.util.Log.w("Sonora","home "+provider+" "+SyncDiagnostics.code(e));}
                 JSONObject found=got;
+                if(got!=null&&got.optJSONArray("sections")!=null&&got.optJSONArray("sections").length()>0)try{
+                    java.nio.file.Files.write(homeFile(provider).toPath(),new JSONObject().put("at",System.currentTimeMillis()).put("guest",!signed).put("feed",got).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }catch(Exception ignored){}
                 if(got!=null){StringBuilder names=new StringBuilder();JSONArray all=got.optJSONArray("sections");for(int i=0;all!=null&&i<all.length();i++)names.append(all.optJSONObject(i).optString("title")).append("(").append(all.optJSONObject(i).optJSONArray("items").length()).append(") ");android.util.Log.i("Sonora","home "+provider+": quick "+(got.optJSONArray("quick_picks")==null?0:got.optJSONArray("quick_picks").length())+", "+names);}
                 main.post(()->{
                     homeLoading.remove(provider);
+                    // The same page read again changes nothing on screen, so it is not drawn again.
+                    JSONObject shown=homeFeeds.get(provider);boolean same=found!=null&&shown!=null&&shown.toString().equals(found.toString());
                     if(found!=null&&found.optJSONArray("sections")!=null&&found.optJSONArray("sections").length()>0){homeFeeds.put(provider,found);homeRead.put(provider,System.currentTimeMillis());if(signed)homeGuest.remove(provider);else homeGuest.add(provider);homeFailed.remove(provider);homeFailedAt.remove(provider);}
                     else{homeFailed.add(provider);homeFailedAt.put(provider,System.currentTimeMillis());}
-                    if(alive&&page.equals("home")&&(source.equals(provider)||source.equals("all"))){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
+                    if(alive&&!same&&page.equals("home")&&(source.equals(provider)||source.equals("all"))){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
                 });
             });
         }
@@ -1022,7 +1037,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<Integer> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
         if(account.ready){
             if(!spotifyBusy&&!account.busy){labels.add(R.string.sync_library);actions.add(this::syncSpotify);labels.add(R.string.spotify_relogin);actions.add(this::loginSpotify);}
-            labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();if(source.equals("spotify"))source="all";library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();drawTabs();showRows();}));
+            labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;forgetHome("spotify");if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();if(source.equals("spotify"))source="all";library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();drawTabs();showRows();}));
         }else if(!account.busy&&account.web()){labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);}
         if(!account.busy){labels.add(R.string.spotify_client);actions.add(this::spotifyClient);}
         if(labels.isEmpty()){toast(account.status);return;}
@@ -1054,7 +1069,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(!youtube.ready){startActivityForResult(new Intent(this,YouTubeLoginActivity.class),992);return;}
         List<Integer> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
         if(!youtubeBusy){labels.add(R.string.sync_library);actions.add(this::syncYouTube);labels.add(R.string.youtube_select_account);actions.add(this::selectYouTubeAccount);}
-        labels.add(R.string.youtube_logout);actions.add(()->confirmSignOut(R.string.youtube_logout,()->{youtubeRevision++;youtube.logout();if(source.equals("youtube"))source="all";library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();CookieManager.getInstance().removeAllCookies(null);drawTabs();showRows();}));
+        labels.add(R.string.youtube_logout);actions.add(()->confirmSignOut(R.string.youtube_logout,()->{youtubeRevision++;forgetHome("youtube");youtube.logout();if(source.equals("youtube"))source="all";library.synced("youtube",Collections.emptyList());getSharedPreferences("youtube_library",0).edit().clear().apply();loadPlaylists();CookieManager.getInstance().removeAllCookies(null);drawTabs();showRows();}));
         choose(R.string.youtube,labels,actions);
     }
     // ---- The Sonora on the computer, reached over the local network.
