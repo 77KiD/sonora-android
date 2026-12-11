@@ -132,7 +132,7 @@
     <string name="equalizer_detail">Molda o som com dez bandas ou uma predefinição</string>
     <string name="equalizer_on">Usar o equalizador</string>
     <string name="equalizer_preset">Predefinição: %1$s</string>
-    <string name="equalizer_custom">Personalizado</string>
+    <string name="equalizer_custom">Personalizada</string>
     <string name="equalizer_note">Molda o que o próprio Sonora toca. O Spotify, que é tocado pelo app dele, e as músicas do YouTube exibidas como vídeo não são alterados.</string>
     <string name="eq_flat">Neutra</string>
     <string name="eq_bass_boost">Reforço de graves</string>
@@ -145,7 +145,7 @@
     <string name="eq_classical">Clássica</string>
     <string name="eq_electronic">Eletrônica</string>
     <string name="eq_acoustic">Acústica</string>
-    <string name="eq_loudness">Normalização</string>
+    <string name="eq_loudness">Loudness</string>
     <string name="apple_home_recent">Tocados recentemente</string>
     <string name="apple_home_for_you">Para você</string>
     <string name="apple_home_charts">Paradas</string>

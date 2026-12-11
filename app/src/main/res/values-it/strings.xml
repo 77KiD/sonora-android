@@ -132,7 +132,7 @@
     <string name="equalizer_detail">Modella il suono con dieci bande o un preset</string>
     <string name="equalizer_on">Usa l\'equalizzatore</string>
     <string name="equalizer_preset">Preset: %1$s</string>
-    <string name="equalizer_custom">Personalizzato</string>
+    <string name="equalizer_custom">Personalizzata</string>
     <string name="equalizer_note">Modella ciò che riproduce Sonora stessa. Spotify, riprodotto dalla propria app, e i brani di YouTube mostrati come video non vengono modificati.</string>
     <string name="eq_flat">Neutra</string>
     <string name="eq_bass_boost">Bassi esaltati</string>

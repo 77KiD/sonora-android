@@ -49,7 +49,7 @@
     <string name="syncing_library">Lieblingssongs und Playlists werden synchronisiert…</string>
     <string name="local">Lokale Musik</string>
     <string name="search_hint">Songs und Künstler suchen oder Link einfügen</string>
-    <string name="search">Suchen</string>
+    <string name="search">Suche</string>
     <string name="import_music">Musik importieren</string>
     <string name="scan_music">Musik auf dem Handy einlesen</string>
     <string name="library_empty">Noch keine Songs</string>
@@ -132,7 +132,7 @@
     <string name="equalizer_detail">Formt den Klang mit zehn Bändern oder einem Preset</string>
     <string name="equalizer_on">Equalizer verwenden</string>
     <string name="equalizer_preset">Preset: %1$s</string>
-    <string name="equalizer_custom">Eigener</string>
+    <string name="equalizer_custom">Eigene</string>
     <string name="equalizer_note">Formt, was Sonora selbst abspielt. Spotify, das über seine eigene App spielt, und ein als Video gezeigter YouTube-Song bleiben unverändert.</string>
     <string name="eq_flat">Neutral</string>
     <string name="eq_bass_boost">Bass anheben</string>
@@ -145,7 +145,7 @@
     <string name="eq_classical">Klassik</string>
     <string name="eq_electronic">Elektronisch</string>
     <string name="eq_acoustic">Akustisch</string>
-    <string name="eq_loudness">Lautheit</string>
+    <string name="eq_loudness">Loudness</string>
     <string name="apple_home_recent">Kürzlich gespielt</string>
     <string name="apple_home_for_you">Für dich</string>
     <string name="apple_home_charts">Charts</string>

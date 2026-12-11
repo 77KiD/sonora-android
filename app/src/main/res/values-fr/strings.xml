@@ -49,7 +49,7 @@
     <string name="syncing_library">Synchronisation des titres likés et des playlists…</string>
     <string name="local">Musique locale</string>
     <string name="search_hint">Rechercher des titres, des artistes, ou coller un lien</string>
-    <string name="search">Rechercher</string>
+    <string name="search">Recherche</string>
     <string name="import_music">Importer de la musique</string>
     <string name="scan_music">Analyser la musique du téléphone</string>
     <string name="library_empty">Aucun titre pour l\'instant</string>
@@ -101,7 +101,7 @@
     <string name="youtube_error">Cette vidéo ne peut pas être lue en mode intégré, choisissez-en une autre.</string>
     <string name="close_video">Fermer la vidéo</string>
     <string name="remove">Retirer de la bibliothèque</string>
-    <string name="remove_detail">« Supprimer » retire seulement l\'élément de la liste et laisse le fichier sur le téléphone ; « Supprimer le fichier » efface aussi le fichier du téléphone.</string>
+    <string name="remove_detail">« Retirer » retire seulement l\'élément de la liste et laisse le fichier sur le téléphone ; « Supprimer le fichier » efface aussi le fichier du téléphone.</string>
     <string name="settings">Paramètres</string>
     <string name="notification_channel">Lecture de musique</string>
     <string name="favorites">Favoris</string>
@@ -369,7 +369,7 @@
     <string name="import_folder">Ajouter un dossier</string>
     <string name="import_folder_empty">Aucune musique trouvée dans ce dossier</string>
     <string name="delete_file">Supprimer le fichier</string>
-    <string name="remove_only">Supprimer</string>
+    <string name="remove_only">Retirer</string>
     <string name="delete_file_detail">Le fichier de « %1$s » sera supprimé du téléphone et ne pourra pas être restauré.</string>
     <string name="delete_file_confirm">Supprimer le fichier</string>
     <string name="delete_file_failed">Impossible de supprimer ce fichier ; le titre reste dans la bibliothèque</string>

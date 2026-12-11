@@ -108,7 +108,7 @@
     <string name="favorite">Afegeix als preferits</string>
     <string name="unfavorite">Treu dels preferits</string>
     <string name="favorites_empty">Encara no tens cap cançó preferida. Mantén premuda una cançó per afegir-la.</string>
-    <string name="queue">Afegeix a la cua</string>
+    <string name="queue">Cua</string>
     <string name="home">Inici</string>
     <string name="history">Reproduïts recentment</string>
     <string name="songs">Cançons</string>
