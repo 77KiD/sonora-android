@@ -95,7 +95,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         super.onCreate(state);
         applyPalette();
         inter=getResources().getFont(R.font.inter_regular);interBold=getResources().getFont(R.font.inter_semibold);
-        library=new Library(this);account=SpotifyAccount.get(this);youtube=new YouTubeAccount(this);
+        library=new Library(this);warmLibrary();account=SpotifyAccount.get(this);youtube=new YouTubeAccount(this);
         // The window holds the library layout, with the full screen player laid over it sideways; the layout stays
         // attached underneath, so the YouTube page in it keeps playing.
         frame=new FrameLayout(this);setContentView(frame);
@@ -345,6 +345,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         String permission=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE;
         if(source.equals("local")&&checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED)scan();
     }
+    /** Reads the library behind while the window is being built, so the first page finds it read instead of
+     *  parsing every service's songs in front before anything shows. */
+    private void warmLibrary(){
+        Thread warm=new Thread(()->{library.all();library.history("all");for(String provider:new String[]{"spotify","youtube","applemusic","tidal","deezer","jellyfin","plex","subsonic","local"})getSharedPreferences(provider+"_library",0).contains("playlists");},"library-warm");
+        warm.setDaemon(true);warm.start();
+    }
+    private long missingAt;
+    /** Looks for songs whose files are gone, which opens every one of the phone's own songs in the queue, the
+     *  history and the favorites: once in ten minutes is enough, not each time the window comes to the front. */
+    private void clearMissingSoon(){
+        long now=SystemClock.elapsedRealtime();if(missingAt!=0&&now-missingAt<10*60*1000L)return;missingAt=now;
+        io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});
+    }
     private void showRows(){
         long began=System.nanoTime();drawRows();long took=(System.nanoTime()-began)/1000000;
         // A page is drawn whole each time; one that takes long enough to be felt says so.
@@ -388,6 +401,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** The songs page in the chosen order; "default" keeps the library's own order, source by source. */
     private List<Track> sortSongs(List<Track> tracks){
         String sort=songSort();if(sort.equals("default"))return tracks;
+        // The home page is drawn again each time something on it arrives, with the same songs in the same order
+        // asked for: the order worked out last is given again while neither changed. The songs are the library's
+        // own objects, so comparing the lists is a walk over references.
+        if(sort.equals(sortedBy)&&tracks.equals(sortedOf))return new ArrayList<>(sortedAs);
         java.text.Collator words=java.text.Collator.getInstance(Locale.TRADITIONAL_CHINESE);words.setStrength(java.text.Collator.SECONDARY);
         // A name's place is worked out once for the whole sort: comparing thousands of songs asked for it at every
         // comparison, which held the window up for seconds.
@@ -408,8 +425,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<Track> sorted=new ArrayList<>(tracks);
         // Songs without an album sort after those with one.
         if(sort.equals("album"))order=Comparator.<Track,Boolean>comparing(t->t.album.trim().isEmpty()).thenComparing(order);
-        sorted.sort(order);return sorted;
+        sorted.sort(order);sortedBy=sort;sortedOf=new ArrayList<>(tracks);sortedAs=new ArrayList<>(sorted);return sorted;
     }
+    private String sortedBy;private List<Track> sortedOf,sortedAs;
     /** Brackets, marks and emoji in front of a name do not decide where it sorts. */
     private static final java.util.regex.Pattern LEADING=java.util.regex.Pattern.compile("^[\\p{P}\\p{S}\\p{M}\\p{Z}\\s\\p{Cf}]+");
     private static String sortKey(String value){return LEADING.matcher(value.trim()).replaceFirst("");}
@@ -542,7 +560,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     // ---- A service's own home page ------------------------------------------------------------------
     /** Each service's home page as the service itself lays it out, kept for half an hour. */
-    private final Map<String,JSONObject> homeFeeds=new HashMap<>();private final Map<String,Long> homeRead=new HashMap<>();
+    private final Map<String,JSONObject> homeFeeds=new HashMap<>();private final Map<String,Long> homeRead=new HashMap<>();private final Map<String,String> homeText=new HashMap<>();
     private final Set<String> homeLoading=new HashSet<>(),homeFailed=new HashSet<>(),homeGuest=new HashSet<>();
     /** When a home page last failed to load: it is not asked for again at every redraw, only after a while. */
     private final Map<String,Long> homeFailedAt=new HashMap<>();
@@ -569,7 +587,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** The services whose kept home page was looked for, and where each is kept. */
     private final Set<String> homeKept=new HashSet<>();
     /** A signed-out account's home page is not kept, on the phone or in the window. */
-    private void forgetHome(String provider){homeFeeds.remove(provider);homeRead.remove(provider);homeFile(provider).delete();}
+    private void forgetHome(String provider){homeFeeds.remove(provider);homeText.remove(provider);homeRead.remove(provider);homeFile(provider).delete();}
     private java.io.File homeFile(String provider){return new java.io.File(getCacheDir(),"home-"+provider+".json");}
     private JSONObject homeFeed(String provider){
         boolean spotify=provider.equals("spotify");
@@ -588,7 +606,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             io.execute(()->{
                 JSONObject got=null;
                 try{got=spotify?SpotifyLibrary.home(this):apple?WebMusic.home(this,provider):youtube.home();}catch(Exception e){android.util.Log.w("Sonora","home "+provider+" "+SyncDiagnostics.code(e));}
-                JSONObject found=got;
+                // Written out here, behind, to tell whether the page changed: a page is hundreds of kilobytes.
+                JSONObject found=got;String foundText=got==null?null:got.toString();
                 if(got!=null&&got.optJSONArray("sections")!=null&&got.optJSONArray("sections").length()>0)try{
                     java.nio.file.Files.write(homeFile(provider).toPath(),new JSONObject().put("at",System.currentTimeMillis()).put("guest",!signed).put("feed",got).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }catch(Exception ignored){}
@@ -596,8 +615,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 main.post(()->{
                     homeLoading.remove(provider);
                     // The same page read again changes nothing on screen, so it is not drawn again.
-                    JSONObject shown=homeFeeds.get(provider);boolean same=found!=null&&shown!=null&&shown.toString().equals(found.toString());
-                    if(found!=null&&found.optJSONArray("sections")!=null&&found.optJSONArray("sections").length()>0){homeFeeds.put(provider,found);homeRead.put(provider,System.currentTimeMillis());if(signed)homeGuest.remove(provider);else homeGuest.add(provider);homeFailed.remove(provider);homeFailedAt.remove(provider);}
+                    JSONObject shown=homeFeeds.get(provider);String shownText=homeText.get(provider);if(shownText==null&&shown!=null&&found!=null)shownText=shown.toString();
+                    boolean same=found!=null&&shown!=null&&foundText.equals(shownText);
+                    if(found!=null&&found.optJSONArray("sections")!=null&&found.optJSONArray("sections").length()>0){homeFeeds.put(provider,found);homeText.put(provider,foundText);homeRead.put(provider,System.currentTimeMillis());if(signed)homeGuest.remove(provider);else homeGuest.add(provider);homeFailed.remove(provider);homeFailedAt.remove(provider);}
                     else{homeFailed.add(provider);homeFailedAt.put(provider,System.currentTimeMillis());}
                     if(alive&&!same&&page.equals("home")&&(source.equals(provider)||source.equals("all"))){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
                 });
@@ -1373,7 +1393,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void clearDownloads(){
         List<Track> kept=Offline.list(this);
         dialog().setTitle(R.string.downloads_clear).setMessage(getString(R.string.downloads_clear_ask,kept.size())).setNegativeButton(R.string.cancel,null)
-            .setPositiveButton(R.string.downloads_clear,(d,w)->{for(Track t:kept)Offline.remove(this,t);showRows();}).show();
+            .setPositiveButton(R.string.downloads_clear,(d,w)->io.execute(()->{for(Track t:kept)Offline.remove(this,t);main.post(()->{if(alive)showRows();});})).show();
     }
     /** A song arrived, failed or was removed: the page of downloads is drawn again, and failures are said once the line is empty. */
     private void downloadsChanged(){
@@ -2240,7 +2260,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
      *  its song matters here, every three otherwise, and a song followed is drawn as its time runs on. */
     private final Runnable followTick=new Runnable(){@Override public void run(){
         if(!alive||!foreground||!followOn()||!DesktopLink.paired(MainActivity.this))return;
-        if(followTicks++%(follow!=null||computerPlayed?2:6)==0)askComputer();
+        // A computer that has stopped answering is asked every ten seconds: each try opens a connection and waits
+        // up to three seconds for it, which kept the phone's radio awake for a computer that was switched off.
+        if(followTicks++%(follow!=null||computerPlayed?2:followLost>=3?20:6)==0)askComputer();
         else if(following()&&followPlaying)updatePlayer();
         main.postDelayed(this,500);
     }};
@@ -3204,14 +3226,21 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(int part=0;part<2;part++){final boolean listsPart=part==0;final int slot=part;
             io.execute(()->{JSONArray lists=null;List<Track> songs=null;String failure=null,failureStage="android";
                 try{if(listsPart)lists=spotify?SpotifyLibrary.playlists(this):youtube.playlists();else songs=spotify?SpotifyLibrary.liked(this):youtube.liked();}catch(Exception e){failure=SyncDiagnostics.code(e);if(e instanceof NativeBridge.RequestException request)failureStage=request.stage;}
+                // What was read is written out, compared with what is kept and saved here, behind: a library is
+                // megabytes of text, and the window stood still while all of that was done in front.
+                boolean[] kept={true,true};
+                if(failure==null&&alive&&revision==(spotify?spotifyRevision:youtubeRevision)&&(spotify?account.ready:youtube.ready)){
+                    if(listsPart){String now=lists.toString();var stored=getSharedPreferences(provider+"_library",0);kept[1]=!now.equals(stored.getString("playlists",""));kept[0]=!kept[1]||stored.edit().putString("playlists",now).commit();}
+                    else synchronized(library){kept[0]=library.synced(provider,songs);kept[1]=library.syncChanged;}
+                }
                 JSONArray gotLists=lists;List<Track> gotSongs=songs;String failed=failure,stage=failureStage;
                 main.post(()->{remaining[0]--;if(remaining[0]==0){if(spotify)spotifyBusy=false;else youtubeBusy=false;}
                     if(!alive||revision!=(spotify?spotifyRevision:youtubeRevision)||!(spotify?account.ready:youtube.ready))return;
                     String code=failed;int count=-1;boolean fresh=true;
                     if(code==null){boolean saved;
-                        if(listsPart){count=gotLists.length();String now=gotLists.toString();fresh=!now.equals(getSharedPreferences(provider+"_library",0).getString("playlists",""));
-                            saved=!fresh||getSharedPreferences(provider+"_library",0).edit().putString("playlists",now).commit();if(saved&&fresh)loadPlaylists();}
-                        else{count=gotSongs.size();saved=library.synced(provider,gotSongs);fresh=library.syncChanged;}
+                        saved=kept[0];fresh=kept[1];
+                        if(listsPart){count=gotLists.length();if(saved&&fresh)loadPlaylists();}
+                        else count=gotSongs.size();
                         if(!saved)code="storage_failed";
                     }
                     SyncDiagnostics.record(this,provider,listsPart?"playlists":"liked",code==null?"ok":code,count,code==null?"complete":stage);
@@ -4209,7 +4238,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);Scrobbler.retry(this);awaitDesktop();askLocalMusic();io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);Scrobbler.retry(this);awaitDesktop();askLocalMusic();clearMissingSoon();if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){

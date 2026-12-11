@@ -63,13 +63,25 @@ final class Artwork {
         int limit=side<=0?LARGE:side<=200?200:side<=420?420:side<=560?560:LARGE;String sizedKey=key+"@"+limit;
         Bitmap existing=CACHE.get(sizedKey);if(existing==null&&limit<LARGE)existing=CACHE.get(key+"@"+LARGE);
         if(existing!=null){bind(image,existing);return;}
-        // A window that has closed has stopped its workers; a picture asked for it then is simply not fetched.
-        try{worker.execute(()->{
+        FETCHERS.execute(()->{
+            // The row may have been given another song, or scrolled away, while this waited its turn.
+            if(!key.equals(image.getTag()))return;
             Bitmap bitmap=null;
             try{bitmap=decode(source.read(),limit);}catch(Exception ignored){}
             if(bitmap==null)return;CACHE.put(sizedKey,bitmap);Bitmap finalBitmap=bitmap;
             image.post(()->{if(key.equals(image.getTag()))bind(image,finalBitmap);});
-        });}catch(java.util.concurrent.RejectedExecutionException closed){}
+        });
+    }
+    /**
+     * Pictures are fetched on threads of their own, newest asked first. A list flung through asks for hundreds of
+     * covers, and on the window's shared workers a search or a sync then waited behind all of them; the ones still
+     * on screen when the fling stops are the ones asked last.
+     */
+    private static final java.util.concurrent.ThreadPoolExecutor FETCHERS=fetchers();
+    private static java.util.concurrent.ThreadPoolExecutor fetchers(){
+        var newestFirst=new java.util.concurrent.LinkedBlockingDeque<Runnable>(){@Override public boolean offer(Runnable task){return offerFirst(task);}};
+        var pool=new java.util.concurrent.ThreadPoolExecutor(3,3,30,java.util.concurrent.TimeUnit.SECONDS,newestFirst,task->{Thread thread=new Thread(task,"artwork");thread.setDaemon(true);return thread;});
+        pool.allowCoreThreadTimeOut(true);return pool;
     }
     /** The longest side of a picture shown large: the full screen cover, the widget. */
     private static final int LARGE=640;

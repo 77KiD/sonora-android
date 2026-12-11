@@ -23,13 +23,23 @@ final class Library {
      * many times while it draws a page, and reading it meant parsing every song again each time. A caller gets a
      * list of its own, so it may sort or cut it; the songs in it are shared and are not changed after they are read.
      */
-    private static volatile List<Track> keptLocal,keptAll,keptHistory;
-    private static android.content.SharedPreferences.OnSharedPreferenceChangeListener watcher;
-    private static void forget(){keptLocal=null;keptAll=null;keptHistory=null;}
+    private static volatile List<Track> keptLocal,keptAll,keptHistory,keptFavorites;
+    /** The synced songs of each service as last read. */
+    private static final Map<String,List<Track>> keptSynced=new java.util.concurrent.ConcurrentHashMap<>();
+    /** One listener a store, held here because the stores themselves only hold them weakly. */
+    private static android.content.SharedPreferences.OnSharedPreferenceChangeListener[] watchers;
+    // Each store forgets only what was read of it, and the whole library, which is put together again from what
+    // is still kept of the others. A song that starts changes the history alone, and must not cost a parse of
+    // every service's library the next time a page is drawn.
+    private static void forgetLocal(){keptLocal=null;keptAll=null;}
+    private static void forgetSynced(){keptSynced.clear();keptAll=null;}
+    private static void forgetFavorites(){keptFavorites=null;keptAll=null;}
+    private static void forgetHistory(){keptHistory=null;}
     private static synchronized void watch(Context context){
-        if(watcher!=null)return;
-        watcher=(prefs,key)->forget();
-        for(String name:new String[]{"library","synced_library","favorites","history"})context.getSharedPreferences(name,0).registerOnSharedPreferenceChangeListener(watcher);
+        if(watchers!=null)return;
+        watchers=new android.content.SharedPreferences.OnSharedPreferenceChangeListener[]{(prefs,key)->forgetLocal(),(prefs,key)->forgetSynced(),(prefs,key)->forgetFavorites(),(prefs,key)->forgetHistory()};
+        String[] names={"library","synced_library","favorites","history"};
+        for(int i=0;i<names.length;i++)context.getSharedPreferences(names[i],0).registerOnSharedPreferenceChangeListener(watchers[i]);
     }
     synchronized List<Track> read() {
         List<Track> kept=keptLocal;if(kept!=null)return new ArrayList<>(kept);
@@ -43,7 +53,7 @@ final class Library {
         // A song taken out of the library leaves the recently played list, the favorites and the queue with it.
         java.util.Set<String> gone=new java.util.HashSet<>();for(Track t:read())gone.add(t.id);for(Track t:tracks)gone.remove(t.id);
         JSONArray a=new JSONArray(); for(Track t:tracks) a.put(t.json());
-        forget();context.getSharedPreferences("library",0).edit().putString("tracks",a.toString()).apply();
+        forgetLocal();context.getSharedPreferences("library",0).edit().putString("tracks",a.toString()).apply();
         dropGone(gone);
     }
     /** Takes the phone's own songs named by `gone` out of the recently played list, the favorites and the queue, so
@@ -54,11 +64,11 @@ final class Library {
         List<Track> tracks=history("all");
         if(tracks.removeIf(t->t.source.equals("local")&&gone.contains(t.id))){
             JSONArray a=new JSONArray();for(Track t:tracks)a.put(t.json());
-            forget();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();changed=true;
+            forgetHistory();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();changed=true;
         }
         var favorites=context.getSharedPreferences("favorites",0);var edit=favorites.edit();boolean kept=false;
         for(String id:gone)if(favorites.contains("local:"+id)){edit.remove("local:"+id);kept=true;}
-        if(kept){forget();edit.apply();changed=true;}
+        if(kept){forgetFavorites();edit.apply();changed=true;}
         if(changed)SonoraWidget.refresh(context);
         PlaybackService.forget(gone);
         return changed;
@@ -106,7 +116,7 @@ final class Library {
         List<Track> all=read();for(int i=0;i<all.size();i++)if(all.get(i).id.equals(old.id))all.set(i,next);
         save(all);
         var favorites=context.getSharedPreferences("favorites",0);String key=old.source+":"+old.id;
-        if(favorites.contains(key)){forget();favorites.edit().putString(key,next.json().toString()).apply();}
+        if(favorites.contains(key)){forgetFavorites();favorites.edit().putString(key,next.json().toString()).apply();}
         return next;
     }
     /** Local documents, synced provider songs and kept songs in one library. */
@@ -151,12 +161,13 @@ final class Library {
         // A sync that brought the same songs changes nothing: the library kept in memory stays, and nothing is written.
         String now=a.toString();syncChanged=!now.equals(context.getSharedPreferences("synced_library",0).getString(provider,"[]"));
         if(!syncChanged)return true;
-        forget();return context.getSharedPreferences("synced_library",0).edit().putString(provider,now).commit();
+        forgetSynced();return context.getSharedPreferences("synced_library",0).edit().putString(provider,now).commit();
     }
     private List<Track> synced(String provider){
+        List<Track> kept=keptSynced.get(provider);if(kept!=null)return kept;
         List<Track> tracks=new ArrayList<>();
         try{JSONArray a=new JSONArray(context.getSharedPreferences("synced_library",0).getString(provider,"[]"));for(int i=0;i<a.length();i++)tracks.add(Track.from(a.getJSONObject(i)));}catch(Exception ignored){}
-        return tracks;
+        keptSynced.put(provider,tracks);return tracks;
     }
     Track document(Uri uri) throws Exception {
         String name=Languages.string(context,R.string.unknown_title),artist=Languages.string(context,R.string.unknown_artist),album="";
@@ -187,7 +198,7 @@ final class Library {
     void toggleFavorite(Track track) {
         var prefs=context.getSharedPreferences("favorites",0); String key=track.source+":"+track.id;
         boolean was=prefs.contains(key);
-        forget();if(was) prefs.edit().remove(key).apply(); else prefs.edit().putString(key,track.json().toString()).apply();
+        forgetFavorites();if(was) prefs.edit().remove(key).apply(); else prefs.edit().putString(key,track.json().toString()).apply();
         WriteBack.favorite(context,track,!was);
         FavoriteLink.told(context,track,!was);
         SonoraWidget.refresh(context);
@@ -196,34 +207,38 @@ final class Library {
     synchronized int addFavorites(List<Track> tracks){
         var prefs=context.getSharedPreferences("favorites",0);var edit=prefs.edit();int added=0;
         for(Track track:tracks){String key=track.source+":"+track.id;if(prefs.contains(key))continue;edit.putString(key,track.json().toString());added++;}
-        if(added>0){forget();edit.apply();SonoraWidget.refresh(context);}
+        if(added>0){forgetFavorites();edit.apply();SonoraWidget.refresh(context);}
         return added;
     }
     /** Takes the favorites with these keys out without telling their service, and says how many there were. */
     synchronized int dropFavorites(java.util.Collection<String> keys){
         var prefs=context.getSharedPreferences("favorites",0);var edit=prefs.edit();int dropped=0;
         for(String key:keys)if(prefs.contains(key)){edit.remove(key);dropped++;}
-        if(dropped>0){forget();edit.apply();SonoraWidget.refresh(context);}
+        if(dropped>0){forgetFavorites();edit.apply();SonoraWidget.refresh(context);}
         return dropped;
     }
     /** Puts plays from elsewhere after this phone's own, which stay on top, and says how many were new. */
     synchronized int addHistory(List<Track> elsewhere){
         List<Track> tracks=history("all");java.util.Set<String> held=new java.util.HashSet<>();for(Track t:tracks)held.add(t.key());
         int added=0;for(Track t:elsewhere){if(tracks.size()>=100)break;if(held.add(t.key())){tracks.add(t);added++;}}
-        if(added>0){JSONArray a=new JSONArray();for(Track t:tracks)a.put(t.json());forget();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();}
+        if(added>0){JSONArray a=new JSONArray();for(Track t:tracks)a.put(t.json());forgetHistory();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();}
         return added;
     }
     List<Track> favorites(String source) {
-        List<Track> tracks=new ArrayList<>();
-        for(Object value:context.getSharedPreferences("favorites",0).getAll().values()) try {
-            Track t=Track.from(new org.json.JSONObject(value.toString())); if(source.equals("all")||t.source.equals(source)) tracks.add(t);
-        } catch(Exception ignored) { }
-        tracks.sort((a,b)->a.title.compareToIgnoreCase(b.title)); return tracks;
+        List<Track> every=keptFavorites;
+        if(every==null){
+            every=new ArrayList<>();
+            for(Object value:context.getSharedPreferences("favorites",0).getAll().values()) try { every.add(Track.from(new org.json.JSONObject(value.toString()))); } catch(Exception ignored) { }
+            every.sort((a,b)->a.title.compareToIgnoreCase(b.title));keptFavorites=every;
+        }
+        if(source.equals("all"))return new ArrayList<>(every);
+        List<Track> tracks=new ArrayList<>();for(Track t:every)if(t.source.equals(source))tracks.add(t);
+        return tracks;
     }
     synchronized void record(Track track){
         List<Track> tracks=history("all");tracks.removeIf(t->t.key().equals(track.key()));tracks.add(0,track);
         JSONArray a=new JSONArray();for(Track t:tracks.subList(0,Math.min(100,tracks.size())))a.put(t.json());
-        forget();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();
+        forgetHistory();context.getSharedPreferences("history",0).edit().putString("all",a.toString()).apply();
     }
     List<Track> history(String source){
         boolean whole=source.equals("all");
