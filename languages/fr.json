@@ -487,6 +487,7 @@
   "desktop_unpaired": "Dissocié.",
   "desktop_remote": "Télécommande de l'ordinateur",
   "playback_device": "Appareil de lecture",
+  "device_idle": "Aucune lecture",
   "desktop_take": "Lire sur le téléphone",
   "desktop_send": "Lire sur l'ordinateur",
   "desktop_asking": "Interrogation de l'ordinateur…",

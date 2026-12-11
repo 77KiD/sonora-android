@@ -484,6 +484,7 @@
     <string name="desktop_unpaired">Desemparejado.</string>
     <string name="desktop_remote">Control del ordenador</string>
     <string name="playback_device">Dispositivo de reproducción</string>
+    <string name="device_idle">No reproduce nada</string>
     <string name="desktop_take">Reproducir en el teléfono</string>
     <string name="desktop_send">Reproducir en el ordenador</string>
     <string name="desktop_asking">Preguntando al ordenador…</string>

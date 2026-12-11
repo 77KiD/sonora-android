@@ -487,6 +487,7 @@
   "desktop_unpaired": "جفت‌سازی لغو شد.",
   "desktop_remote": "کنترل از راه دور رایانه",
   "playback_device": "دستگاه پخش",
+  "device_idle": "در حال پخش نیست",
   "desktop_take": "پخش روی گوشی",
   "desktop_send": "پخش روی رایانه",
   "desktop_asking": "در حال پرسیدن از رایانه…",
