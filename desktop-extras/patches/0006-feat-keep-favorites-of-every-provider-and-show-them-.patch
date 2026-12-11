@@ -1,0 +1,2476 @@
+From 2a97d89bcf314cad51ac2ff190ab5eaeb058d8fe Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:55:07 +0800
+Subject: [PATCH 6/7] feat: keep favorites of every provider and show them on a
+ Favorites page
+
+The desktop is signed in to one streaming provider at a time, so a new
+Favorites store (favorites.json in the data folder) writes down the liked
+songs of each provider whenever its library has read them, and takes the
+likes the phone app reports for providers this computer is not on now.
+
+- state::Favorites mirrors the current provider's liked songs once a read
+  of them has settled, merges songs the phone gave with the library's own,
+  and leaves other providers alone; the merge logic is unit tested.
+- Phone protocol: `unlike`, `favorite {provider, link, track}` and
+  `unfavorite {provider, link}` requests, and `wait favorites`, which adds
+  a debounced `favorites` line whenever the current provider's liked songs
+  change. Plain `wait` behaves as before.
+- A Favorites page lists every provider's likes, newest first, with the
+  provider beside the album; a song of another provider switches to it
+  before playing, or says it is not signed in here.
+- Favorites joins the default sidebar, and a sidebar arranged before it
+  takes the row once, after History.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ assets/i18n/en-US/common.ftl              |   3 +
+ assets/i18n/en-US/settings.ftl            |   1 +
+ assets/i18n/en-US/toasts.ftl              |   1 +
+ assets/i18n/zh-TW/common.ftl              |   3 +
+ assets/i18n/zh-TW/settings.ftl            |   1 +
+ assets/i18n/zh-TW/toasts.ftl              |   1 +
+ crates/cli/src/commands.rs                |  13 +
+ crates/cli/src/wire.rs                    |  48 +-
+ crates/input/src/lib.rs                   |   1 +
+ crates/input/src/shortcuts.rs             |  15 +-
+ crates/router/src/lib.rs                  |  16 +-
+ crates/sonora/src/link.rs                 |  36 +-
+ crates/state/src/control.rs               |  64 +-
+ crates/state/src/favorites.rs             | 936 ++++++++++++++++++++++
+ crates/state/src/lib.rs                   |  15 +
+ crates/state/src/library.rs               |  44 +-
+ crates/state/src/panels.rs                |  52 +-
+ crates/state/src/phone.rs                 |  55 +-
+ crates/state/src/settings.rs              |  22 +
+ crates/views/src/chrome/panels/tools.rs   |  17 +
+ crates/views/src/lib.rs                   |   1 +
+ crates/views/src/root.rs                  |  27 +-
+ crates/views/src/screens/favorites.rs     | 325 ++++++++
+ crates/views/src/screens/mod.rs           |   1 +
+ crates/views/src/shared/tracks/columns.rs |   9 +
+ crates/views/src/shared/tracks/mod.rs     |  22 +-
+ 26 files changed, 1683 insertions(+), 46 deletions(-)
+ create mode 100644 crates/state/src/favorites.rs
+ create mode 100644 crates/views/src/screens/favorites.rs
+
+diff --git a/assets/i18n/en-US/common.ftl b/assets/i18n/en-US/common.ftl
+index ea2c8998..bef18ad8 100644
+--- a/assets/i18n/en-US/common.ftl
++++ b/assets/i18n/en-US/common.ftl
+@@ -56,6 +56,7 @@ runtime-hours = { $hours }h { $minutes }m
+ 
+ # navigation
+ nav-history = Recents
++nav-favorites = Favorites
+ nav-releases = New Releases
+ nav-home = Home
+ nav-new = Editors' Picks
+@@ -173,6 +174,8 @@ column-tracks = Tracks
+ filter-history = Filter listening history
+ history-empty = Tracks you play will appear here.
+ history-not-loaded = Listening history could not be loaded.
++filter-favorites = Filter favorites
++favorites-empty = Songs you like on any service will appear here.
+ filter-stations = Filter radio stations
+ stations-empty = Add a station by its stream address, or import a playlist of stations.
+ stations-not-loaded = Radio stations could not be loaded.
+diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
+index 655c9c07..21ab44c4 100644
+--- a/assets/i18n/en-US/settings.ftl
++++ b/assets/i18n/en-US/settings.ftl
+@@ -61,6 +61,7 @@ keybind-navigate-forward = Go forward
+ keybind-open-home = Go to Home
+ keybind-open-search = Search
+ keybind-open-history = Go to Recents
++keybind-open-favorites = Go to Favorites
+ keybind-open-songs = Go to Songs
+ keybind-open-albums = Go to Albums
+ keybind-open-artists = Go to Artists
+diff --git a/assets/i18n/en-US/toasts.ftl b/assets/i18n/en-US/toasts.ftl
+index bcccf649..cff467b5 100644
+--- a/assets/i18n/en-US/toasts.ftl
++++ b/assets/i18n/en-US/toasts.ftl
+@@ -214,6 +214,7 @@ toast-link-copied = Link copied
+ toast-share-failed = The server could not make a share link
+ toast-lyrics-copied = Lyrics copied
+ toast-link-sign-in = Sign in to { $name } to open this link
++toast-favorite-sign-in = { $name } is not signed in on this computer, so this song cannot play here
+ toast-keybind-taken = { $name } no longer has that shortcut
+ toast-link-unreadable = That link does not lead anywhere Sonora can open
+ toast-theme-link-unreadable = That theme link is damaged or holds something other than a theme
+diff --git a/assets/i18n/zh-TW/common.ftl b/assets/i18n/zh-TW/common.ftl
+index e102eb1d..a38a7ca9 100644
+--- a/assets/i18n/zh-TW/common.ftl
++++ b/assets/i18n/zh-TW/common.ftl
+@@ -56,6 +56,7 @@ runtime-hours = { $hours } 小時 { $minutes } 分
+ 
+ # navigation
+ nav-history = 最近播放
++nav-favorites = 收藏
+ nav-home = 首頁
+ nav-new = 編輯精選
+ nav-search = 搜尋
+@@ -168,6 +169,8 @@ column-tracks = 歌曲總數
+ filter-history = 篩選聆聽紀錄
+ history-empty = 你播放的歌曲會顯示在這裡。
+ history-not-loaded = 聆聽紀錄載入失敗。
++filter-favorites = 篩選收藏
++favorites-empty = 你在任何服務上收藏的歌曲會顯示在這裡。
+ history-clear = 清空歷史紀錄
+ history-clear-title = 清空聆聽紀錄
+ history-clear-confirm = 此裝置上的所有播放紀錄將被移除。此操作無法復原。
+diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
+index babcf9e6..6bea9298 100644
+--- a/assets/i18n/zh-TW/settings.ftl
++++ b/assets/i18n/zh-TW/settings.ftl
+@@ -61,6 +61,7 @@ keybind-navigate-forward = 前進
+ keybind-open-home = 前往首頁
+ keybind-open-search = 搜尋
+ keybind-open-history = 前往最近播放
++keybind-open-favorites = 前往收藏
+ keybind-open-songs = 前往歌曲
+ keybind-open-albums = 前往專輯
+ keybind-open-artists = 前往藝人
+diff --git a/assets/i18n/zh-TW/toasts.ftl b/assets/i18n/zh-TW/toasts.ftl
+index e1b18bfa..3e079cfe 100644
+--- a/assets/i18n/zh-TW/toasts.ftl
++++ b/assets/i18n/zh-TW/toasts.ftl
+@@ -191,6 +191,7 @@ toast-tray-unavailable = 沒有可放置圖示的系統匣
+ toast-link-copied = 連結已複製
+ toast-lyrics-copied = 歌詞已複製
+ toast-link-sign-in = 登入 { $name } 以開啟此連結
++toast-favorite-sign-in = 這台電腦尚未登入 { $name }，無法在這裡播放這首歌
+ toast-keybind-taken = { $name } 不再使用該快捷鍵
+ toast-link-unreadable = 該連結指向的內容 Sonora 無法開啟
+ toast-theme-link-unreadable = 該主題連結已損壞，或其中不是主題
+diff --git a/crates/cli/src/commands.rs b/crates/cli/src/commands.rs
+index 92a5f0ea..09094555 100644
+--- a/crates/cli/src/commands.rs
++++ b/crates/cli/src/commands.rs
+@@ -69,6 +69,19 @@ pub enum PhoneCommand {
+     History,
+     /// Likes the song a link of the current provider points at
+     Like(String),
++    /// Takes the song a link of the current provider points at out of the liked songs
++    Unlike(String),
++    /// Keeps a song the phone liked on `provider` among this computer's favorites. For the
++    /// provider signed in here it is liked there as `Like` would, and for another one it is only
++    /// written down, since this computer cannot reach that account now.
++    Favorite {
++        provider: String,
++        link: String,
++        track: crate::wire::Track,
++    },
++    /// Takes a song the phone no longer likes on `provider` out of this computer's favorites,
++    /// unliking it there as `Unlike` would when `provider` is the one signed in here.
++    Unfavorite { provider: String, link: String },
+ }
+ 
+ impl Request {
+diff --git a/crates/cli/src/wire.rs b/crates/cli/src/wire.rs
+index a47af216..e07c9ab1 100644
+--- a/crates/cli/src/wire.rs
++++ b/crates/cli/src/wire.rs
+@@ -338,7 +338,7 @@ pub enum State {
+ 
+ /// A track as the CLI shows it, kept apart from `music::Track` so its internals never leak
+ /// into the contract.
+-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct Track {
+     pub id: Option<String>,
+     pub title: String,
+@@ -664,4 +664,50 @@ mod tests {
+         assert!(printed.contains("\"kind\":\"queued\""), "{printed}");
+         assert!(printed.contains("\"kind\":\"suggested\""), "{printed}");
+     }
++
++    /// The phone app writes these lines by hand, so their shape is pinned here.
++    #[test]
++    fn phone_favorite_requests_keep_their_shape() {
++        use crate::commands::PhoneCommand;
++
++        let read = |text: &str| serde_json::from_str::<Request>(text).unwrap();
++        assert_eq!(
++            read(r#"{"phone":{"unlike":"https://example.com/track/1"}}"#),
++            Request::Phone(PhoneCommand::Unlike(
++                "https://example.com/track/1".to_owned()
++            ))
++        );
++        assert_eq!(
++            read(
++                r#"{"phone":{"favorite":{"provider":"tidal","link":"https://example.com/track/1",
++                "track":{"id":"1","title":"Song","artists":["Artist"],"album":"Album",
++                "cover":null,"duration":200}}}}"#
++            ),
++            Request::Phone(PhoneCommand::Favorite {
++                provider: "tidal".to_owned(),
++                link: "https://example.com/track/1".to_owned(),
++                track: Track {
++                    id: Some("1".to_owned()),
++                    title: "Song".to_owned(),
++                    artists: vec!["Artist".to_owned()],
++                    album: "Album".to_owned(),
++                    cover: None,
++                    duration: 200,
++                },
++            })
++        );
++        assert_eq!(
++            read(
++                r#"{"phone":{"unfavorite":{"provider":"tidal","link":"https://example.com/track/1"}}}"#
++            ),
++            Request::Phone(PhoneCommand::Unfavorite {
++                provider: "tidal".to_owned(),
++                link: "https://example.com/track/1".to_owned(),
++            })
++        );
++        assert_eq!(
++            read(r#"{"phone":"favorites"}"#),
++            Request::Phone(PhoneCommand::Favorites)
++        );
++    }
+ }
+diff --git a/crates/input/src/lib.rs b/crates/input/src/lib.rs
+index 9b791282..03a09a28 100644
+--- a/crates/input/src/lib.rs
++++ b/crates/input/src/lib.rs
+@@ -41,6 +41,7 @@ actions!(
+         OpenSettings,
+         OpenHome,
+         OpenHistory,
++        OpenFavorites,
+         OpenSongs,
+         OpenAlbums,
+         OpenArtists,
+diff --git a/crates/input/src/shortcuts.rs b/crates/input/src/shortcuts.rs
+index 5aabe8d5..b9ce4d1e 100644
+--- a/crates/input/src/shortcuts.rs
++++ b/crates/input/src/shortcuts.rs
+@@ -9,9 +9,9 @@ use ui::{FORM_CONTEXT, INPUT_CONTEXT, MENU_CONTEXT, TABLE_CONTEXT};
+ 
+ use crate::{
+     CycleRepeat, DecreaseFontSize, IncreaseFontSize, NavigateBack, NavigateForward, OpenAlbums,
+-    OpenArtists, OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio, OpenSearch,
+-    OpenSettings, OpenSongs, POWERBAR_CONTEXT, Refresh, ResetFontSize, SEARCH_CONTEXT, SeekBack,
+-    SeekForward, SongNext, SongPrevious, ToggleFullscreen, ToggleLyrics, TogglePlayback,
++    OpenArtists, OpenFavorites, OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio,
++    OpenSearch, OpenSettings, OpenSongs, POWERBAR_CONTEXT, Refresh, ResetFontSize, SEARCH_CONTEXT,
++    SeekBack, SeekForward, SongNext, SongPrevious, ToggleFullscreen, ToggleLyrics, TogglePlayback,
+     TogglePowerbar, ToggleQueue, ToggleShuffle, ToggleWindowFullscreen, VolumeDown, VolumeUp,
+     WORKSPACE_CONTEXT,
+ };
+@@ -256,6 +256,15 @@ const SHORTCUTS: &[Shortcut] = &[
+         defaults: &["ctrl-h"],
+         mac: &[],
+     },
++    Shortcut {
++        id: "open-favorites",
++        key: "keybind-open-favorites",
++        section: Section::Navigation,
++        scope: Scope::Anywhere,
++        bind: bind::<OpenFavorites>,
++        defaults: &[],
++        mac: &[],
++    },
+     Shortcut {
+         id: "open-songs",
+         key: "keybind-open-songs",
+diff --git a/crates/router/src/lib.rs b/crates/router/src/lib.rs
+index 47bb6909..796603c1 100644
+--- a/crates/router/src/lib.rs
++++ b/crates/router/src/lib.rs
+@@ -43,18 +43,21 @@ pub enum NavEntry {
+     Playlists,
+     Radio,
+     History,
++    /// The songs liked on every streaming provider, written down on this computer.
++    Favorites,
+     Releases,
+     Settings,
+     Pins,
+ }
+ 
+ impl NavEntry {
+-    pub const ALL: [Self; 12] = [
++    pub const ALL: [Self; 13] = [
+         Self::Home,
+         Self::Search,
+         Self::New,
+         Self::Releases,
+         Self::History,
++        Self::Favorites,
+         Self::Settings,
+         Self::Songs,
+         Self::Albums,
+@@ -75,6 +78,7 @@ impl NavEntry {
+             Self::Playlists => "playlists",
+             Self::Radio => "radio",
+             Self::History => "history",
++            Self::Favorites => "favorites",
+             Self::Releases => "releases",
+             Self::Settings => "settings",
+             Self::Pins => "sidebar-pins",
+@@ -92,6 +96,7 @@ impl NavEntry {
+             Self::Playlists => "nav-playlists",
+             Self::Radio => "nav-radio",
+             Self::History => "nav-history",
++            Self::Favorites => "nav-favorites",
+             Self::Releases => "nav-releases",
+             Self::Settings => "nav-settings",
+             Self::Pins => "nav-pinned",
+@@ -110,6 +115,7 @@ pub enum Screen {
+     Home,
+     Search,
+     History,
++    Favorites,
+     Songs,
+     Albums,
+     Playlists,
+@@ -117,7 +123,7 @@ pub enum Screen {
+ }
+ 
+ impl Screen {
+-    pub const ALL: [Self; 7] = [
++    pub const ALL: [Self; 8] = [
+         Self::Home,
+         Self::Search,
+         Self::Songs,
+@@ -125,6 +131,7 @@ impl Screen {
+         Self::Artists,
+         Self::Playlists,
+         Self::History,
++        Self::Favorites,
+     ];
+ 
+     pub fn id(self) -> &'static str {
+@@ -132,6 +139,7 @@ impl Screen {
+             Self::Home => "home",
+             Self::Search => "search",
+             Self::History => "history",
++            Self::Favorites => "favorites",
+             Self::Songs => "songs",
+             Self::Albums => "albums",
+             Self::Playlists => "playlists",
+@@ -144,6 +152,7 @@ impl Screen {
+             Self::Home => "nav-home",
+             Self::Search => "nav-search",
+             Self::History => "nav-history",
++            Self::Favorites => "nav-favorites",
+             Self::Songs => "nav-songs",
+             Self::Albums => "nav-albums",
+             Self::Playlists => "nav-playlists",
+@@ -164,6 +173,7 @@ impl Screen {
+             Self::Home => Destination::Home,
+             Self::Search => Destination::Search,
+             Self::History => Destination::History,
++            Self::Favorites => Destination::Favorites,
+             Self::Songs => Destination::Library(LibraryTab::Songs),
+             Self::Albums => Destination::Library(LibraryTab::Albums),
+             Self::Playlists => Destination::Library(LibraryTab::Playlists),
+@@ -386,6 +396,8 @@ impl SettingsTab {
+ pub enum Destination {
+     Home,
+     History,
++    /// The songs liked on every streaming provider, written down on this computer.
++    Favorites,
+     /// The new releases of the followed artists, day by day.
+     Releases,
+     Library(LibraryTab),
+diff --git a/crates/sonora/src/link.rs b/crates/sonora/src/link.rs
+index bf22b7ae..686cd21d 100644
+--- a/crates/sonora/src/link.rs
++++ b/crates/sonora/src/link.rs
+@@ -19,9 +19,13 @@ use crate::single::Asked;
+ use state::phone::{self, PORT};
+ /// What a phone says first, followed by the code.
+ const HELLO: &str = "sonora-link 1 ";
+-/// What a phone broadcasts to find a Sonora, and what one answers with ahead of its name.
+ /// What a phone says in place of a command to be told when this computer pushes to it.
+ const WAIT: &str = "wait";
++/// What a phone says in place of `wait` to be told as well when the liked songs here change.
++/// A phone that says only `wait` is never sent the word for that, since an older app hangs up
++/// on any line it does not know.
++const WAIT_FAVORITES: &str = "wait favorites";
++/// What a phone broadcasts to find a Sonora, and what one answers with ahead of its name.
+ const ASK: &[u8] = b"sonora-link?";
+ const ANSWER: &str = "sonora-link ";
+ /// How long a connection has to say who it is and what it wants.
+@@ -177,8 +181,10 @@ fn serve(connection: &TcpStream, code: &str, commands: &UnboundedSender<Asked>)
+     if (&mut reader).take(1 << 16).read_line(&mut line).is_err() {
+         return;
+     }
+-    if line.trim() == WAIT {
+-        return wait(connection);
++    match line.trim() {
++        WAIT => return wait(connection, false),
++        WAIT_FAVORITES => return wait(connection, true),
++        _ => {}
+     }
+     let reply = match wire::receive::<Request>(&mut line.as_bytes()) {
+         Ok(Request::Watch(watch)) => return follow(connection, watch, commands),
+@@ -203,16 +209,26 @@ fn serve(connection: &TcpStream, code: &str, commands: &UnboundedSender<Asked>)
+     }
+ }
+ 
+-/// Keeps a phone that has the app open told of every push, with a word in between so a phone
+-/// that went away is noticed.
+-fn wait(connection: &TcpStream) {
++/// Keeps a phone that has the app open told of every push, and of every change to the liked
++/// songs when it asked for `favorites`, with a word in between so a phone that went away is
++/// noticed. What happened before it began to wait is not told.
++fn wait(connection: &TcpStream, favorites: bool) {
+     let _waiting = phone::Waiting::begin();
+-    let mut seen = phone::pushes();
++    let mut seen = phone::heard();
+     loop {
+-        let now = phone::pushed(seen, Duration::from_secs(10));
+-        let word: &[u8] = if now > seen { b"push\n" } else { b"ping\n" };
++        let now = phone::wait_past(seen, favorites, Duration::from_secs(10));
++        let mut words = String::new();
++        if now.pushes > seen.pushes {
++            words.push_str("push\n");
++        }
++        if favorites && now.favorites > seen.favorites {
++            words.push_str("favorites\n");
++        }
++        if words.is_empty() {
++            words.push_str("ping\n");
++        }
+         seen = now;
+-        if (&*connection).write_all(word).is_err() {
++        if (&*connection).write_all(words.as_bytes()).is_err() {
+             return;
+         }
+     }
+diff --git a/crates/state/src/control.rs b/crates/state/src/control.rs
+index 22536f60..e4999293 100644
+--- a/crates/state/src/control.rs
++++ b/crates/state/src/control.rs
+@@ -84,6 +84,8 @@ enum Place {
+     Queue(QueuePlacement),
+     /// Not played at all: liked, as the phone app asks for a song liked there.
+     Like,
++    /// Not played at all: unliked, as the phone app asks for a song unliked there.
++    Unlike,
+ }
+ 
+ /// An item to queue, checked on the main thread and fetched on tokio.
+@@ -218,6 +220,41 @@ impl Control {
+             Request::Phone(PhoneCommand::Like(link)) => {
+                 return self.enqueue(vec![Item::Link(link)], Place::Like, reply, cx);
+             }
++            Request::Phone(PhoneCommand::Unlike(link)) => {
++                if let Some(current) = self.session.read(cx).provider_slug() {
++                    let favorites = Sonora::global(cx).favorites.clone();
++                    favorites.update(cx, |favorites, cx| {
++                        favorites.remove_from_phone(current, &link, cx)
++                    });
++                }
++                return self.enqueue(vec![Item::Link(link)], Place::Unlike, reply, cx);
++            }
++            // The phone says which provider a song is liked on. The one signed in here likes it
++            // through the library, and another one is only written down among the favorites.
++            Request::Phone(PhoneCommand::Favorite {
++                provider,
++                link,
++                track,
++            }) => {
++                if self.session.read(cx).provider_slug() == Some(provider.as_str()) {
++                    return self.enqueue(vec![Item::Link(link)], Place::Like, reply, cx);
++                }
++                let favorites = Sonora::global(cx).favorites.clone();
++                favorites.update(cx, |favorites, cx| {
++                    favorites.add_from_phone(&provider, link, track, cx)
++                });
++                Reply::Done
++            }
++            Request::Phone(PhoneCommand::Unfavorite { provider, link }) => {
++                let favorites = Sonora::global(cx).favorites.clone();
++                favorites.update(cx, |favorites, cx| {
++                    favorites.remove_from_phone(&provider, &link, cx)
++                });
++                if self.session.read(cx).provider_slug() == Some(provider.as_str()) {
++                    return self.enqueue(vec![Item::Link(link)], Place::Unlike, reply, cx);
++                }
++                Reply::Done
++            }
+             Request::Phone(listed) => {
+                 let tracks: Vec<wire::Track> = match listed {
+                     PhoneCommand::History => {
+@@ -230,7 +267,11 @@ impl Control {
+                             .map(wire_track)
+                             .collect()
+                     }
+-                    _ => {
++                    PhoneCommand::Favorites
++                    | PhoneCommand::Like(_)
++                    | PhoneCommand::Unlike(_)
++                    | PhoneCommand::Favorite { .. }
++                    | PhoneCommand::Unfavorite { .. } => {
+                         let liked = self.library.read(cx).liked_tracks();
+                         liked.iter().take(PHONE_FAVORITES).map(wire_track).collect()
+                     }
+@@ -772,6 +813,20 @@ impl Control {
+             .collect())
+     }
+ 
++    /// Plays what a link of the provider signed in now points at, as `sonora play <link>` does.
++    /// Nothing waits for the answer, so a link that cannot play is only logged.
++    pub fn play_link(&mut self, link: String, cx: &mut Context<Self>) {
++        let (reply, answered) = oneshot::channel();
++        self.enqueue(vec![Item::Link(link)], Place::Now, reply, cx);
++        cx.background_executor()
++            .spawn(async move {
++                if let Ok(Reply::Failed(failure)) = answered.await {
++                    log::warn!("control: cannot play a favorite: {failure:?}");
++                }
++            })
++            .detach();
++    }
++
+     /// Lists the providers or tells the current one at once. A switch answers once the session
+     /// has signed in, or failed to, so a script can go on to use the provider it asked for.
+     fn provider(
+@@ -889,9 +944,10 @@ impl Control {
+         if tracks.is_empty() {
+             return;
+         }
+-        if matches!(placement, Place::Like) {
++        if let Place::Like | Place::Unlike = placement {
++            let saved = matches!(placement, Place::Like);
+             self.library
+-                .update(cx, |library, cx| library.save_tracks(tracks, true, cx));
++                .update(cx, |library, cx| library.save_tracks(tracks, saved, cx));
+             return;
+         }
+         // with nothing playing the tracks start by themselves, so only a queue that already
+@@ -906,7 +962,7 @@ impl Control {
+                 }
+             }
+             Place::Queue(placement) => playback.enqueue_tracks(tracks, origin, placement, cx),
+-            Place::Like => {}
++            Place::Like | Place::Unlike => {}
+         });
+     }
+ }
+diff --git a/crates/state/src/favorites.rs b/crates/state/src/favorites.rs
+new file mode 100644
+index 00000000..a318c4a1
+--- /dev/null
++++ b/crates/state/src/favorites.rs
+@@ -0,0 +1,936 @@
++//! The songs the listener liked on every streaming provider, kept on this computer. The desktop
++//! is signed in to one provider at a time and a liked song carries no word of its provider, so
++//! the likes of each provider are written down here whenever its library is read, and the phone
++//! app adds the likes of the providers this computer is not signed in to now.
++
++use std::collections::{HashMap, HashSet};
++use std::path::PathBuf;
++use std::sync::Arc;
++use std::time::{Duration, SystemTime, UNIX_EPOCH};
++
++use anyhow::{Context as _, Result};
++use cli::wire;
++use gpui::{Context, Entity, Subscription, Task};
++use music::link::Linked;
++use music::{Track, TrackId};
++use serde::{Deserialize, Serialize};
++
++use crate::{Io, Library, Outcome, Playback, Session, SessionState, Sonora, Toasts, join, phone};
++
++/// How long the liked songs have to hold still before the phones are told they changed, so a
++/// load that lands page by page or a run of likes reaches them as one word.
++const TELL_DELAY: Duration = Duration::from_secs(1);
++/// How long writes wait for more changes, so a burst of them is written once.
++const SAVE_DELAY: Duration = Duration::from_millis(500);
++/// How long a switch of provider is given to bring its player up before a song is played on it.
++const SETTLE_DELAY: Duration = Duration::from_millis(300);
++/// The version of `favorites.json`, raised on any change an older Sonora would misread.
++const VERSION: u32 = 1;
++
++/// One liked song and where it is liked.
++#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++pub struct Entry {
++    /// The slug of the provider the song is liked on.
++    pub provider: String,
++    /// The provider's name as it was when the song was written down, for a provider this build
++    /// does not know any more.
++    pub provider_name: String,
++    pub song: Song,
++    /// The link the phone gave for the song, which plays it once its provider is signed in.
++    #[serde(default)]
++    pub link: Option<String>,
++    /// When the song was liked, or first seen liked, in seconds since the epoch.
++    pub liked_at: i64,
++}
++
++/// What is known of a liked song: the whole track when the library of its provider listed it,
++/// or what the phone said of it.
++#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++#[serde(rename_all = "kebab-case")]
++pub enum Song {
++    Desktop(Track),
++    Phone(wire::Track),
++}
++
++impl Entry {
++    /// What tells the song apart among the likes of its provider: its id, or the link for a
++    /// song the phone gave without one.
++    pub fn key(&self) -> Option<String> {
++        match &self.song {
++            Song::Desktop(track) => track.id.as_ref().map(TrackId::to_string),
++            Song::Phone(track) => track.id.clone().or_else(|| self.link.clone()),
++        }
++    }
++
++    pub fn title(&self) -> &str {
++        match &self.song {
++            Song::Desktop(track) => &track.name,
++            Song::Phone(track) => &track.title,
++        }
++    }
++
++    pub fn duration(&self) -> Duration {
++        match &self.song {
++            Song::Desktop(track) => track.duration,
++            Song::Phone(track) => Duration::from_secs(track.duration),
++        }
++    }
++
++    /// The song as a row of a track list. Its album names the provider beside it, and it is
++    /// dated by when it was liked. It is for showing only: a song of the library plays from
++    /// `song`, and one of the phone from `link`.
++    pub fn listed(&self) -> Track {
++        let mut track = match &self.song {
++            Song::Desktop(track) => track.clone(),
++            Song::Phone(track) => Track {
++                id: self.key().map(TrackId::Provider),
++                name: track.title.clone(),
++                playable: true,
++                artists: track.artists.join(", ").into(),
++                album: track.album.as_str().into(),
++                cover: track.cover.as_deref().map(Into::into),
++                duration: Duration::from_secs(track.duration),
++                ..Track::default()
++            },
++        };
++        track.album = match track.album.is_empty() {
++            true => self.provider_name.as_str().into(),
++            false => format!("{} · {}", track.album, self.provider_name).into(),
++        };
++        track.album_id = None;
++        track.added_at = Some(self.liked_at);
++        track
++    }
++}
++
++/// `favorites.json` as written.
++#[derive(Serialize, Deserialize)]
++struct Stored {
++    version: u32,
++    entries: Vec<Entry>,
++}
++
++/// A song to play once the session has switched to its provider.
++struct Waiting {
++    entry: Entry,
++    /// Whether the switch was asked for, so landing anywhere else gives up rather than asking
++    /// again.
++    switched: bool,
++}
++
++pub struct Favorites {
++    session: Entity<Session>,
++    library: Entity<Library>,
++    playback: Entity<Playback>,
++    io: Io,
++    /// Newest first.
++    entries: Vec<Entry>,
++    /// Each entry as a row of a track list, in the same order.
++    listed: Vec<Track>,
++    /// Whether the file has been read, before which the likes of a provider are not written down,
++    /// so they cannot overwrite what the file holds.
++    loaded: bool,
++    path: Option<PathBuf>,
++    /// The provider and liked songs last written down, so a library change that left them alone
++    /// is passed over without walking them.
++    mirrored: Option<(&'static str, Arc<Vec<Track>>)>,
++    /// The provider and the ids of its liked songs the phones were last told of.
++    told: Option<(&'static str, HashSet<TrackId>)>,
++    telling: Option<Task<()>>,
++    saving: Option<Task<()>>,
++    loading: Option<Task<()>>,
++    waiting: Option<Waiting>,
++    playing: Option<Task<()>>,
++    _observers: [Subscription; 2],
++}
++
++impl Favorites {
++    pub fn new(
++        session: Entity<Session>,
++        library: Entity<Library>,
++        playback: Entity<Playback>,
++        io: Io,
++        cx: &mut Context<Self>,
++    ) -> Self {
++        let path = dirs::data_local_dir().map(|dir| dir.join("sonora").join("favorites.json"));
++        let _observers = [
++            cx.observe(&library, |this, _, cx| this.follow(cx)),
++            cx.observe(&session, |this, _, cx| this.advance(cx)),
++        ];
++        let mut favorites = Self {
++            session,
++            library,
++            playback,
++            io,
++            entries: Vec::new(),
++            listed: Vec::new(),
++            loaded: false,
++            path,
++            mirrored: None,
++            told: None,
++            telling: None,
++            saving: None,
++            loading: None,
++            waiting: None,
++            playing: None,
++            _observers,
++        };
++        favorites.load(cx);
++        favorites
++    }
++
++    /// Every liked song written down, of every provider, newest first.
++    pub fn entries(&self) -> &[Entry] {
++        &self.entries
++    }
++
++    /// The entries as rows of a track list, in the same order, see [`Entry::listed`].
++    pub fn listed(&self) -> &[Track] {
++        &self.listed
++    }
++
++    /// Whether the file has been read, before which there is nothing to list.
++    pub fn is_loaded(&self) -> bool {
++        self.loaded
++    }
++
++    fn load(&mut self, cx: &mut Context<Self>) {
++        let Some(path) = self.path.clone() else {
++            self.loaded = true;
++            return;
++        };
++        self.loading = Some(self.io.load(
++            async move { read(&path) },
++            |this: &mut Self, read, cx| {
++                this.loading = None;
++                this.loaded = true;
++                match read {
++                    Ok(entries) => this.entries = entries,
++                    Err(error) => log::warn!("favorites: {error:#}"),
++                }
++                sort(&mut this.entries);
++                this.relist();
++                // what the library read while the file was on its way is written down now
++                this.mirrored = None;
++                this.follow(cx);
++                cx.notify();
++            },
++            cx,
++        ));
++    }
++
++    /// Writes the liked songs of the provider signed in now down, once the library has read
++    /// them, and tells the phones when they changed.
++    fn follow(&mut self, cx: &mut Context<Self>) {
++        let Some((provider, liked)) = self.library.read(cx).settled_likes() else {
++            return;
++        };
++        if self
++            .mirrored
++            .as_ref()
++            .is_some_and(|(seen, tracks)| *seen == provider && Arc::ptr_eq(tracks, &liked))
++        {
++            return;
++        }
++        self.mirrored = Some((provider, liked.clone()));
++        self.tell(provider, &liked, cx);
++        if !self.loaded {
++            return;
++        }
++        let name = self.name(provider, cx);
++        if mirror(&mut self.entries, provider, &name, &liked, now()) {
++            self.changed(cx);
++        }
++    }
++
++    /// Tells the phones that wait for it that the liked songs changed, once they hold still.
++    fn tell(&mut self, provider: &'static str, liked: &[Track], cx: &mut Context<Self>) {
++        let ids: HashSet<TrackId> = liked.iter().filter_map(|track| track.id.clone()).collect();
++        if self
++            .told
++            .as_ref()
++            .is_some_and(|(told, known)| *told == provider && *known == ids)
++        {
++            return;
++        }
++        self.told = Some((provider, ids));
++        self.telling = Some(cx.spawn(async move |_, cx| {
++            cx.background_executor().timer(TELL_DELAY).await;
++            phone::favorites_changed();
++        }));
++    }
++
++    /// Writes down a song the phone liked on `provider`, with the link it gave for it.
++    pub fn add_from_phone(
++        &mut self,
++        provider: &str,
++        link: String,
++        track: wire::Track,
++        cx: &mut Context<Self>,
++    ) {
++        let name = self.name(provider, cx);
++        let id = self.linked_id(provider, &link, cx);
++        if admit(&mut self.entries, provider, &name, link, track, id, now()) {
++            self.changed(cx);
++        }
++    }
++
++    /// Takes out the song the phone no longer likes on `provider`, by the link it gave for it.
++    /// On the provider signed in now only a song the phone gave goes, since the library's own
++    /// songs follow what the library lists.
++    pub fn remove_from_phone(&mut self, provider: &str, link: &str, cx: &mut Context<Self>) {
++        let id = self.linked_id(provider, link, cx);
++        let current = self.session.read(cx).provider_slug() == Some(provider);
++        if forget_link(&mut self.entries, provider, link, id.as_deref(), current) {
++            self.changed(cx);
++        }
++    }
++
++    /// Takes the songs out that `keys` name by provider and key. A song of the provider signed
++    /// in now is unliked through the library, which takes it out here once it has.
++    pub fn remove(&mut self, keys: &[(String, String)], cx: &mut Context<Self>) {
++        let current = self.session.read(cx).provider_slug();
++        let mut unliked = Vec::new();
++        let before = self.entries.len();
++        self.entries.retain(|entry| {
++            let named = entry.key().is_some_and(|key| {
++                keys.iter()
++                    .any(|(provider, wanted)| *provider == entry.provider && *wanted == key)
++            });
++            match (&entry.song, named) {
++                (_, false) => true,
++                (Song::Desktop(track), true) if Some(entry.provider.as_str()) == current => {
++                    unliked.push(track.clone());
++                    true
++                }
++                (_, true) => false,
++            }
++        });
++        if !unliked.is_empty() {
++            self.library
++                .update(cx, |library, cx| library.save_tracks(unliked, false, cx));
++        }
++        if self.entries.len() != before {
++            self.changed(cx);
++        }
++    }
++
++    /// Plays the song `entry` names. One of the provider signed in now plays at once, with the
++    /// other songs of that provider after it, and one of another provider once the session has
++    /// switched there. A provider not signed in on this computer is only named in a toast.
++    pub fn play(&mut self, provider: &str, key: &str, cx: &mut Context<Self>) {
++        let Some(entry) = self
++            .entries
++            .iter()
++            .find(|entry| entry.provider == provider && entry.key().as_deref() == Some(key))
++            .cloned()
++        else {
++            return;
++        };
++        self.waiting = Some(Waiting {
++            entry,
++            switched: false,
++        });
++        self.advance(cx);
++    }
++
++    /// Plays the waiting song once its provider is signed in, asks the session to switch to that
++    /// provider when it is not, and drops the song when there is no account to switch to.
++    fn advance(&mut self, cx: &mut Context<Self>) {
++        let Some(waiting) = &self.waiting else {
++            return;
++        };
++        let session = self.session.read(cx);
++        if session.is_pending() {
++            return;
++        }
++        let provider = waiting.entry.provider.clone();
++        let here = session.provider_slug() == Some(provider.as_str());
++        let ready = matches!(
++            session.state(),
++            SessionState::SignedIn(_) | SessionState::Offline(_)
++        );
++        if here && ready {
++            let Some(waiting) = self.waiting.take() else {
++                return;
++            };
++            // a switch brings its player up as it signs in, so the song waits for that
++            let delay = match waiting.switched {
++                true => SETTLE_DELAY,
++                false => Duration::ZERO,
++            };
++            self.playing = Some(cx.spawn(async move |this, cx| {
++                if !delay.is_zero() {
++                    cx.background_executor().timer(delay).await;
++                }
++                this.update(cx, |this, cx| this.deliver(waiting.entry, cx))
++                    .ok();
++            }));
++            return;
++        }
++        if waiting.switched {
++            let name = waiting.entry.provider_name.clone();
++            self.waiting = None;
++            Toasts::about(Outcome::Info, "toast-favorite-sign-in", name, cx);
++            return;
++        }
++        match session.account(&provider) {
++            Some((_, true)) => {
++                if let Some(waiting) = &mut self.waiting {
++                    waiting.switched = true;
++                }
++                self.session
++                    .update(cx, |session, cx| session.switch(&provider, cx));
++            }
++            Some((name, false)) => {
++                self.waiting = None;
++                Toasts::about(Outcome::Info, "toast-favorite-sign-in", name, cx);
++            }
++            None => {
++                let name = waiting.entry.provider_name.clone();
++                self.waiting = None;
++                Toasts::about(Outcome::Info, "toast-favorite-sign-in", name, cx);
++            }
++        }
++    }
++
++    /// Plays `entry` on the provider signed in now: a song of the library among the other liked
++    /// songs of its provider, newest first, and one of the phone by its link.
++    fn deliver(&mut self, entry: Entry, cx: &mut Context<Self>) {
++        if self.session.read(cx).provider_slug() != Some(entry.provider.as_str()) {
++            return;
++        }
++        match &entry.song {
++            Song::Desktop(_) => {
++                let (tracks, start) = queue(&self.entries, &entry);
++                if let Some(start) = start {
++                    self.playback
++                        .update(cx, |playback, cx| playback.start(tracks, start, None, cx));
++                }
++            }
++            Song::Phone(_) => {
++                let Some(link) = entry.link.clone() else {
++                    return;
++                };
++                let control = Sonora::global(cx).control.clone();
++                control.update(cx, |control, cx| control.play_link(link, cx));
++            }
++        }
++    }
++
++    /// The name of `provider` as this build knows it, or as it was written down.
++    fn name(&self, provider: &str, cx: &Context<Self>) -> String {
++        if let Some((name, _)) = self.session.read(cx).account(provider) {
++            return name.to_owned();
++        }
++        self.entries
++            .iter()
++            .find(|entry| entry.provider == provider)
++            .map_or_else(|| provider.to_owned(), |entry| entry.provider_name.clone())
++    }
++
++    /// The id of the song `link` points at, when it is a song link of `provider`. The library
++    /// knows the song by that id, so a song the phone gave is matched with the library's own.
++    fn linked_id(&self, provider: &str, link: &str, cx: &Context<Self>) -> Option<String> {
++        match self.session.read(cx).read_link(link)? {
++            (slug, Linked::Track(id)) if slug == provider => Some(id),
++            _ => None,
++        }
++    }
++
++    fn relist(&mut self) {
++        self.listed = self.entries.iter().map(Entry::listed).collect();
++    }
++
++    fn changed(&mut self, cx: &mut Context<Self>) {
++        sort(&mut self.entries);
++        self.relist();
++        cx.notify();
++        self.save(cx);
++    }
++
++    /// Writes the file once the changes hold still, whole into a file beside it that then takes
++    /// its place, so a crash midway leaves the last one whole.
++    fn save(&mut self, cx: &mut Context<Self>) {
++        let Some(path) = self.path.clone() else {
++            return;
++        };
++        let io = self.io.clone();
++        self.saving = Some(cx.spawn(async move |this, cx| {
++            cx.background_executor().timer(SAVE_DELAY).await;
++            let Ok(stored) = this.update(cx, |this, _| {
++                serde_json::to_vec(&Stored {
++                    version: VERSION,
++                    entries: this.entries.clone(),
++                })
++            }) else {
++                return;
++            };
++            let written = join(io.spawn_blocking(move || write(&path, &stored?))).await;
++            if let Err(error) = written {
++                log::warn!("favorites: {error:#}");
++            }
++        }));
++    }
++}
++
++fn now() -> i64 {
++    SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .unwrap_or_default()
++        .as_secs() as i64
++}
++
++fn read(path: &std::path::Path) -> Result<Vec<Entry>> {
++    let bytes = match std::fs::read(path) {
++        Ok(bytes) => bytes,
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
++        Err(error) => return Err(error).with_context(|| format!("cannot read {}", path.display())),
++    };
++    let stored: Stored = serde_json::from_slice(&bytes)
++        .with_context(|| format!("cannot read {}", path.display()))?;
++    Ok(stored.entries)
++}
++
++fn write(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
++    let folder = path.parent().context("the favorites file has no folder")?;
++    std::fs::create_dir_all(folder).context("cannot create the data folder")?;
++    let staged = path.with_extension("json.tmp");
++    std::fs::write(&staged, bytes).with_context(|| format!("cannot write {}", staged.display()))?;
++    std::fs::rename(&staged, path).with_context(|| format!("cannot replace {}", path.display()))
++}
++
++/// Puts the newest likes first. Songs liked in the same second keep their order.
++fn sort(entries: &mut [Entry]) {
++    entries.sort_by_key(|entry| std::cmp::Reverse(entry.liked_at));
++}
++
++/// Makes the songs of `provider` the library listed equal to `liked`. A song that stays keeps
++/// the day it was liked, a new one is dated by when the provider says it was liked or else by
++/// `now`, and one the library no longer lists goes. A song the phone gave that the library lists
++/// too becomes the library's, keeping the link and the day. The songs the phone gave that the
++/// library does not list, and every song of another provider, are left alone. Answers whether
++/// anything changed.
++pub(crate) fn mirror(
++    entries: &mut Vec<Entry>,
++    provider: &str,
++    name: &str,
++    liked: &[Track],
++    now: i64,
++) -> bool {
++    let mut kept: HashMap<String, Entry> = HashMap::new();
++    let mut changed = false;
++    entries.retain(|entry| {
++        if entry.provider != provider {
++            return true;
++        }
++        match entry.key() {
++            Some(key) => {
++                kept.insert(key, entry.clone());
++            }
++            None => changed = true,
++        }
++        false
++    });
++    let mut seen: HashSet<String> = HashSet::new();
++    for track in liked {
++        let Some(key) = track.id.as_ref().map(TrackId::to_string) else {
++            continue;
++        };
++        if !seen.insert(key.clone()) {
++            continue;
++        }
++        let song = Song::Desktop(track.clone());
++        let entry = match kept.remove(&key) {
++            Some(old) => {
++                if old.song != song || old.provider_name != name {
++                    changed = true;
++                }
++                Entry {
++                    provider_name: name.to_owned(),
++                    song,
++                    ..old
++                }
++            }
++            None => {
++                changed = true;
++                Entry {
++                    provider: provider.to_owned(),
++                    provider_name: name.to_owned(),
++                    song,
++                    link: None,
++                    liked_at: track.added_at.filter(|at| *at > 0).unwrap_or(now),
++                }
++            }
++        };
++        entries.push(entry);
++    }
++    for (_, entry) in kept {
++        match entry.song {
++            Song::Phone(_) => entries.push(entry),
++            Song::Desktop(_) => changed = true,
++        }
++    }
++    sort(entries);
++    changed
++}
++
++/// Writes down a song the phone liked on `provider`. `id` is the provider's own id for it when
++/// the link reads as one, which matches it with the song when the library lists it too. A song
++/// already written down only takes the link when it had none. Answers whether anything changed.
++pub(crate) fn admit(
++    entries: &mut Vec<Entry>,
++    provider: &str,
++    name: &str,
++    link: String,
++    mut track: wire::Track,
++    id: Option<String>,
++    now: i64,
++) -> bool {
++    if id.is_some() {
++        track.id = id;
++    }
++    let key = track.id.clone().unwrap_or_else(|| link.clone());
++    let known = entries.iter_mut().find(|entry| {
++        entry.provider == provider
++            && (entry.key().as_deref() == Some(key.as_str())
++                || entry.link.as_deref() == Some(link.as_str()))
++    });
++    if let Some(entry) = known {
++        if entry.link.is_some() {
++            return false;
++        }
++        entry.link = Some(link);
++        return true;
++    }
++    entries.push(Entry {
++        provider: provider.to_owned(),
++        provider_name: name.to_owned(),
++        song: Song::Phone(track),
++        link: Some(link),
++        liked_at: now,
++    });
++    sort(entries);
++    true
++}
++
++/// Takes out the song of `provider` that `link` was given for, or that `id` names, only when
++/// the phone gave it if `phone_only`. Answers whether there was one.
++pub(crate) fn forget_link(
++    entries: &mut Vec<Entry>,
++    provider: &str,
++    link: &str,
++    id: Option<&str>,
++    phone_only: bool,
++) -> bool {
++    let before = entries.len();
++    entries.retain(|entry| {
++        let named =
++            entry.link.as_deref() == Some(link) || (id.is_some() && entry.key().as_deref() == id);
++        let given = matches!(entry.song, Song::Phone(_)) || !phone_only;
++        entry.provider != provider || !(named && given)
++    });
++    entries.len() != before
++}
++
++/// The library's songs of `entry`'s provider, newest first, and where `entry` sits among them.
++fn queue(entries: &[Entry], entry: &Entry) -> (Vec<Track>, Option<usize>) {
++    let mut start = None;
++    let mut tracks = Vec::new();
++    for listed in entries
++        .iter()
++        .filter(|listed| listed.provider == entry.provider)
++    {
++        let Song::Desktop(track) = &listed.song else {
++            continue;
++        };
++        if start.is_none() && listed.key() == entry.key() {
++            start = Some(tracks.len());
++        }
++        tracks.push(track.clone());
++    }
++    (tracks, start)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn track(id: &str, added_at: Option<i64>) -> Track {
++        Track {
++            id: Some(TrackId::Provider(id.to_owned())),
++            name: format!("song {id}"),
++            playable: true,
++            added_at,
++            ..Track::default()
++        }
++    }
++
++    fn phoned(id: Option<&str>) -> wire::Track {
++        wire::Track {
++            id: id.map(str::to_owned),
++            title: "from the phone".to_owned(),
++            artists: vec!["someone".to_owned()],
++            album: "an album".to_owned(),
++            cover: None,
++            duration: 180,
++        }
++    }
++
++    fn keys(entries: &[Entry], provider: &str) -> Vec<String> {
++        let mut keys: Vec<String> = entries
++            .iter()
++            .filter(|entry| entry.provider == provider)
++            .filter_map(Entry::key)
++            .collect();
++        keys.sort();
++        keys
++    }
++
++    #[test]
++    fn a_first_read_writes_every_liked_song_down() {
++        let mut entries = Vec::new();
++        let changed = mirror(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            &[track("1", Some(50)), track("2", None)],
++            100,
++        );
++        assert!(changed);
++        assert_eq!(keys(&entries, "tidal"), ["1", "2"]);
++        // the newest first, and a song without a date counts as liked now
++        assert_eq!(entries[0].key().as_deref(), Some("2"));
++        assert_eq!(entries[0].liked_at, 100);
++        assert_eq!(entries[1].liked_at, 50);
++    }
++
++    #[test]
++    fn a_song_that_stays_keeps_its_day_and_an_unliked_one_goes() {
++        let mut entries = Vec::new();
++        mirror(&mut entries, "tidal", "Tidal", &[track("1", None)], 10);
++        mirror(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            &[track("1", None), track("2", None)],
++            20,
++        );
++        let first = entries
++            .iter()
++            .find(|entry| entry.key().as_deref() == Some("1"));
++        assert_eq!(first.map(|entry| entry.liked_at), Some(10));
++
++        let changed = mirror(&mut entries, "tidal", "Tidal", &[track("2", None)], 30);
++        assert!(changed);
++        assert_eq!(keys(&entries, "tidal"), ["2"]);
++    }
++
++    #[test]
++    fn reading_the_same_songs_again_changes_nothing() {
++        let mut entries = Vec::new();
++        let liked = [track("1", Some(5)), track("2", Some(6))];
++        mirror(&mut entries, "tidal", "Tidal", &liked, 10);
++        assert!(!mirror(&mut entries, "tidal", "Tidal", &liked, 20));
++    }
++
++    #[test]
++    fn other_providers_are_left_alone() {
++        let mut entries = Vec::new();
++        mirror(&mut entries, "spotify", "Spotify", &[track("a", None)], 10);
++        admit(
++            &mut entries,
++            "youtube",
++            "YouTube Music",
++            "https://music.example/watch?v=x".to_owned(),
++            phoned(Some("x")),
++            None,
++            11,
++        );
++        mirror(&mut entries, "tidal", "Tidal", &[], 12);
++        assert_eq!(keys(&entries, "spotify"), ["a"]);
++        assert_eq!(keys(&entries, "youtube"), ["x"]);
++        assert!(keys(&entries, "tidal").is_empty());
++    }
++
++    #[test]
++    fn a_song_from_the_phone_merges_with_the_library_one() {
++        let mut entries = Vec::new();
++        let link = "https://tidal.example/track/7".to_owned();
++        admit(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            link.clone(),
++            phoned(None),
++            Some("7".to_owned()),
++            40,
++        );
++        mirror(&mut entries, "tidal", "Tidal", &[track("7", Some(90))], 100);
++        assert_eq!(entries.len(), 1);
++        let entry = &entries[0];
++        assert!(matches!(entry.song, Song::Desktop(_)));
++        assert_eq!(entry.link.as_deref(), Some(link.as_str()));
++        assert_eq!(entry.liked_at, 40);
++    }
++
++    #[test]
++    fn a_song_from_the_phone_the_library_lacks_stays() {
++        let mut entries = Vec::new();
++        admit(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            "https://tidal.example/track/8".to_owned(),
++            phoned(Some("8")),
++            None,
++            40,
++        );
++        mirror(&mut entries, "tidal", "Tidal", &[track("1", None)], 100);
++        assert_eq!(keys(&entries, "tidal"), ["1", "8"]);
++    }
++
++    #[test]
++    fn the_phone_adding_a_song_twice_keeps_one() {
++        let mut entries = Vec::new();
++        let link = "https://tidal.example/track/9".to_owned();
++        assert!(admit(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            link.clone(),
++            phoned(Some("9")),
++            None,
++            1
++        ));
++        assert!(!admit(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            link,
++            phoned(Some("9")),
++            None,
++            2
++        ));
++        assert_eq!(entries.len(), 1);
++    }
++
++    #[test]
++    fn the_phone_takes_a_song_out_by_its_link_or_id() {
++        let mut entries = Vec::new();
++        let link = "https://tidal.example/track/3".to_owned();
++        admit(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            link.clone(),
++            phoned(None),
++            None,
++            1,
++        );
++        mirror(&mut entries, "spotify", "Spotify", &[track("3", None)], 2);
++        assert!(forget_link(&mut entries, "tidal", &link, None, false));
++        assert!(keys(&entries, "tidal").is_empty());
++        // the same id on another provider is another song
++        assert_eq!(keys(&entries, "spotify"), ["3"]);
++        assert!(!forget_link(
++            &mut entries,
++            "tidal",
++            "elsewhere",
++            Some("3"),
++            false
++        ));
++
++        mirror(&mut entries, "tidal", "Tidal", &[track("4", None)], 3);
++        // the library's own songs of the provider signed in follow the library
++        assert!(!forget_link(
++            &mut entries,
++            "tidal",
++            "unknown",
++            Some("4"),
++            true
++        ));
++        assert!(forget_link(
++            &mut entries,
++            "tidal",
++            "unknown",
++            Some("4"),
++            false
++        ));
++    }
++
++    #[test]
++    fn a_listed_row_names_its_provider() {
++        let mut entries = Vec::new();
++        admit(
++            &mut entries,
++            "youtube",
++            "YouTube Music",
++            "https://music.example/watch?v=x".to_owned(),
++            phoned(Some("x")),
++            None,
++            5,
++        );
++        let listed = entries[0].listed();
++        assert_eq!(&*listed.album, "an album · YouTube Music");
++        assert_eq!(listed.added_at, Some(5));
++        assert_eq!(&*listed.artists, "someone");
++    }
++
++    #[test]
++    fn the_file_reads_back() {
++        let mut entries = Vec::new();
++        mirror(&mut entries, "tidal", "Tidal", &[track("1", Some(3))], 4);
++        admit(
++            &mut entries,
++            "youtube",
++            "YouTube Music",
++            "https://music.example/watch?v=x".to_owned(),
++            phoned(Some("x")),
++            None,
++            5,
++        );
++        let folder = tempfile::tempdir().unwrap();
++        let path = folder.path().join("favorites.json");
++        let bytes = serde_json::to_vec(&Stored {
++            version: VERSION,
++            entries: entries.clone(),
++        })
++        .unwrap();
++        write(&path, &bytes).unwrap();
++        write(&path, &bytes).unwrap();
++        assert_eq!(read(&path).unwrap(), entries);
++        assert!(
++            read(&folder.path().join("missing.json"))
++                .unwrap()
++                .is_empty()
++        );
++    }
++
++    #[test]
++    fn a_play_queues_the_library_songs_of_its_provider() {
++        let mut entries = Vec::new();
++        mirror(
++            &mut entries,
++            "tidal",
++            "Tidal",
++            &[track("1", Some(1)), track("2", Some(2))],
++            9,
++        );
++        mirror(
++            &mut entries,
++            "spotify",
++            "Spotify",
++            &[track("s", Some(3))],
++            9,
++        );
++        let picked = entries
++            .iter()
++            .find(|entry| entry.key().as_deref() == Some("1"))
++            .cloned()
++            .unwrap();
++        let (tracks, start) = queue(&entries, &picked);
++        assert_eq!(tracks.len(), 2);
++        assert_eq!(start, Some(1));
++    }
++}
+diff --git a/crates/state/src/lib.rs b/crates/state/src/lib.rs
+index ce9eadac..1dfb4fc8 100644
+--- a/crates/state/src/lib.rs
++++ b/crates/state/src/lib.rs
+@@ -14,6 +14,7 @@ mod discord;
+ mod downloads;
+ mod drm;
+ mod equalizer;
++mod favorites;
+ mod folder;
+ mod genre;
+ mod history;
+@@ -78,6 +79,7 @@ pub use downloads::{
+ };
+ pub use drm::{CdmState, Drm};
+ pub use equalizer::{DeviceRule, Equalizer, RuleDevice, Sound};
++pub use favorites::{Entry as Favorite, Favorites, Song as FavoriteSong};
+ pub use folder::FolderShuffle;
+ pub use genre::{BrowsePage, GenreDetails, Genres};
+ pub use history::{History, HistoryState};
+@@ -316,6 +318,8 @@ pub struct Sonora {
+     pub links: Entity<Links>,
+     pub listening: Entity<Listening>,
+     pub history: Entity<History>,
++    /// The songs liked on every streaming provider, written down on this computer.
++    pub favorites: Entity<Favorites>,
+     pub lyrics: Entity<Lyrics>,
+     pub network: Entity<Network>,
+     pub outputs: Entity<Outputs>,
+@@ -372,6 +376,7 @@ pub fn init(
+         settings.watch_files(cx);
+         settings.report_broken(cx);
+         settings.save_state_on_quit(cx);
++        settings.offer_favorites(cx);
+         settings
+     });
+     let session =
+@@ -543,6 +548,15 @@ pub fn init(
+     let links = cx.new(|cx| Links::new(session.clone(), devices.clone(), settings.clone(), cx));
+     let ahead = cx.new(|cx| Ahead::new(session.clone(), library.clone(), cx));
+     let control = cx.new(|cx| Control::new(session.clone(), playback.clone(), library.clone(), cx));
++    let favorites = cx.new(|cx| {
++        Favorites::new(
++            session.clone(),
++            library.clone(),
++            playback.clone(),
++            io.clone(),
++            cx,
++        )
++    });
+     discord::attach(
+         playback.clone(),
+         settings.clone(),
+@@ -571,6 +585,7 @@ pub fn init(
+         links,
+         listening,
+         history,
++        favorites,
+         lyrics,
+         network,
+         outputs,
+diff --git a/crates/state/src/library.rs b/crates/state/src/library.rs
+index 278c8083..0896352f 100644
+--- a/crates/state/src/library.rs
++++ b/crates/state/src/library.rs
+@@ -142,6 +142,11 @@ struct Held {
+     edits: Vec<(TrackId, Option<Track>)>,
+     /// Whether the favorite songs of a `Shape::Catalog` shelf are still being read.
+     starring: bool,
++    /// Whether the favorite songs of a `Shape::Catalog` shelf were read from the provider since
++    /// the shelf was emptied, so an empty set of them is known to be empty rather than unread.
++    starred_read: bool,
++    /// The provider whose rows the shelf holds, once a load or a snapshot put any there.
++    provider: Option<&'static str>,
+     tasks: Vec<Task<()>>,
+     /// When the last load started, so a refresh can tell a load worth waiting for from one
+     /// that has stalled.
+@@ -179,6 +184,8 @@ impl Held {
+             starred: Starred::default(),
+             edits: Vec::new(),
+             starring: false,
++            starred_read: false,
++            provider: None,
+             tasks: Vec::new(),
+             started: None,
+             again: None,
+@@ -1977,6 +1984,7 @@ impl Library {
+                     albums.len(),
+                     artists.len()
+                 );
++                held.provider = Some(provider);
+                 held.shape = shape;
+                 held.expected = totals;
+                 held.stale = parts.into_iter().collect();
+@@ -2647,8 +2655,6 @@ impl Library {
+         result
+     }
+ 
+-    /// Favorites every track not yet a favorite, or takes every favorite out. Taking them out
+-    /// is reported in one toast with an Undo.
+     /// The liked songs of the streaming provider, in the order the library holds them. Empty
+     /// while they are not read in.
+     pub fn liked_tracks(&self) -> Arc<Vec<Track>> {
+@@ -2658,6 +2664,37 @@ impl Library {
+             .unwrap_or_default()
+     }
+ 
++    /// The provider of the streaming shelf and its liked songs, once a read of them from the
++    /// provider has finished. `None` while they are still on their way or only a snapshot of
++    /// the last run stands in for them, and when the read failed and left no songs, since an
++    /// empty set then says nothing about what the account likes.
++    pub fn settled_likes(&self) -> Option<(&'static str, Arc<Vec<Track>>)> {
++        let held = self.held(Shelf::Streaming);
++        let provider = held.provider?;
++        if held.reading_favorites() {
++            return None;
++        }
++        let tracks = held.favorites()?.tracks.share();
++        if tracks.is_empty() {
++            let known = match held.shape {
++                Shape::Saved => held.ready().is_some_and(|ready| {
++                    !held.stale.contains(&LibraryPart::Tracks)
++                        && !ready
++                            .problems
++                            .iter()
++                            .any(|problem| problem.part == LibraryPart::Tracks)
++                }),
++                Shape::Catalog(_) => held.starred_read,
++            };
++            if !known {
++                return None;
++            }
++        }
++        Some((provider, tracks))
++    }
++
++    /// Favorites every track not yet a favorite, or takes every favorite out. Taking them out
++    /// is reported in one toast with an Undo.
+     pub fn save_tracks(&mut self, tracks: Vec<Track>, saved: bool, cx: &mut Context<Self>) {
+         // read everything first, so the row index is built once
+         let mut seen: HashSet<TrackId> = HashSet::new();
+@@ -5023,7 +5060,9 @@ impl Library {
+         // a change whose request is still out may be missed by the read about to start; one
+         // the provider has answered is in what it reads
+         let asked: HashSet<TrackId> = self.pending.keys().cloned().collect();
++        let provider = self.provider_of(shelf, cx);
+         let held = self.held_mut(shelf);
++        held.provider = provider;
+         held.shape = shape;
+         held.arrival = arrival;
+         held.started = Some(Instant::now());
+@@ -5284,6 +5323,7 @@ impl Library {
+         }
+         if star(held, landed) {
+             if part == LibraryPart::Tracks && held.shape.is_catalog() {
++                held.starred_read = true;
+                 held.reapply_edits();
+             }
+             self.keep(shelf, Kind::Starred, part, cx);
+diff --git a/crates/state/src/panels.rs b/crates/state/src/panels.rs
+index 239d66e2..85965153 100644
+--- a/crates/state/src/panels.rs
++++ b/crates/state/src/panels.rs
+@@ -38,6 +38,8 @@ pub enum Item {
+     Picks,
+     Releases,
+     History,
++    /// The songs liked on every streaming provider, written down on this computer.
++    Favorites,
+     Settings,
+     Songs,
+     Albums,
+@@ -119,12 +121,13 @@ impl Slot {
+ }
+ 
+ impl Item {
+-    pub const ALL: [Self; 23] = [
++    pub const ALL: [Self; 24] = [
+         Self::Home,
+         Self::Search,
+         Self::Picks,
+         Self::Releases,
+         Self::History,
++        Self::Favorites,
+         Self::Settings,
+         Self::Songs,
+         Self::Albums,
+@@ -154,6 +157,7 @@ impl Item {
+             Self::Picks => "new",
+             Self::Releases => "releases",
+             Self::History => "history",
++            Self::Favorites => "favorites",
+             Self::Settings => "settings",
+             Self::Songs => "songs",
+             Self::Albums => "albums",
+@@ -206,7 +210,7 @@ impl Default for Panels {
+             slots: [
+                 vec![Back, Forward, Refresh],
+                 Vec::new(),
+-                vec![Home, Search, History],
++                vec![Home, Search, History, Favorites],
+                 vec![Songs, Albums, Artists, Playlists, Radio],
+                 vec![Sessions, Comments, Lyrics, Queue],
+             ],
+@@ -234,6 +238,15 @@ impl Panels {
+         panels
+     }
+ 
++    /// Whether the arrangement was stored by a Sonora that had no Favorites page yet, which is
++    /// when no slot names it.
++    pub(crate) fn before_favorites(stored: &StoredPanels) -> bool {
++        !stored
++            .values()
++            .flatten()
++            .any(|id| id == Item::Favorites.id())
++    }
++
+     /// Reads a stored arrangement leniently. An unknown id, an item in a slot that cannot hold it
+     /// and a second copy of an item that cannot repeat are all dropped.
+     pub(crate) fn read(stored: &StoredPanels) -> Self {
+@@ -378,3 +391,38 @@ fn usual(item: Item) -> Slot {
+         },
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_sidebar_arranged_before_favorites_takes_it_after_history() {
++        let mut older = Panels::default();
++        older.hide(Item::Favorites);
++        older.place(Item::Settings, None, Slot::Sidebar, 1);
++        let stored = older.stored();
++        assert!(Panels::before_favorites(&stored));
++
++        let mut panels = Panels::read(&stored);
++        assert_eq!(panels.show(Item::Favorites), Some(Slot::Sidebar));
++        assert_eq!(
++            panels.slot(Slot::Sidebar),
++            [
++                Item::Home,
++                Item::Settings,
++                Item::Search,
++                Item::History,
++                Item::Favorites
++            ]
++        );
++        assert!(!Panels::before_favorites(&panels.stored()));
++    }
++
++    #[test]
++    fn a_sidebar_that_took_favorites_out_is_not_arranged_before_it() {
++        let mut panels = Panels::default();
++        panels.place(Item::Favorites, None, Slot::TitleEnd, 0);
++        assert!(!Panels::before_favorites(&panels.stored()));
++    }
++}
+diff --git a/crates/state/src/phone.rs b/crates/state/src/phone.rs
+index 5597b367..ec806f35 100644
+--- a/crates/state/src/phone.rs
++++ b/crates/state/src/phone.rs
+@@ -4,7 +4,7 @@
+ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+ use std::path::PathBuf;
+ use std::sync::atomic::{AtomicUsize, Ordering};
+-use std::sync::{Condvar, Mutex};
++use std::sync::{Condvar, Mutex, MutexGuard};
+ use std::time::Duration;
+ 
+ /// The port phones are answered on.
+@@ -60,9 +60,21 @@ pub fn address() -> Option<IpAddr> {
+     socket.local_addr().ok().map(|address| address.ip())
+ }
+ 
+-/// How many times this computer has asked the phone to go on with what plays here.
+-static PUSHES: Mutex<u64> = Mutex::new(0);
+-static PUSHED: Condvar = Condvar::new();
++/// What waiting phones have been told of so far, as counts that only grow, so a phone that
++/// waits notes where they stood and sees each change after that.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct News {
++    /// How many times this computer has asked the phone to go on with what plays here.
++    pub pushes: u64,
++    /// How many times the liked songs of the provider signed in here have changed.
++    pub favorites: u64,
++}
++
++static NEWS: Mutex<News> = Mutex::new(News {
++    pushes: 0,
++    favorites: 0,
++});
++static ARRIVED: Condvar = Condvar::new();
+ /// The phones that wait for such a push right now: the app is open in front on them.
+ static WAITING: AtomicUsize = AtomicUsize::new(0);
+ 
+@@ -82,26 +94,39 @@ impl Drop for Waiting {
+     }
+ }
+ 
++fn news() -> MutexGuard<'static, News> {
++    NEWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
++}
++
+ /// Asks every waiting phone to go on with what plays here. `false` when no phone waits.
+ pub fn push() -> bool {
+     if WAITING.load(Ordering::SeqCst) == 0 {
+         return false;
+     }
+-    *PUSHES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) += 1;
+-    PUSHED.notify_all();
++    news().pushes += 1;
++    ARRIVED.notify_all();
+     true
+ }
+ 
+-/// The count of pushes so far, for a phone to wait past.
+-pub fn pushes() -> u64 {
+-    *PUSHES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
++/// Tells the waiting phones that asked for it that the liked songs here changed, so they read
++/// them again.
++pub fn favorites_changed() {
++    news().favorites += 1;
++    ARRIVED.notify_all();
++}
++
++/// The news so far, for a phone to wait past.
++pub fn heard() -> News {
++    *news()
+ }
+ 
+-/// Waits for a push after the `seen` ones, for `patience` at most, and gives the count then.
+-pub fn pushed(seen: u64, patience: Duration) -> u64 {
+-    let pushes = PUSHES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+-    let (pushes, _) = PUSHED
+-        .wait_timeout_while(pushes, patience, |pushes| *pushes <= seen)
++/// Waits for news after `seen`, for `patience` at most, and gives the news then. A phone that
++/// did not ask for favorites is only woken by a push.
++pub fn wait_past(seen: News, favorites: bool, patience: Duration) -> News {
++    let (now, _) = ARRIVED
++        .wait_timeout_while(news(), patience, |now| {
++            now.pushes <= seen.pushes && (!favorites || now.favorites <= seen.favorites)
++        })
+         .unwrap_or_else(|poisoned| poisoned.into_inner());
+-    *pushes
++    *now
+ }
+diff --git a/crates/state/src/settings.rs b/crates/state/src/settings.rs
+index f94dcad0..6521c780 100644
+--- a/crates/state/src/settings.rs
++++ b/crates/state/src/settings.rs
+@@ -1212,6 +1212,9 @@ struct StateValues {
+     /// Whether the tag editor puts back the dates of the files it rewrites, as the listener
+     /// last left its checkbox.
+     keep_tag_dates: bool,
++    /// Whether the Favorites row was put into a sidebar arranged before it existed, so a row
++    /// the listener took out afterwards stays out.
++    favorites_offered: bool,
+ }
+ 
+ impl Default for StateValues {
+@@ -1247,6 +1250,7 @@ impl Default for StateValues {
+             equalizer_advanced: false,
+             equalizer_scratch: None,
+             keep_tag_dates: false,
++            favorites_offered: false,
+         }
+     }
+ }
+@@ -2391,6 +2395,24 @@ impl AppSettings {
+         self.schedule_save(cx);
+     }
+ 
++    /// Puts the Favorites row into the sidebar once, after History, for a listener whose bars
++    /// were arranged before the page existed and so do not hold it. A first run has it from
++    /// the defaults.
++    pub fn offer_favorites(&mut self, cx: &mut Context<Self>) {
++        if self.state.favorites_offered || !self.writable {
++            return;
++        }
++        if let Some(stored) = &self.values.panels
++            && Panels::before_favorites(stored)
++        {
++            let mut panels = Panels::read(stored);
++            panels.show(Item::Favorites);
++            self.set_panels(panels, cx);
++        }
++        self.state.favorites_offered = true;
++        self.schedule_state_save(cx);
++    }
++
+     /// Puts the bars back the way a first run has them.
+     pub fn reset_panels(&mut self, cx: &mut Context<Self>) {
+         self.values.panels = None;
+diff --git a/crates/views/src/chrome/panels/tools.rs b/crates/views/src/chrome/panels/tools.rs
+index 11017f0b..bdbae23f 100644
+--- a/crates/views/src/chrome/panels/tools.rs
++++ b/crates/views/src/chrome/panels/tools.rs
+@@ -72,6 +72,7 @@ pub(crate) fn tool(item: Item) -> &'static dyn Tool {
+         Item::Picks => &Picks,
+         Item::Releases => &Releases,
+         Item::History => &History,
++        Item::Favorites => &Favorites,
+         Item::Settings => &Settings,
+         Item::Songs => &Library(LibraryTab::Songs),
+         Item::Albums => &Library(LibraryTab::Albums),
+@@ -188,6 +189,22 @@ impl Tool for History {
+     }
+ }
+ 
++struct Favorites;
++
++impl Tool for Favorites {
++    fn label(&self) -> &'static str {
++        NavEntry::Favorites.key()
++    }
++
++    fn icon(&self) -> &'static str {
++        "icons/heart.svg"
++    }
++
++    fn route(&self) -> Option<Destination> {
++        Some(Destination::Favorites)
++    }
++}
++
+ /// Settings, which opens on the page last visited rather than on the one it is lit by.
+ struct Settings;
+ 
+diff --git a/crates/views/src/lib.rs b/crates/views/src/lib.rs
+index 115a5932..342c94a3 100644
+--- a/crates/views/src/lib.rs
++++ b/crates/views/src/lib.rs
+@@ -11,6 +11,7 @@ pub use root::Root;
+ use screens::artist::ArtistView;
+ use screens::detail::DetailView;
+ use screens::equalizer::EqualizerView;
++use screens::favorites::FavoritesView;
+ use screens::folder::FolderView;
+ use screens::genre::GenreView;
+ use screens::history::HistoryView;
+diff --git a/crates/views/src/root.rs b/crates/views/src/root.rs
+index 2b6d47b9..54ce401a 100644
+--- a/crates/views/src/root.rs
++++ b/crates/views/src/root.rs
+@@ -3,9 +3,9 @@ use gpui::{App, Font, FontFallbacks, SharedString, StyleRefinement, font, prelud
+ use gpui::{Pixels, Window, deferred, div};
+ use input::{
+     CloseWindow, MinimizeWindow, NavigateBack, NavigateForward, OpenAlbums, OpenArtists,
+-    OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio, OpenSearch, OpenSettings,
+-    OpenSongs, Refresh, ShowMembers, Throttle as _, ToggleComments, ToggleFullscreen, ToggleLyrics,
+-    TogglePowerbar, ToggleQueue, ToggleWindowFullscreen, ZoomWindow,
++    OpenFavorites, OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio, OpenSearch,
++    OpenSettings, OpenSongs, Refresh, ShowMembers, Throttle as _, ToggleComments, ToggleFullscreen,
++    ToggleLyrics, TogglePowerbar, ToggleQueue, ToggleWindowFullscreen, ZoomWindow,
+ };
+ use music::TrackId;
+ use music::features::Playcounts;
+@@ -46,8 +46,9 @@ use crate::shared::widevine::WidevinePrompt;
+ use crate::shells::Shell;
+ use crate::shells::workspace::Workspace;
+ use crate::{
+-    Adaptive, ArtistView, DetailView, EqualizerView, FolderView, FullscreenView, GenreView,
+-    HistoryView, HomeView, LibraryView, LoginView, ReleasesView, SettingsView, SongView, UserView,
++    Adaptive, ArtistView, DetailView, EqualizerView, FavoritesView, FolderView, FullscreenView,
++    GenreView, HistoryView, HomeView, LibraryView, LoginView, ReleasesView, SettingsView, SongView,
++    UserView,
+ };
+ 
+ /// How much smaller than its size the fullscreen player starts as it opens, zooming up to fill
+@@ -62,6 +63,7 @@ const TOAST_LAYER: usize = 1;
+ struct Screens {
+     home: Entity<HomeView>,
+     history: Entity<HistoryView>,
++    favorites: Entity<FavoritesView>,
+     releases: Entity<ReleasesView>,
+     customize: Entity<CustomizeView>,
+     library: Entity<LibraryView>,
+@@ -293,6 +295,8 @@ impl Root {
+         let home = cx.new(|cx| HomeView::new(home_state, playback.clone(), cx));
+         let history = Sonora::global(cx).history.clone();
+         let history = cx.new(|cx| HistoryView::new(history, playback.clone(), window, cx));
++        let favorites = Sonora::global(cx).favorites.clone();
++        let favorites = cx.new(|cx| FavoritesView::new(favorites, playback.clone(), window, cx));
+         let releases = Sonora::global(cx).releases.clone();
+         let releases = cx.new(|cx| ReleasesView::new(releases, playback.clone(), cx));
+         let radio = cx.new(|cx| RadioView::new(playback.clone(), window, cx));
+@@ -456,6 +460,7 @@ impl Root {
+             screens: Screens {
+                 home,
+                 history,
++                favorites,
+                 releases,
+                 customize,
+                 library: library_view,
+@@ -812,6 +817,7 @@ impl Root {
+                 let history = Sonora::global(cx).history.clone();
+                 Box::new(move |cx| matches!(history.read(cx).state(), HistoryState::Loading))
+             }
++            Destination::Favorites => shelf(Shelf::Streaming),
+             Destination::Releases => {
+                 let releases = Sonora::global(cx).releases.clone();
+                 Box::new(move |cx| releases.read(cx).is_loading())
+@@ -872,6 +878,11 @@ impl Root {
+                 let history = Sonora::global(cx).history.clone();
+                 history.update(cx, |history, cx| history.reload(cx));
+             }
++            // the liked songs of the provider signed in are read again, and written down as
++            // they land
++            Destination::Favorites => {
++                library.update(cx, |library, cx| library.reload(Shelf::Streaming, cx));
++            }
+             Destination::Releases => {
+                 let releases = Sonora::global(cx).releases.clone();
+                 releases.update(cx, |releases, cx| releases.reload(cx));
+@@ -1167,6 +1178,11 @@ impl Root {
+                 toolbar = Some(history.read(cx).toolbar());
+                 history.into()
+             }
++            Destination::Favorites => {
++                let favorites = self.screens.favorites.clone();
++                toolbar = Some(favorites.read(cx).toolbar());
++                favorites.into()
++            }
+             Destination::Releases => {
+                 let releases = self.screens.releases.clone();
+                 releases.update(cx, |releases, cx| releases.refresh(cx));
+@@ -1773,6 +1789,7 @@ impl Render for Root {
+             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.open_settings(cx)))
+             .on_action(|_: &OpenHome, _, cx| navigate(Destination::Home, cx))
+             .on_action(|_: &OpenHistory, _, cx| navigate(Destination::History, cx))
++            .on_action(|_: &OpenFavorites, _, cx| navigate(Destination::Favorites, cx))
+             .on_action(|_: &OpenSongs, _, cx| navigate(Destination::Library(LibraryTab::Songs), cx))
+             .on_action(|_: &OpenAlbums, _, cx| {
+                 navigate(Destination::Library(LibraryTab::Albums), cx)
+diff --git a/crates/views/src/screens/favorites.rs b/crates/views/src/screens/favorites.rs
+new file mode 100644
+index 00000000..9a89aa1b
+--- /dev/null
++++ b/crates/views/src/screens/favorites.rs
+@@ -0,0 +1,325 @@
++use gpui::prelude::*;
++use gpui::{AnyElement, App, Context, Entity, Render, ScrollHandle, SharedString, Window, div};
++use i18n::t;
++use music::Track;
++use state::{FavoriteSong, Favorites, Playback, Sonora};
++use ui::{
++    ActiveTheme as _, Label, Listing as _, Menu, MenuItem, Scrollbar, TableDelegate, TableEvent,
++    TableState, runtime,
++};
++
++use crate::chrome::{Searchable, Tool, Toolbar, Tooled};
++use crate::shared::blend::Joined;
++use crate::shared::hero::{HeroMetaStrip, PageHero};
++use crate::shared::page::Page;
++use crate::shared::stage::Stage;
++use crate::shared::tracks::{FAVORITES_COLUMNS, TrackSource};
++
++struct FavoriteTracks(Entity<Favorites>);
++
++impl crate::shared::tracks::Tracks for FavoriteTracks {
++    fn tracks<'a>(&self, cx: &'a App) -> Joined<'a, Track> {
++        self.0.read(cx).listed().into()
++    }
++
++    fn is_loading(&self, cx: &App) -> bool {
++        !self.0.read(cx).is_loaded()
++    }
++}
++
++/// The songs liked on every streaming provider, newest first, each naming its provider beside
++/// its album. A song of the provider signed in now plays among the others of it shown here, and
++/// one of another provider plays once the session has switched there.
++pub(crate) struct FavoritesView {
++    favorites: Entity<Favorites>,
++    playback: Entity<Playback>,
++    scrollbar: Entity<Scrollbar>,
++    table: Entity<TableState<TrackSource>>,
++    toolbar: Entity<Toolbar>,
++}
++
++impl FavoritesView {
++    pub(crate) fn new(
++        favorites: Entity<Favorites>,
++        playback: Entity<Playback>,
++        window: &mut Window,
++        cx: &mut Context<Self>,
++    ) -> Self {
++        let width = Page::table_width(window, cx);
++        let id = cx.entity_id();
++        let scrollbar = cx.new(|_| Scrollbar::new(ScrollHandle::new()).watching(id));
++        let table = cx.new(|cx| {
++            let menu = cx.new(|_| Scrollbar::inset().watching(id));
++            crate::shared::tracks::follow_downloads(cx);
++            let own = favorites.clone();
++            let source = TrackSource::new(
++                FAVORITES_COLUMNS,
++                FavoriteTracks(favorites.clone()),
++                playback.clone(),
++                menu,
++                cx,
++            )
++            .with_own_menu(move |rows, cx| own_menu(&own, rows, cx))
++            .table(cx.weak_entity());
++            TableState::new(TableDelegate::new(source, width, cx), cx).follow(&scrollbar, cx)
++        });
++
++        let chrome = crate::chrome::Chrome::entity(cx);
++        cx.observe(&chrome, |_, _, cx| cx.notify()).detach();
++        cx.observe(&favorites, |this, _, cx| {
++            this.table.rebuild(cx);
++            cx.notify();
++        })
++        .detach();
++        cx.observe(&playback, |this, _, cx| {
++            this.table.refresh(cx);
++            cx.notify();
++        })
++        .detach();
++        let session = Sonora::global(cx).session.clone();
++        cx.observe(&session, |this, _, cx| {
++            this.table.refresh(cx);
++            cx.notify();
++        })
++        .detach();
++        cx.subscribe(&table, |this, _, event, cx| match event {
++            TableEvent::DoubleClicked(display) => this.play(*display, cx),
++            TableEvent::Activated(display) => this.play_or_toggle(*display, cx),
++            TableEvent::Removed => this.remove_picked(cx),
++            _ => {}
++        })
++        .detach();
++
++        let toolbar = Toolbar::searchable(&cx.entity(), cx);
++        Self {
++            favorites,
++            playback,
++            scrollbar,
++            table,
++            toolbar,
++        }
++    }
++
++    /// Plays the song on display row `display`. One of the library of the provider signed in
++    /// now starts a queue of the library songs of that provider the list shows, in its order;
++    /// any other waits for its provider, see `Favorites::play`.
++    fn play(&mut self, display: usize, cx: &mut Context<Self>) {
++        let current = Sonora::global(cx).session.read(cx).provider_slug();
++        let (queued, start, elsewhere) = {
++            let state = self.table.read(cx);
++            let delegate = state.delegate();
++            let picked = delegate.row(display);
++            let entries = self.favorites.read(cx).entries();
++            let Some(entry) = entries.get(picked) else {
++                return;
++            };
++            let here = |index: usize| {
++                entries.get(index).and_then(|entry| match &entry.song {
++                    FavoriteSong::Desktop(track) if Some(entry.provider.as_str()) == current => {
++                        Some(track)
++                    }
++                    _ => None,
++                })
++            };
++            match here(picked) {
++                Some(_) => {
++                    let mut start = None;
++                    let mut queued = Vec::new();
++                    for &row in delegate.kept() {
++                        let Some(track) = here(row) else {
++                            continue;
++                        };
++                        if row == picked {
++                            start = Some(queued.len());
++                        }
++                        queued.push(track.clone());
++                    }
++                    (queued, start, None)
++                }
++                None => (
++                    Vec::new(),
++                    None,
++                    entry.key().map(|key| (entry.provider.clone(), key)),
++                ),
++            }
++        };
++        if let Some((provider, key)) = elsewhere {
++            self.favorites
++                .update(cx, |favorites, cx| favorites.play(&provider, &key, cx));
++            return;
++        }
++        let Some(start) = start else {
++            return;
++        };
++        let unreachable = queued
++            .get(start)
++            .and_then(|track| self.playback.read(cx).unreachable_reason(track, cx));
++        if unreachable.is_some() || !queued[start].playable {
++            return;
++        }
++        self.playback
++            .update(cx, |playback, cx| playback.start(queued, start, None, cx));
++    }
++
++    /// Pauses or resumes when the row is the song already playing, and plays it otherwise.
++    fn play_or_toggle(&mut self, display: usize, cx: &mut Context<Self>) {
++        let playing = {
++            let row = self.table.read(cx).delegate().row(display);
++            let current = Sonora::global(cx).session.read(cx).provider_slug();
++            let now = self
++                .playback
++                .read(cx)
++                .track()
++                .and_then(|track| track.id.clone());
++            self.favorites
++                .read(cx)
++                .entries()
++                .get(row)
++                .is_some_and(|entry| match &entry.song {
++                    FavoriteSong::Desktop(track) => {
++                        Some(entry.provider.as_str()) == current && now.is_some() && track.id == now
++                    }
++                    FavoriteSong::Phone(_) => false,
++                })
++        };
++        match playing {
++            true => self
++                .playback
++                .update(cx, |playback, cx| playback.toggle_play(cx)),
++            false => self.play(display, cx),
++        }
++    }
++
++    fn remove_picked(&mut self, cx: &mut Context<Self>) {
++        let rows = self.table.read(cx).delegate().picked();
++        remove(&self.favorites, &rows, cx);
++        self.table.update(cx, |table, cx| {
++            table.delegate_mut().clear_selection();
++            cx.notify();
++        });
++    }
++
++    fn note(&self, cx: &App) -> Option<SharedString> {
++        let favorites = self.favorites.read(cx);
++        match () {
++            _ if !favorites.is_loaded() => None,
++            _ if self.table.row_count(cx) > 0 => None,
++            _ if self.table.filtering(cx) => Some(t!("library-no-matches")),
++            _ => Some(t!("favorites-empty")),
++        }
++    }
++
++    fn header(&self, cx: &mut Context<Self>) -> AnyElement {
++        let (count, duration) = {
++            let entries = self.favorites.read(cx).entries();
++            let duration: std::time::Duration = entries.iter().map(|entry| entry.duration()).sum();
++            (entries.len(), duration)
++        };
++        let mut strip = HeroMetaStrip::new().text(t!("count-songs", count = count));
++        if !duration.is_zero() {
++            strip = strip.text(runtime(duration));
++        }
++
++        PageHero::new("favorites-hero", t!("nav-favorites"))
++            .fallback("icons/heart.svg")
++            .accent()
++            .when(Stage::shown(cx), PageHero::shadowed)
++            .eyebrow(t!("kind-playlist"))
++            .meta(strip)
++            .into_any_element()
++    }
++}
++
++/// The keys of the entries on source rows `rows`, by provider.
++fn keys(favorites: &Entity<Favorites>, rows: &[usize], cx: &App) -> Vec<(String, String)> {
++    let entries = favorites.read(cx).entries();
++    rows.iter()
++        .filter_map(|&row| entries.get(row))
++        .filter_map(|entry| Some((entry.provider.clone(), entry.key()?)))
++        .collect()
++}
++
++fn remove(favorites: &Entity<Favorites>, rows: &[usize], cx: &mut App) {
++    let keys = keys(favorites, rows, cx);
++    if keys.is_empty() {
++        return;
++    }
++    favorites.update(cx, |favorites, cx| favorites.remove(&keys, cx));
++}
++
++/// The menu of rows the shared one cannot act on: any row that is not a library song of the
++/// provider signed in now. It plays a lone row the way the list does, and takes the rows out of
++/// the favorites. `None` leaves rows that all are such songs to the shared menu.
++fn own_menu(favorites: &Entity<Favorites>, rows: &[usize], cx: &App) -> Option<Menu> {
++    let current = Sonora::global(cx).session.read(cx).provider_slug();
++    let entries = favorites.read(cx).entries();
++    let shared = rows.iter().all(|&row| {
++        entries.get(row).is_some_and(|entry| {
++            Some(entry.provider.as_str()) == current
++                && matches!(entry.song, FavoriteSong::Desktop(_))
++        })
++    });
++    if shared {
++        return None;
++    }
++    let picked = keys(favorites, rows, cx);
++    let mut menu = Menu::new("favorites-menu");
++    if let [(provider, key)] = picked.as_slice() {
++        let (provider, key) = (provider.clone(), key.clone());
++        let favorites = favorites.clone();
++        menu = menu.item(
++            MenuItem::new("play-favorite", t!("common-play"))
++                .icon("icons/play.svg")
++                .on_click(move |_, _, cx| {
++                    favorites.update(cx, |favorites, cx| favorites.play(&provider, &key, cx));
++                }),
++        );
++    }
++    let favorites = favorites.clone();
++    let rows = rows.to_vec();
++    Some(
++        menu.item(
++            MenuItem::new("remove-favorite", t!("menu-remove-from-library"))
++                .icon("icons/heart-off.svg")
++                .on_click(move |_, _, cx| remove(&favorites, &rows, cx)),
++        ),
++    )
++}
++
++impl Render for FavoritesView {
++    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++        let inset = cx.theme().metrics.inset;
++        let note = self.note(cx);
++        let page = Page::new("favorites-page", &self.scrollbar)
++            .pt(inset)
++            .pb(inset)
++            .child(Stage::new(self.header(cx), &self.scrollbar).accent())
++            .table(&self.table)
++            .when_some(note, |this, note| {
++                this.child(Label::new(note).vacant().status("favorites-empty"))
++            });
++
++        div().size_full().child(page)
++    }
++}
++
++impl Searchable for FavoritesView {
++    fn search(&mut self, query: &str, cx: &mut Context<Self>) {
++        self.table.set_query(query, cx);
++        cx.notify();
++    }
++
++    fn hint() -> SharedString {
++        "filter-favorites".into()
++    }
++}
++
++impl Tooled for FavoritesView {
++    fn toolbar(&self) -> Entity<Toolbar> {
++        self.toolbar.clone()
++    }
++
++    fn tools(&self, _cx: &App) -> Vec<Tool> {
++        Vec::new()
++    }
++}
+diff --git a/crates/views/src/screens/mod.rs b/crates/views/src/screens/mod.rs
+index dffe5f0e..e2a1aa70 100644
+--- a/crates/views/src/screens/mod.rs
++++ b/crates/views/src/screens/mod.rs
+@@ -2,6 +2,7 @@ pub(crate) mod artist;
+ pub(crate) mod customize;
+ pub(crate) mod detail;
+ pub(crate) mod equalizer;
++pub(crate) mod favorites;
+ pub(crate) mod folder;
+ pub(crate) mod genre;
+ pub(crate) mod history;
+diff --git a/crates/views/src/shared/tracks/columns.rs b/crates/views/src/shared/tracks/columns.rs
+index 09d7e27f..7055d793 100644
+--- a/crates/views/src/shared/tracks/columns.rs
++++ b/crates/views/src/shared/tracks/columns.rs
+@@ -98,6 +98,12 @@ const LIKED_AT: ColumnSpec<TrackField> = ColumnSpec {
+     ..ADDED_AT
+ };
+ 
++/// The day a song was liked, for the favorites of every provider, which date each row by it.
++const LIKED_ON: ColumnSpec<TrackField> = ColumnSpec {
++    header: "column-date-liked",
++    ..ADDED_AT
++};
++
+ const ADDED_BY: ColumnSpec<TrackField> = ColumnSpec {
+     field: TrackField::AddedBy,
+     key: "added-by",
+@@ -198,6 +204,9 @@ pub(crate) const HISTORY_COLUMNS: &[ColumnSpec<TrackField>] = &[
+     INDEX, COVER, TITLE, ARTISTS, ALBUM, GENRE, PLAYED_AT, DURATION,
+ ];
+ 
++pub(crate) const FAVORITES_COLUMNS: &[ColumnSpec<TrackField>] =
++    &[INDEX, COVER, TITLE, ARTISTS, ALBUM, LIKED_ON, DURATION];
++
+ pub(crate) const ARTIST_COLUMNS: &[ColumnSpec<TrackField>] = &[
+     INDEX,
+     COVER,
+diff --git a/crates/views/src/shared/tracks/mod.rs b/crates/views/src/shared/tracks/mod.rs
+index 88a01498..1ee298f5 100644
+--- a/crates/views/src/shared/tracks/mod.rs
++++ b/crates/views/src/shared/tracks/mod.rs
+@@ -36,8 +36,8 @@ use crate::shared::blend::{Joined, Reach};
+ use crate::shared::pins::{Pinned as _, origin_tag};
+ 
+ pub(crate) use columns::{
+-    HISTORY_COLUMNS, LIBRARY_COLUMNS, SONGS_COLUMNS, STATION_COLUMNS, TrackField, album_columns,
+-    artist_columns, playlist_columns,
++    FAVORITES_COLUMNS, HISTORY_COLUMNS, LIBRARY_COLUMNS, SONGS_COLUMNS, STATION_COLUMNS,
++    TrackField, album_columns, artist_columns, playlist_columns,
+ };
+ pub(crate) use sieve::TrackSieve;
+ pub(crate) use sort::initial;
+@@ -288,6 +288,8 @@ fn forget(
+ }
+ 
+ type Whence = Rc<dyn Fn(&App) -> Option<Origin>>;
++/// The menu a page makes itself for the rows it picks, or `None` to leave them the shared one.
++type OwnMenu = Rc<dyn Fn(&[usize], &App) -> Option<Menu>>;
+ 
+ pub(crate) struct TrackSource {
+     columns: &'static [ColumnSpec<TrackField>],
+@@ -308,6 +310,8 @@ pub(crate) struct TrackSource {
+     /// Whether the rows are the listener's radio stations, which they put in order by dragging.
+     stations: bool,
+     menu: ItemMenu,
++    /// The page's own menu for rows the shared one cannot act on.
++    own_menu: Option<OwnMenu>,
+     table: Option<WeakEntity<TableState<TrackSource>>>,
+     sieve: TrackSieve,
+     spread: RefCell<Option<Spread>>,
+@@ -440,6 +444,7 @@ impl TrackSource {
+             history: None,
+             stations: false,
+             menu: ItemMenu::new(playlist_scrollbar, cx),
++            own_menu: None,
+             table: None,
+             sieve: TrackSieve::default(),
+             spread: RefCell::new(None),
+@@ -651,6 +656,16 @@ impl TrackSource {
+         self
+     }
+ 
++    /// Lets the page make the menu of the rows it picks, for rows that are not songs of the
++    /// provider signed in now and so are nothing the shared menu can play or save.
++    pub(crate) fn with_own_menu(
++        mut self,
++        menu: impl Fn(&[usize], &App) -> Option<Menu> + 'static,
++    ) -> Self {
++        self.own_menu = Some(Rc::new(menu));
++        self
++    }
++
+     fn artist_cell(&self, cell: &Cell<TrackField>, track: &Track, color: Hsla) -> AnyElement {
+         ArtistsCell::new(cell, &track.artist_refs, track.artists.clone(), color).into_any_element()
+     }
+@@ -1239,6 +1254,9 @@ impl TableSource for TrackSource {
+     }
+ 
+     fn context_menu(&self, rows: &[usize], visible: &[TrackField], cx: &App) -> Option<Menu> {
++        if let Some(menu) = self.own_menu.as_ref().and_then(|own| own(rows, cx)) {
++            return Some(menu);
++        }
+         let tracks: Vec<Track> = rows.iter().filter_map(|&row| self.at(row, cx)).collect();
+         if tracks.is_empty() {
+             return None;
+-- 
+2.47.1.windows.2
+
