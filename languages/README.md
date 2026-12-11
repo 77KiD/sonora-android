@@ -8,12 +8,32 @@ These are the sources of the packs. What the app downloads is the copy published
 
 ## Files
 
-- `index.json`: the list the app reads, with each pack's name, file name, size and SHA-256. The app checks the SHA-256 after downloading.
-- `<tag>.json`: one language, as `{"tag", "name", "strings": {key: text}}`. The keys are the names in `app/src/main/res/values/strings.xml`, and the text is exactly what the screen shows (without Android's escaping). A missing key shows the phone's own language, or English.
+- `index.json`: the list the app reads, with each pack's name, its name in English, file name, size and SHA-256. The app checks the SHA-256 after downloading.
+- `<tag>-<language>.json`, such as `de-german.json` or `pt-BR-portuguese-brazil.json`: one language, named after its tag and its name in English (the `ENGLISH` list in `scripts/language-packs.py`), as `{"tag", "name", "strings": {key: text}}`. The keys are the names in `app/src/main/res/values/strings.xml`, and the text is exactly what the screen shows (without Android's escaping). A missing key shows the phone's own language, or English.
+
+## Languages
+
+| Tag | File | Language | In English | Translated |
+|---|---|---|---|---|
+| `ca` | `ca-catalan.json` | Català | Catalan | 513 / 529 |
+| `cs` | `cs-czech.json` | Čeština | Czech | 513 / 529 |
+| `de` | `de-german.json` | Deutsch | German | 513 / 529 |
+| `fa` | `fa-persian.json` | فارسی | Persian | 513 / 529 |
+| `fr` | `fr-french.json` | Français | French | 513 / 529 |
+| `id` | `id-indonesian.json` | Bahasa Indonesia | Indonesian | 513 / 529 |
+| `it` | `it-italian.json` | Italiano | Italian | 513 / 529 |
+| `pl` | `pl-polish.json` | Polski | Polish | 513 / 529 |
+| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | Portuguese (Brazil) | 513 / 529 |
+| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | Portuguese (Portugal) | 513 / 529 |
+| `ru` | `ru-russian.json` | Русский | Russian | 513 / 529 |
+| `sq` | `sq-albanian.json` | Shqip | Albanian | 513 / 529 |
+| `tr` | `tr-turkish.json` | Türkçe | Turkish | 513 / 529 |
+| `uk` | `uk-ukrainian.json` | Українська | Ukrainian | 513 / 529 |
+| `vi` | `vi-vietnamese.json` | Tiếng Việt | Vietnamese | 513 / 529 |
 
 ## Adding or changing a language
 
-1. Copy an existing pack to the new tag (for example `nl.json`) and translate the values of `strings`, keeping placeholders such as `%1$s`.
+1. Add the tag and its English name to `ENGLISH` in `scripts/language-packs.py`, copy an existing pack to the new file name (for example `nl-dutch.json`), change its `tag` and `name`, and translate the values of `strings`, keeping placeholders such as `%1$s`.
 2. Run `python scripts/language-packs.py index`: it checks every key and placeholder and rewrites `index.json`.
 3. Commit the pack together with `index.json`.
 4. Publish: the app reads the packs from the public [sonora-android-languages](https://github.com/77KiD/sonora-android-languages) repository, which was set up while this one was still private. Run `python scripts/language-packs.py publish <folder of that repository>` to copy the packs and `index.json` there byte for byte, then commit and push in that folder. Once it is pushed, the app can see it.
