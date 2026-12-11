@@ -1,0 +1,41 @@
+# Spotify setup
+
+[繁體中文](SPOTIFY-SETUP.md) · **English**
+
+Sonora Android signs in to Spotify as **an app you register with Spotify yourself**. Your library, search, likes and playlists go through Spotify's public Web API, and songs are played by the official Spotify app on the phone (App Remote). Sonora itself never handles, decrypts or keeps Spotify audio.
+
+## What you need
+
+- The official Spotify app installed on the phone and signed in.
+- A Premium account to create the app.
+
+## Steps
+
+1. In Sonora, open the Spotify entry under **Manage accounts**. The page lists three values to enter in Spotify's dashboard: the Redirect URI, the Android package and the SHA1 fingerprint.
+2. Tap **Developer dashboard**, create an app in Spotify for Developers, enter those three values exactly as shown, and tick **Web API** and **Android**.
+3. Paste the Client ID the dashboard shows (32 characters) back into Sonora. **You do not need, and should not enter, the Client Secret.**
+4. Tap sign in, sign in yourself on Spotify's own page and agree to the authorization. The app returns by itself when done.
+
+For anyone else to sign in with the same app, add their account under the app's **User Management** in the dashboard first.
+
+## What this way does not have
+
+Spotify's home recommendations, Spotify lyrics and radio. Songs of playlists you only follow, rather than made, cannot be read. Spotify songs cannot be downloaded and do not go through Sonora's equalizer.
+
+## Why not the desktop app's way
+
+Desktop Sonora signs in as Spotify's own desktop client, so no app needs to be registered. The phone version tried that once, ran into two problems on the phone, and went back to the current approach:
+
+- **Songs would not play**: signing in to Spotify's access point worked, but Spotify refused the audio key needed to decrypt every song (error code 1). When the desktop app is refused the same way, it plays through Soloist, Spotify's official player, which only runs on computers.
+- **Sync was often throttled**: calling the Web API as the desktop client got HTTP 429 almost every time. Syncing through spclient, as the desktop app does, worked, but did not solve playback.
+
+Your own Client ID has its own Web API quota, and playback is handled by the official app, so neither problem applies.
+
+## Common issues
+
+- **Spotify refuses the sign-in**: check the Client ID, the Redirect URI, and that your account is under User Management.
+- **No sound after pressing play**: Sonora opens the Spotify app; playback starts by itself when you return to Sonora.
+- **Changing the Client ID**: use **Change the Client ID and sign out** on the same page.
+- **Spotify shows as signed out and there are no Spotify songs in the library**: a phone that had the version with the desktop sign-in lost its Client ID and sign-in; follow the steps above again.
+
+The Client ID is stored only on the phone, never in the source code or the APK. Never give your password, cookies or tokens to anyone.

@@ -1,5 +1,7 @@
 # Spotify 設定
 
+**繁體中文** · [English](SPOTIFY-SETUP.en.md)
+
 Sonora Android 以**你自己在 Spotify 註冊的應用程式**登入：音樂庫、搜尋、收藏與播放清單走 Spotify 公開的 Web API，歌曲則由手機上的官方 Spotify App 播放（App Remote）。Sonora 本身不處理、不解密也不保存 Spotify 的音訊。
 
 ## 需要準備
