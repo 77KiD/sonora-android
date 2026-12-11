@@ -1,0 +1,57 @@
+From c7b6f5b975294a2f2910fedd66ccdcefbeba1af0 Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 19:52:43 +0800
+Subject: [PATCH 5/5] feat(i18n): translate the phone link strings into
+ Traditional Chinese
+
+---
+ assets/i18n/zh-TW/player.ftl   | 1 +
+ assets/i18n/zh-TW/settings.ftl | 7 +++++++
+ assets/i18n/zh-TW/toasts.ftl   | 1 +
+ 3 files changed, 9 insertions(+)
+
+diff --git a/assets/i18n/zh-TW/player.ftl b/assets/i18n/zh-TW/player.ftl
+index 17eb8f1c..93d610ca 100644
+--- a/assets/i18n/zh-TW/player.ftl
++++ b/assets/i18n/zh-TW/player.ftl
+@@ -60,6 +60,7 @@ devices-jam-invite-join = 加入
+ player-sessions = 一起聽
+ devices-spotify-jams = Spotify Jam
+ devices-session-start = 發起一起聽
++devices-phone-push = 推到手機播放
+ devices-session-join = 加入一起聽…
+ devices-session-join-title = 加入一起聽
+ devices-session-join-detail = 輸入好友分享給你的代碼
+diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
+index eae1dcbe..babcf9e6 100644
+--- a/assets/i18n/zh-TW/settings.ftl
++++ b/assets/i18n/zh-TW/settings.ftl
+@@ -461,6 +461,13 @@ settings-group-sessions = 一起聽
+ settings-sessions-button = 顯示一起聽按鈕
+ settings-sessions-official = 使用 Sonora 官方一起聽伺服器
+ settings-sessions-server-hint = wss://sessions.example.com
++settings-group-phone = 手機連動
++settings-phone-code = 配對碼
++settings-phone-code-detail = 在手機版 Sonora 輸入這組配對碼，手機就能遙控這台電腦，並在兩邊之間接續播放。請不要給別人。
++settings-phone-pair = 開始配對
++settings-phone-address = 位址
++settings-phone-address-detail = 手機和電腦在同一個網路時會自動找到；找不到時再手動輸入。
++settings-phone-no-network = 沒有連上網路
+ settings-adaptive-menu = 自適應快顯選單
+ settings-adaptive-menu-detail = 省略行中已顯示的項，例如專輯或藝人
+ settings-accounts = 串流服務
+diff --git a/assets/i18n/zh-TW/toasts.ftl b/assets/i18n/zh-TW/toasts.ftl
+index d3907497..e1b18bfa 100644
+--- a/assets/i18n/zh-TW/toasts.ftl
++++ b/assets/i18n/zh-TW/toasts.ftl
+@@ -242,6 +242,7 @@ toast-sample-lasting = 此通知會一直保留，直到你關閉它
+ toast-sample-burst = 第 { $name } 條通知
+ toast-scrobble-key-refused = { $name } 拒絕了你的 API 金鑰
+ toast-scrobble-key-refused-note = 自 2026 年 12 月 1 日起，Last.fm 僅接受 Last.fm Pro 帳號。
++toast-phone-away = 請先在手機上開啟 Sonora
+ # Radio and recent features
+ toast-playlist-folder-unscanned = { $name } 不在你的音樂資料夾中
+ toast-plan-refused = { $name } 需要付費方案才能播放音樂
+-- 
+2.47.1.windows.2
+

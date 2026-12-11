@@ -1,0 +1,331 @@
+From c77c25d8cd28f1db5a44e9741ee1d4f1b95ef337 Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 11:27:12 +0800
+Subject: [PATCH 1/5] feat(i18n): complete the Traditional Chinese translation
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ README.md                      | 42 ++++++++++-----------
+ assets/i18n/zh-TW/common.ftl   |  1 +
+ assets/i18n/zh-TW/menus.ftl    |  6 +++
+ assets/i18n/zh-TW/pages.ftl    | 15 ++++++++
+ assets/i18n/zh-TW/player.ftl   | 68 ++++++++++++++++++++++++++++++++++
+ assets/i18n/zh-TW/settings.ftl |  8 ++++
+ assets/i18n/zh-TW/toasts.ftl   | 12 ++++++
+ 7 files changed, 131 insertions(+), 21 deletions(-)
+
+diff --git a/README.md b/README.md
+index a7fc93c1..e101ac51 100644
+--- a/README.md
++++ b/README.md
+@@ -197,27 +197,27 @@ Discord is the primary one, but we do have a Matrix bridge.
+ 
+ | Language | Translated | Coverage |
+ | --- | --- | --- |
+-| English (`en-US`) | 1665/1665 | 100% |
+-| Deutsch (`de`) | 1441/1665 | 87% |
+-| Español (`es`) | 1479/1665 | 89% |
+-| Català (`ca`) | 1448/1665 | 87% |
+-| Français (`fr`) | 1415/1665 | 85% |
+-| Italiano (`it`) | 1415/1665 | 85% |
+-| Bahasa Indonesia (`id`) | 1600/1665 | 96% |
+-| 日本語 (`ja`) | 1415/1665 | 85% |
+-| 한국어 (`ko`) | 1665/1665 | 100% |
+-| Русский (`ru`) | 1473/1665 | 88% |
+-| Українська (`uk`) | 1434/1665 | 86% |
+-| Polski (`pl`) | 1415/1665 | 85% |
+-| Čeština (`cs`) | 1516/1665 | 91% |
+-| Português (Brasil) (`pt-BR`) | 1415/1665 | 85% |
+-| Português (Portugal) (`pt-PT`) | 1415/1665 | 85% |
+-| 简体中文 (`zh-CN`) | 1415/1665 | 85% |
+-| 繁體中文 (`zh-TW`) | 1600/1665 | 96% |
+-| Türkçe (`tr`) | 1415/1665 | 85% |
+-| Shqip (`sq`) | 1415/1665 | 85% |
+-| Tiếng Việt (`vi`) | 1415/1665 | 85% |
+-| فارسی (`fa`) | 1512/1665 | 91% |
++| English (`en-US`) | 1684/1684 | 100% |
++| Deutsch (`de`) | 1441/1684 | 86% |
++| Español (`es`) | 1479/1684 | 88% |
++| Català (`ca`) | 1448/1684 | 86% |
++| Français (`fr`) | 1415/1684 | 84% |
++| Italiano (`it`) | 1415/1684 | 84% |
++| Bahasa Indonesia (`id`) | 1600/1684 | 95% |
++| 日本語 (`ja`) | 1415/1684 | 84% |
++| 한국어 (`ko`) | 1665/1684 | 99% |
++| Русский (`ru`) | 1485/1684 | 88% |
++| Українська (`uk`) | 1434/1684 | 85% |
++| Polski (`pl`) | 1415/1684 | 84% |
++| Čeština (`cs`) | 1516/1684 | 90% |
++| Português (Brasil) (`pt-BR`) | 1415/1684 | 84% |
++| Português (Portugal) (`pt-PT`) | 1415/1684 | 84% |
++| 简体中文 (`zh-CN`) | 1415/1684 | 84% |
++| 繁體中文 (`zh-TW`) | 1684/1684 | 100% |
++| Türkçe (`tr`) | 1415/1684 | 84% |
++| Shqip (`sq`) | 1415/1684 | 84% |
++| Tiếng Việt (`vi`) | 1415/1684 | 84% |
++| فارسی (`fa`) | 1512/1684 | 90% |
+ 
+ <!-- i18n:end -->
+ 
+diff --git a/assets/i18n/zh-TW/common.ftl b/assets/i18n/zh-TW/common.ftl
+index 6e261d97..e102eb1d 100644
+--- a/assets/i18n/zh-TW/common.ftl
++++ b/assets/i18n/zh-TW/common.ftl
+@@ -62,6 +62,7 @@ nav-search = 搜尋
+ nav-library = 你的音樂資料庫
+ sidebar-library = 音樂資料庫
+ nav-settings = 設定
++account-view = 檢視帳號
+ account-manage = 管理帳號
+ account-label-numbered = { $label }（{ $number }）
+ nav-songs = 歌曲
+diff --git a/assets/i18n/zh-TW/menus.ftl b/assets/i18n/zh-TW/menus.ftl
+index c3e8f840..06716b4d 100644
+--- a/assets/i18n/zh-TW/menus.ftl
++++ b/assets/i18n/zh-TW/menus.ftl
+@@ -20,6 +20,8 @@ menu-download = 下載
+ menu-remove-download = 移除下載
+ menu-downloading = 正在下載。點選停止
+ menu-start-radio = 開啟電台
++menu-repost = 轉發
++menu-unrepost = 取消轉發
+ menu-go-to-album = 前往專輯
+ menu-go-to-artist = 前往藝人
+ menu-go-to-folder = 前往資料夾
+@@ -35,6 +37,8 @@ menu-remove-playlist-from-library = 從音樂資料庫中移除
+ menu-make-playlist-public = 設為公開
+ menu-make-playlist-private = 設為私密
+ menu-play-artist = 播放藝人
++menu-play-album = 播放專輯
++menu-play-playlist = 播放播放清單
+ 
+ # playlist editor
+ menu-copy-link-none = 此項沒有可分享的連結
+@@ -152,6 +156,8 @@ confirm-remove-soloist = Sonora 將刪除 Soloist 程式、你的 API 金鑰及
+ confirm-remove-downloads-title = 移除所有下載？
+ confirm-remove-downloads = 你從所有服務下載的歌曲都將從此電腦上刪除。在重新下載之前，它們將改為線上串流。
+ confirm-delete-named = 刪除「{ $name }」？此操作無法復原。
++confirm-delete-comment-title = 要刪除這則留言嗎？
++confirm-delete-comment = 所有人都將無法在這首歌底下看到它，且無法復原。
+ confirm-open-website-title = 開啟網站？
+ confirm-open-website = 將在瀏覽器中開啟 { $url }。
+ confirm-continue = 繼續
+diff --git a/assets/i18n/zh-TW/pages.ftl b/assets/i18n/zh-TW/pages.ftl
+index 36f902be..7fc98f5b 100644
+--- a/assets/i18n/zh-TW/pages.ftl
++++ b/assets/i18n/zh-TW/pages.ftl
+@@ -1,6 +1,7 @@
+ members-title = 成員
+ members-empty = 發起或加入一起聽，即可看到誰在和你一起收聽
+ members-picked = 將正在播放的歌曲加入了播放佇列
++members-listens-on = { $name }，正在用 { $service } 聆聽
+ 
+ # login
+ login-restoring = 正在檢查已儲存的工作階段…
+@@ -9,6 +10,7 @@ login-browser-confirmed = 登入完成。你可以返回 Sonora 了。
+ login-signed-in = 已登入為 { $name }
+ login-failed-title = 登入失敗
+ login-window-title = 登入 { $provider }
++challenge-window-title = 向 { $provider } 證明你不是機器人
+ login-problem-region = Spotify 不會從你所在的國家/地區開啟工作階段。請從你的居住國家/地區登入，或更改 Spotify 帳號上的國家/地區。
+ login-problem-credentials = 你為此服務儲存的工作階段已失效。請重新登入以繼續。
+ login-problem-password = 伺服器不接受該使用者名稱和密碼。請檢查後重試。
+@@ -93,6 +95,7 @@ artist-releases = 發行作品
+ artist-filter-all = 全部
+ artist-filter-singles = 單曲
+ artist-filter-eps = EP
++artist-playlists = 播放清單
+ artist-appears-on = 收錄於
+ album-also-like = 你可能也喜歡
+ album-label = ℗ { $label }
+@@ -154,6 +157,7 @@ song-album = 專輯
+ song-album-artist = 專輯藝人
+ song-released = 發行日期
+ song-streams = 播放次數
++song-description = 說明
+ song-position = 位置
+ song-label = 唱片公司
+ song-popularity = 熱度
+@@ -287,4 +291,15 @@ releases-unsupported = 此服務尚未支援最新發行功能。
+ releases-guest = 訪客模式無法使用最新發行功能。請先登入，Sonora 才能得知你追蹤了哪些藝人。
+ releases-offline = 請重新連線以完成載入最新發行作品。
+ releases-incomplete = 無法載入部分藝人的作品。
++song-fans = 粉絲
++song-fans-boards = 粉絲排行榜
++song-fans-top = 最常聽
++song-fans-first = 最早聽
++song-fans-top-caption = 播放次數最多
++song-fans-first-caption = 發行後前 { $days ->
++   *[other] { $days } 天
++} 內播放次數最多
++song-fan-plays = { $count ->
++   *[other] { $shown } 次播放
++}
+ 
+diff --git a/assets/i18n/zh-TW/player.ftl b/assets/i18n/zh-TW/player.ftl
+index a678f16e..17eb8f1c 100644
+--- a/assets/i18n/zh-TW/player.ftl
++++ b/assets/i18n/zh-TW/player.ftl
+@@ -64,10 +64,13 @@ devices-session-join = 加入一起聽…
+ devices-session-join-title = 加入一起聽
+ devices-session-join-detail = 輸入好友分享給你的代碼
+ devices-session-join-confirm = 加入
++player-session-looking = 正在你的服務中尋找 { $name }
++player-session-held = 等待一起聽換到 { $name } 之後的歌曲
+ devices-session-code = 一起聽代碼
+ devices-session-code-menu = 顯示一起聽代碼
+ devices-session-code-title = 你的一起聽代碼
+ devices-session-code-detail = 任何登入了 { $provider } 的人都可以用此代碼加入
++devices-session-code-detail-any = 任何人都可以用此代碼加入，不論使用哪個串流服務
+ devices-session-code-close = 完成
+ devices-session-copy = 複製代碼
+ devices-session-leave = 退出一起聽
+@@ -85,6 +88,65 @@ play-resume = 繼續播放
+ signal-path-codec-alac = ALAC
+ signal-path-codec-pcm = PCM
+ signal-path-codec-other = 其他編解碼器
++comments-title = 留言
++comments-nothing = 播放歌曲即可閱讀聽眾的留言
++comments-unsupported = 這首歌的服務不提供留言
++comments-failed = 無法載入留言
++comments-empty = 還沒有人留言
++comments-closed = 這首歌已關閉留言
++comments-loading = 正在載入更多留言…
++comments-row = { $name }：{ $text }
++comments-row-at = { $name }（{ $time }）：{ $text }
++comments-play-from = 從 { $time } 開始播放
++comments-reply = 回覆
++comments-delete = 刪除
++comments-artist = 藝人
++comments-liked-by = { $name } 喜歡
++comments-replies = { $count ->
++   *[other] { $count } 則回覆
++}
++comments-replies-hide = 隱藏回覆
++comments-replies-more = 更多回覆
++comments-loading-replies = 正在載入回覆…
++comments-like = 喜歡
++comments-unlike = 取消喜歡
++comments-likes = { $count ->
++   *[other] { $count } 個喜歡
++}
++comments-count = { $count ->
++   *[other] { $count } 則留言
++}
++comments-reposts = { $count ->
++   *[other] { $count } 次轉發
++}
++comments-repost = 轉發
++comments-unrepost = 取消轉發
++comments-count-thousands = { $value }K
++comments-count-millions = { $value }M
++comments-write-hint = 寫下留言
++comments-reply-hint = 寫下回覆
++comments-replying = 正在回覆 { $name }
++comments-reply-cancel = 取消回覆
++comments-send = 送出
++comments-post-failed = 無法發布留言
++comments-age-minutes = { $count ->
++   *[other] { $count } 分鐘前
++}
++comments-age-hours = { $count ->
++   *[other] { $count } 小時前
++}
++comments-age-days = { $count ->
++   *[other] { $count } 天前
++}
++comments-age-weeks = { $count ->
++   *[other] { $count } 週前
++}
++comments-age-months = { $count ->
++   *[other] { $count } 個月前
++}
++comments-age-years = { $count ->
++   *[other] { $count } 年前
++}
+ 
+ # lyrics
+ lyrics-title = 歌詞
+@@ -98,7 +160,13 @@ lyrics-copy = 複製歌詞
+ lyrics-source = 歌詞來自 { $source }
+ lyrics-source-local = 歌詞來自本機檔案
+ lyrics-writers = 由 { $writers } 創作
++lyrics-submitter = 由 { $name } 提供
+ lyrics-instrumental-break = 間奏
++likers-one = { $first } 喜歡
++likers-two = { $first } 和 { $second } 喜歡
++likers-more = { $first }、{ $second } 和你追蹤的其他 { $others ->
++   *[other] { $others } 人
++} 喜歡
+ # radio playback
+ player-previous-station = 上一個電台
+ player-next-station = 下一個電台
+diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
+index 4449342f..eae1dcbe 100644
+--- a/assets/i18n/zh-TW/settings.ftl
++++ b/assets/i18n/zh-TW/settings.ftl
+@@ -58,7 +58,14 @@ keybind-toggle-shuffle = 隨機播放
+ keybind-toggle-repeat = 循環
+ keybind-navigate-back = 返回
+ keybind-navigate-forward = 前進
++keybind-open-home = 前往首頁
+ keybind-open-search = 搜尋
++keybind-open-history = 前往最近播放
++keybind-open-songs = 前往歌曲
++keybind-open-albums = 前往專輯
++keybind-open-artists = 前往藝人
++keybind-open-playlists = 前往播放清單
++keybind-open-radio = 前往電台
+ keybind-toggle-powerbar = 快速搜尋
+ keybind-open-filter = 篩選頁面
+ keybind-open-settings = 開啟設定
+@@ -437,6 +444,7 @@ settings-lyrics-provider-plex = Plex
+ settings-lyrics-provider-spotify = Spotify
+ settings-lyrics-provider-youtube = YouTube Music
+ settings-lyrics-provider-lrc-red = lrc.red
++settings-lyrics-provider-unison = Unison
+ settings-lyrics-provider-lrclib = LRCLIB
+ settings-lyrics-provider-kugou = 酷狗音樂
+ settings-lyrics-provider-netease = 網易雲音樂
+diff --git a/assets/i18n/zh-TW/toasts.ftl b/assets/i18n/zh-TW/toasts.ftl
+index fa7b93f5..d3907497 100644
+--- a/assets/i18n/zh-TW/toasts.ftl
++++ b/assets/i18n/zh-TW/toasts.ftl
+@@ -55,6 +55,10 @@ toast-queue-removed-track = 已從播放佇列中移除 { $name }
+ toast-queue-removed-tracks = 已從播放佇列中移除 { $count } 首歌曲
+ toast-sleep-ended = 睡眠計時器已結束
+ toast-radio-failed = 無法開啟 { $name } 的電台
++toast-reposted = 已轉發給你的追蹤者
++toast-repost-removed = 已取消轉發
++toast-repost-failed = 無法變更轉發
++toast-comment-delete-failed = 無法刪除留言
+ toast-similar-failed = 找不到與 { $name } 相似的歌曲
+ toast-open-failed = 無法開啟 { $name }
+ toast-open-unsupported = { $name } 不是 Sonora 可以播放的音訊檔案
+@@ -71,6 +75,8 @@ toast-restore-failed = { $name } 無法重新登入，Sonora 已在沒有它的
+ toast-session-invalidated = 你的 { $name } 工作階段已失效
+ toast-sign-in = 登入
+ toast-track-unplayable = { $name } 無法播放
++toast-track-unavailable = { $name } 無法串流播放
++toast-nothing-available = 這些歌曲都無法串流播放
+ toast-playback-stopped = 連續多首歌曲無法播放，播放已停止
+ toast-track-timed-out = { $name } 逾時。請檢查網路連線
+ toast-playback-timed-out = 連續多首歌曲無法播放，播放已停止。最後一首逾時了，請檢查網路連線
+@@ -132,8 +138,14 @@ toast-jam-ended = Jam 已結束
+ toast-jam-left = 你已退出 Jam
+ toast-jam-leave-failed = 無法結束或退出 Jam。
+ toast-session-needs-provider = 登入一個串流服務即可發起一起聽。
++toast-session-join-needs-provider = 登入一個串流服務即可加入一起聽。
+ toast-session-not-found = 沒有使用該代碼的一起聽。
+ toast-session-provider = 此一起聽從 { $name } 播放。登入 { $name } 即可加入。
++toast-session-not-here = 此服務上沒有 { $name }。這裡會暫停播放，直到一起聽換到下一首。
++toast-session-lookup-failed = 無法在此服務上搜尋 { $name }。這裡會暫停播放，直到一起聽換到下一首。
++toast-session-clean-only = 此服務上只有 { $name } 的乾淨版，所以這裡播放的是乾淨版。
++toast-session-track-failed = { $name } 無法在這裡播放。一起聽會停在這首歌，這裡會從下一首繼續播放。
++toast-session-unsupported = 這個一起聽的成員使用不同的串流服務。請更新 Sonora 後再加入。
+ toast-session-full = 該一起聽已滿員。
+ toast-session-rate-limited = 錯誤代碼次數過多。請幾分鐘後重試。
+ toast-session-too-many = 你的網路發起的一起聽已達上限。結束一個後才能發起新的。
+-- 
+2.47.1.windows.2
+

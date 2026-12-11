@@ -75,7 +75,7 @@ Some deliberate limits:
 
 ## Other features
 
-Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics, song credits, a 10-band equalizer, preloading the next song, and linking to desktop Sonora to carry on playing.
+Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics, song credits, a 10-band equalizer, preloading the next song, and linking to desktop Sonora to carry on playing. The computer needs to run Sonora with the [desktop extras](#desktop-extras).
 
 The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 
@@ -86,6 +86,23 @@ The app checks for new versions: automatically when it opens (at most once a day
 The **Artists** page lists every artist of the current source. When the source includes YouTube Music or Deezer, it also lists the artists your account subscribes to or follows there, and opening one shows their page on that service. Albums saved in your Deezer account come after its playlists. Pull down on any page to reload it: library pages sync the current source again, and the home page reloads each service's recommendations.
 
 If a stream breaks off midway, the app asks again and carries on from where it stopped, and only shows an error if that fails too. Likes and "finished listening" reports that could not reach a service because of the network are kept and sent later.
+
+## Desktop extras
+
+The official desktop Sonora cannot link with this phone app. [`desktop-extras/`](desktop-extras/) holds the changes to add to the official desktop app, and a script that installs them:
+
+- linking with the phone app over the local network (a pairing code, "Play on the phone", bringing what another device plays back to the computer)
+- letting the phone read the computer's likes and recent plays, and like a song by its link
+- moving the Spotify song playing on the phone to the computer
+- completing the desktop app's Traditional Chinese
+
+Sonora has no plugin system, so the script downloads the official source, applies these changes and builds it on your computer. In the `desktop-extras` folder, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
+```
+
+It needs Git, Rust and the C++ tools of Visual Studio Build Tools, and the first build takes 10 to 20 minutes. See [desktop-extras/README.md](desktop-extras/README.md) for the whole guide.
 
 ## Install
 

@@ -1,0 +1,764 @@
+From a3d9617af6ace9708da892c548d71a36dfe98582 Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:55:19 +0800
+Subject: [PATCH 2/5] feat: link Sonora with the phone app over the local
+ network
+
+Phones are answered on port 47855 with the same one-line commands the
+command line sends, behind a pairing code that is made on first use and
+kept in the data folder. Wrong codes are slowed and, after five, refused
+for a minute; a phone that asks on the network is told only the
+computer's name.
+
+Settings > Playback shows the code and the address, and `sonora link`
+prints them. A new `here` playback command brings what another device
+of the account plays into this Sonora, which the phone uses to hand a
+Spotify song back. The devices menu gains "Play on the phone", which
+reaches a phone that has the app open.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ Cargo.lock                                    |   1 +
+ assets/i18n/en-US/player.ftl                  |   1 +
+ assets/i18n/en-US/settings.ftl                |   7 +
+ assets/i18n/en-US/toasts.ftl                  |   1 +
+ crates/cli/src/args.rs                        |   3 +
+ crates/cli/src/commands.rs                    |   5 +
+ crates/cli/src/run.rs                         |   2 +
+ crates/sonora/src/link.rs                     | 231 ++++++++++++++++++
+ crates/sonora/src/main.rs                     |   4 +
+ crates/state/Cargo.toml                       |   1 +
+ crates/state/src/control.rs                   |  11 +
+ crates/state/src/lib.rs                       |   1 +
+ crates/state/src/phone.rs                     | 107 ++++++++
+ crates/views/src/chrome/sessions_button.rs    |  17 +-
+ crates/views/src/screens/settings/mod.rs      |  12 +
+ crates/views/src/screens/settings/phone.rs    |  70 ++++++
+ crates/views/src/screens/settings/playback.rs |   1 +
+ 17 files changed, 473 insertions(+), 2 deletions(-)
+ create mode 100644 crates/sonora/src/link.rs
+ create mode 100644 crates/state/src/phone.rs
+ create mode 100644 crates/views/src/screens/settings/phone.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index e0848fc3..e519a89d 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -7592,6 +7592,7 @@ dependencies = [
+  "embed",
+  "fastrand",
+  "futures",
++ "getrandom 0.3.4",
+  "gpui",
+  "i18n",
+  "icons",
+diff --git a/assets/i18n/en-US/player.ftl b/assets/i18n/en-US/player.ftl
+index 35ae62f1..c123fc65 100644
+--- a/assets/i18n/en-US/player.ftl
++++ b/assets/i18n/en-US/player.ftl
+@@ -63,6 +63,7 @@ devices-jam-invite-join = Join
+ player-sessions = Sessions
+ devices-spotify-jams = Spotify Jams
+ devices-session-start = Start a Session
++devices-phone-push = Play on the phone
+ devices-session-join = Join a Session…
+ devices-session-join-title = Join a Session
+ devices-session-join-detail = Enter the code a friend shared with you
+diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
+index 3e881e1f..655c9c07 100644
+--- a/assets/i18n/en-US/settings.ftl
++++ b/assets/i18n/en-US/settings.ftl
+@@ -475,6 +475,13 @@ settings-group-sessions = Sessions
+ settings-sessions-button = Show the Sessions button
+ settings-sessions-official = Use the official Sonora Sessions server
+ settings-sessions-server-hint = wss://sessions.example.com
++settings-group-phone = Phone
++settings-phone-code = Pairing code
++settings-phone-code-detail = Type this code into the Sonora phone app to let it control this computer and move playback between the two. Keep it to yourself.
++settings-phone-pair = Start pairing
++settings-phone-address = Address
++settings-phone-address-detail = The phone finds this on its own when both are on the same network. Type it in if it does not.
++settings-phone-no-network = Not on a network
+ settings-adaptive-menu = Adaptive context menu
+ settings-adaptive-menu-detail = Leaves out entries the row already shows, such as the album or the artist
+ settings-accounts = Streaming services
+diff --git a/assets/i18n/en-US/toasts.ftl b/assets/i18n/en-US/toasts.ftl
+index 3da86d5c..bcccf649 100644
+--- a/assets/i18n/en-US/toasts.ftl
++++ b/assets/i18n/en-US/toasts.ftl
+@@ -276,3 +276,4 @@ toast-sample-lasting = This one stays until you close it
+ toast-sample-burst = Toast number { $name }
+ toast-scrobble-key-refused = { $name } refused your API key
+ toast-scrobble-key-refused-note = Since 1 December 2026, Last.fm only accepts Last.fm Pro accounts.
++toast-phone-away = Open Sonora on the phone first
+diff --git a/crates/cli/src/args.rs b/crates/cli/src/args.rs
+index 2811c64e..3adb3c4b 100644
+--- a/crates/cli/src/args.rs
++++ b/crates/cli/src/args.rs
+@@ -182,6 +182,8 @@ enum Sub {
+     },
+     /// Print the completion script for a shell.
+     Completions { shell: Shell },
++    /// Print the code and address the Sonora phone app needs to reach this computer.
++    Link,
+ }
+ 
+ /// Edits of the listener's playlists, available under `sonora playlist`.
+@@ -427,6 +429,7 @@ fn into_command(args: Args, line: &mut Command) -> Result<CommandType, clap::Err
+             Some(SessionSub::Leave) => SessionCommand::Leave,
+         }),
+         Sub::Completions { shell } => return Ok(CommandType::Local(Local::Completions(shell))),
++        Sub::Link => return Ok(CommandType::Local(Local::Link)),
+     };
+     Ok(CommandType::Remote(request, format))
+ }
+diff --git a/crates/cli/src/commands.rs b/crates/cli/src/commands.rs
+index f5a38672..6bbdfde3 100644
+--- a/crates/cli/src/commands.rs
++++ b/crates/cli/src/commands.rs
+@@ -27,6 +27,8 @@ pub enum Format {
+ pub enum Local {
+     /// Prints the completion script for a shell. Stands for `sonora completions <shell>`
+     Completions(Shell),
++    /// Prints the code and address a phone needs to reach this Sonora. Stands for `sonora link`
++    Link,
+ }
+ 
+ /// CLI commands that need to sent request to the running `Sonora` application
+@@ -135,6 +137,9 @@ pub enum PlaybackCommand {
+     SeekTime(Time),
+     /// Returns current track's information. Stands for `sonora current`
+     CurrentTrack,
++    /// Brings what another device of the account plays into this Sonora, from where it is
++    /// there. Sent by the phone app; fails when nothing plays elsewhere.
++    Here,
+     /// Returns or sets volume in order to `Switch`. Stands for `sonora volume < +/-N|N >`
+     Volume(Option<Level>),
+     /// Returns or sets playback mute. Stands for `sonora mute [on|off|toggle]`
+diff --git a/crates/cli/src/run.rs b/crates/cli/src/run.rs
+index 19c806ed..44bb9114 100644
+--- a/crates/cli/src/run.rs
++++ b/crates/cli/src/run.rs
+@@ -18,6 +18,8 @@ const PLAYLISTS: [&str; 3] = ["id", "name", "visibility"];
+ pub fn local(local: Local) -> ExitCode {
+     match local {
+         Local::Completions(shell) => args::completions(shell),
++        // Answered by the app itself, which keeps the code.
++        Local::Link => {}
+     }
+     ExitCode::SUCCESS
+ }
+diff --git a/crates/sonora/src/link.rs b/crates/sonora/src/link.rs
+new file mode 100644
+index 00000000..bf22b7ae
+--- /dev/null
++++ b/crates/sonora/src/link.rs
+@@ -0,0 +1,231 @@
++//! Lets the listener's phone reach this Sonora over the local network. It speaks the same
++//! one-line commands the command line sends, behind a code only the two of them know, and
++//! stays shut until `sonora link` has made that code.
++
++use std::io::{BufRead as _, BufReader, Read as _, Write as _};
++use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
++use std::process::ExitCode;
++use std::sync::Mutex;
++use std::thread;
++use std::time::{Duration, Instant};
++
++use cli::commands::{Request, Watch};
++use cli::wire::{self, Failure, Reply};
++use tokio::sync::mpsc::{self, UnboundedSender};
++use tokio::sync::oneshot;
++
++use crate::single::Asked;
++
++use state::phone::{self, PORT};
++/// What a phone says first, followed by the code.
++const HELLO: &str = "sonora-link 1 ";
++/// What a phone broadcasts to find a Sonora, and what one answers with ahead of its name.
++/// What a phone says in place of a command to be told when this computer pushes to it.
++const WAIT: &str = "wait";
++const ASK: &[u8] = b"sonora-link?";
++const ANSWER: &str = "sonora-link ";
++/// How long a connection has to say who it is and what it wants.
++const PATIENCE: Duration = Duration::from_secs(5);
++/// This many wrong codes in a row shut the door for a while, so the code cannot be guessed.
++const TRIES: u32 = 5;
++const SHUT: Duration = Duration::from_secs(60);
++
++struct Door {
++    wrong: u32,
++    shut_until: Option<Instant>,
++}
++
++static DOOR: Mutex<Door> = Mutex::new(Door {
++    wrong: 0,
++    shut_until: None,
++});
++
++/// `sonora link`: prints what the phone is to be told, making the code on the first call.
++pub fn show() -> ExitCode {
++    let Some(code) = state::phone::code_or_new() else {
++        eprintln!("sonora: cannot keep the link code");
++        return ExitCode::FAILURE;
++    };
++    println!("code: {code}");
++    if let Some(address) = state::phone::address() {
++        println!("address: {address}");
++    }
++    println!("port: {PORT}");
++    ExitCode::SUCCESS
++}
++
++/// Waits for a code to exist, then answers phones for as long as Sonora runs.
++pub fn start(commands: UnboundedSender<Asked>) {
++    thread::spawn(move || {
++        let code = loop {
++            if commands.is_closed() {
++                return;
++            }
++            match state::phone::code() {
++                Some(code) => break code,
++                None => thread::sleep(Duration::from_secs(5)),
++            }
++        };
++        let listener = match TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)) {
++            Ok(listener) => listener,
++            Err(error) => {
++                log::warn!("link: cannot listen on port {PORT}: {error}");
++                return;
++            }
++        };
++        log::info!("link: phones are answered on port {PORT}");
++        thread::spawn(found);
++        for connection in listener.incoming() {
++            if commands.is_closed() {
++                break;
++            }
++            let Ok(connection) = connection else {
++                continue;
++            };
++            let (code, commands) = (code.clone(), commands.clone());
++            thread::spawn(move || serve(&connection, &code, &commands));
++        }
++    });
++}
++
++/// Tells a phone that asks on the local network where this Sonora is. The answer holds only
++/// the computer's name: the code is never sent.
++fn found() {
++    let socket = match UdpSocket::bind((Ipv4Addr::UNSPECIFIED, PORT)) {
++        Ok(socket) => socket,
++        Err(error) => {
++            log::debug!("link: cannot be found by phones: {error}");
++            return;
++        }
++    };
++    let name = std::env::var("COMPUTERNAME")
++        .or_else(|_| std::env::var("HOSTNAME"))
++        .unwrap_or_else(|_| "Sonora".to_owned());
++    let answer = format!("{ANSWER}{name}");
++    let mut asked = [0u8; 64];
++    loop {
++        match socket.recv_from(&mut asked) {
++            Ok((length, from)) if &asked[..length] == ASK => {
++                socket.send_to(answer.as_bytes(), from).ok();
++            }
++            Ok(_) => {}
++            Err(_) => thread::sleep(Duration::from_secs(1)),
++        }
++    }
++}
++
++fn shut() -> bool {
++    let mut door = DOOR.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    match door.shut_until {
++        Some(until) if Instant::now() < until => true,
++        Some(_) => {
++            door.shut_until = None;
++            door.wrong = 0;
++            false
++        }
++        None => false,
++    }
++}
++
++fn judged(right: bool) {
++    let mut door = DOOR.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    if right {
++        door.wrong = 0;
++        return;
++    }
++    door.wrong += 1;
++    if door.wrong >= TRIES {
++        door.shut_until = Some(Instant::now() + SHUT);
++        log::warn!("link: too many wrong codes, phones are refused for a minute");
++    }
++}
++
++/// Compares without stopping at the first difference, so timing tells nothing of the code.
++fn same(offered: &[u8], code: &[u8]) -> bool {
++    offered.len() == code.len()
++        && offered
++            .iter()
++            .zip(code)
++            .fold(0u8, |differing, (a, b)| differing | (a ^ b))
++            == 0
++}
++
++/// Answers one phone: its code first, then one command as the instance socket takes it.
++fn serve(connection: &TcpStream, code: &str, commands: &UnboundedSender<Asked>) {
++    connection.set_read_timeout(Some(PATIENCE)).ok();
++    connection.set_nodelay(true).ok();
++    let mut reader = BufReader::new(connection);
++    let mut hello = String::new();
++    if (&mut reader).take(256).read_line(&mut hello).is_err() {
++        return;
++    }
++    if shut() {
++        (&*connection).write_all(b"locked\n").ok();
++        return;
++    }
++    let offered = hello.trim().strip_prefix(HELLO).unwrap_or_default();
++    let right = same(offered.as_bytes(), code.as_bytes());
++    judged(right);
++    if !right {
++        thread::sleep(Duration::from_secs(1));
++        (&*connection).write_all(b"refused\n").ok();
++        return;
++    }
++    // The command is read as a line first: a phone that only waits to be pushed to says so in
++    // a word and keeps the connection.
++    let mut line = String::new();
++    if (&mut reader).take(1 << 16).read_line(&mut line).is_err() {
++        return;
++    }
++    if line.trim() == WAIT {
++        return wait(connection);
++    }
++    let reply = match wire::receive::<Request>(&mut line.as_bytes()) {
++        Ok(Request::Watch(watch)) => return follow(connection, watch, commands),
++        Ok(request) => {
++            let (reply, answered) = oneshot::channel();
++            if commands.send(Asked::Once(request, reply)).is_err() {
++                return;
++            }
++            match answered.blocking_recv() {
++                Ok(reply) => reply,
++                Err(_) => return,
++            }
++        }
++        Err(wire::Error::Version(_)) => Reply::Failed(Failure::Version(wire::VERSION)),
++        Err(error) => {
++            log::debug!("link: cannot read a command: {error}");
++            Reply::Failed(Failure::Malformed)
++        }
++    };
++    if let Err(error) = wire::send(&mut &*connection, &reply) {
++        log::debug!("link: cannot answer a phone: {error}");
++    }
++}
++
++/// Keeps a phone that has the app open told of every push, with a word in between so a phone
++/// that went away is noticed.
++fn wait(connection: &TcpStream) {
++    let _waiting = phone::Waiting::begin();
++    let mut seen = phone::pushes();
++    loop {
++        let now = phone::pushed(seen, Duration::from_secs(10));
++        let word: &[u8] = if now > seen { b"push\n" } else { b"ping\n" };
++        seen = now;
++        if (&*connection).write_all(word).is_err() {
++            return;
++        }
++    }
++}
++
++fn follow(connection: &TcpStream, watch: Watch, commands: &UnboundedSender<Asked>) {
++    let (sink, mut replies) = mpsc::unbounded_channel();
++    if commands.send(Asked::Watch(watch, sink)).is_err() {
++        return;
++    }
++    while let Some(reply) = replies.blocking_recv() {
++        if wire::send(&mut &*connection, &reply).is_err() {
++            return;
++        }
++    }
++}
+diff --git a/crates/sonora/src/main.rs b/crates/sonora/src/main.rs
+index 982d76d4..3a2a3f15 100644
+--- a/crates/sonora/src/main.rs
++++ b/crates/sonora/src/main.rs
+@@ -10,6 +10,7 @@ mod dock;
+ #[cfg(target_os = "macos")]
+ mod gestures;
+ mod http;
++mod link;
+ mod logging;
+ mod memory;
+ mod single;
+@@ -86,6 +87,7 @@ fn main() -> ExitCode {
+     }
+     let args = match command {
+         Ok(CommandType::Launch(items)) => items,
++        Ok(CommandType::Local(cli::commands::Local::Link)) => return link::show(),
+         Ok(CommandType::Local(local)) => return cli::local(local),
+         Ok(CommandType::Remote(request, format)) => {
+             return match single::connect(request.streams()) {
+@@ -99,11 +101,13 @@ fn main() -> ExitCode {
+ 
+     let (sender, mut links) = tokio::sync::mpsc::unbounded_channel::<Vec<String>>();
+     let (asked, mut commands) = tokio::sync::mpsc::unbounded_channel::<single::Asked>();
++    let phones = asked.clone();
+     let _socket = match single::claim(&args, sender.clone(), asked) {
+         single::Instance::First(socket) => socket,
+         single::Instance::Running => return ExitCode::SUCCESS,
+         single::Instance::Failed => exit(1),
+     };
++    link::start(phones);
+     // Only the instance that owns the socket may replace Sonora, never a hand-off to one that runs.
+     if state::start_staged(!args.is_empty()) {
+         return ExitCode::SUCCESS;
+diff --git a/crates/state/Cargo.toml b/crates/state/Cargo.toml
+index c517fb59..f3659cf3 100644
+--- a/crates/state/Cargo.toml
++++ b/crates/state/Cargo.toml
+@@ -13,6 +13,7 @@ base64.workspace = true
+ dirs.workspace = true
+ discord-rich-presence.workspace = true
+ fastrand.workspace = true
++getrandom = "0.3.4"
+ futures.workspace = true
+ gpui.workspace = true
+ i18n.workspace = true
+diff --git a/crates/state/src/control.rs b/crates/state/src/control.rs
+index 0ec5916e..a0fe37b2 100644
+--- a/crates/state/src/control.rs
++++ b/crates/state/src/control.rs
+@@ -189,6 +189,15 @@ impl Control {
+         cx: &mut Context<Self>,
+     ) {
+         let answer = match request {
++            Request::Playback(PlaybackCommand::Here) => {
++                let devices = Sonora::global(cx).devices.clone();
++                if devices.read(cx).steered().is_some() {
++                    devices.update(cx, |devices, cx| devices.take_back(cx));
++                    Reply::Done
++                } else {
++                    Reply::Failed(Failure::NoCurrentTrack)
++                }
++            }
+             Request::Playback(command) => self
+                 .playback
+                 .update(cx, |playback, cx| play(playback, command, cx)),
+@@ -914,6 +923,8 @@ fn play(playback: &mut Playback, command: PlaybackCommand, cx: &mut Context<Play
+     match command {
+         PlaybackCommand::Play => playback.resume(cx),
+         PlaybackCommand::Pause => playback.pause(cx),
++        // carried out before the player is borrowed, since it starts the player itself
++        PlaybackCommand::Here => {}
+         PlaybackCommand::Toggle => playback.toggle_play(cx),
+         PlaybackCommand::Next => playback.next(cx),
+         PlaybackCommand::Previous => playback.previous(cx),
+diff --git a/crates/state/src/lib.rs b/crates/state/src/lib.rs
+index 16a2157e..ce9eadac 100644
+--- a/crates/state/src/lib.rs
++++ b/crates/state/src/lib.rs
+@@ -30,6 +30,7 @@ mod outline;
+ mod outputs;
+ mod overload;
+ mod panels;
++pub mod phone;
+ mod pins;
+ mod playback;
+ mod playlist_pages;
+diff --git a/crates/state/src/phone.rs b/crates/state/src/phone.rs
+new file mode 100644
+index 00000000..5597b367
+--- /dev/null
++++ b/crates/state/src/phone.rs
+@@ -0,0 +1,107 @@
++//! What the Sonora phone app is told to reach this computer: a code only the two of them
++//! know, kept in the data folder, and the address this computer has on the local network.
++
++use std::net::{IpAddr, Ipv4Addr, UdpSocket};
++use std::path::PathBuf;
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::{Condvar, Mutex};
++use std::time::Duration;
++
++/// The port phones are answered on.
++pub const PORT: u16 = 47855;
++/// Letters and digits that are not mistaken for one another when read off a screen.
++const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
++const LENGTH: usize = 8;
++
++/// The code once it has been read, so a page that shows it does not read the file each frame.
++static KEPT: Mutex<Option<String>> = Mutex::new(None);
++
++fn file() -> PathBuf {
++    dirs::data_local_dir()
++        .unwrap_or_else(std::env::temp_dir)
++        .join("sonora")
++        .join("link.code")
++}
++
++/// The code phones pair with, or `None` while none has been made.
++pub fn code() -> Option<String> {
++    let mut kept = KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    if kept.is_none() {
++        let read = std::fs::read_to_string(file()).ok()?;
++        let read = read.trim();
++        if read.len() != LENGTH || !read.bytes().all(|letter| ALPHABET.contains(&letter)) {
++            return None;
++        }
++        *kept = Some(read.to_owned());
++    }
++    kept.clone()
++}
++
++/// The code phones pair with, made now when there is none yet.
++pub fn code_or_new() -> Option<String> {
++    code().or_else(|| {
++        let mut random = [0u8; LENGTH];
++        getrandom::fill(&mut random).ok()?;
++        let made: String = random
++            .iter()
++            .map(|byte| ALPHABET[usize::from(byte & 31)] as char)
++            .collect();
++        let path = file();
++        std::fs::create_dir_all(path.parent()?).ok()?;
++        std::fs::write(path, &made).ok()?;
++        code()
++    })
++}
++
++/// The address this computer has on the network it reaches others through. Nothing is sent.
++pub fn address() -> Option<IpAddr> {
++    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
++    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
++    socket.local_addr().ok().map(|address| address.ip())
++}
++
++/// How many times this computer has asked the phone to go on with what plays here.
++static PUSHES: Mutex<u64> = Mutex::new(0);
++static PUSHED: Condvar = Condvar::new();
++/// The phones that wait for such a push right now: the app is open in front on them.
++static WAITING: AtomicUsize = AtomicUsize::new(0);
++
++/// A phone that waits for pushes, counted for as long as this lives.
++pub struct Waiting(());
++
++impl Waiting {
++    pub fn begin() -> Self {
++        WAITING.fetch_add(1, Ordering::SeqCst);
++        Self(())
++    }
++}
++
++impl Drop for Waiting {
++    fn drop(&mut self) {
++        WAITING.fetch_sub(1, Ordering::SeqCst);
++    }
++}
++
++/// Asks every waiting phone to go on with what plays here. `false` when no phone waits.
++pub fn push() -> bool {
++    if WAITING.load(Ordering::SeqCst) == 0 {
++        return false;
++    }
++    *PUSHES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) += 1;
++    PUSHED.notify_all();
++    true
++}
++
++/// The count of pushes so far, for a phone to wait past.
++pub fn pushes() -> u64 {
++    *PUSHES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
++}
++
++/// Waits for a push after the `seen` ones, for `patience` at most, and gives the count then.
++pub fn pushed(seen: u64, patience: Duration) -> u64 {
++    let pushes = PUSHES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    let (pushes, _) = PUSHED
++        .wait_timeout_while(pushes, patience, |pushes| *pushes <= seen)
++        .unwrap_or_else(|poisoned| poisoned.into_inner());
++    *pushes
++}
+diff --git a/crates/views/src/chrome/sessions_button.rs b/crates/views/src/chrome/sessions_button.rs
+index 0ffc4cf9..9c1811d1 100644
+--- a/crates/views/src/chrome/sessions_button.rs
++++ b/crates/views/src/chrome/sessions_button.rs
+@@ -3,7 +3,7 @@ use gpui::{App, Context, Entity, SharedString, Window, div};
+ use i18n::t;
+ use input::ShowMembers;
+ use music::connect::{DeviceKind, Elsewhere};
+-use state::{Devices, Listening, Sonora};
++use state::{Devices, Listening, Outcome, Sonora, Toast, Toasts};
+ use ui::{ActiveTheme as _, Menu, MenuItem, Picker, Popovers, Spin, Spinner, SubmenuState, Text};
+ 
+ use crate::chrome::jam;
+@@ -251,7 +251,7 @@ impl Render for SessionsButton {
+         let state = self.devices.read(cx);
+         let connect = state.available();
+         let listening = self.listening.read(cx);
+-        if !connect && !listening.available(cx) {
++        if !connect && !listening.available(cx) && state::phone::code().is_none() {
+             return div().into_any_element();
+         }
+ 
+@@ -276,6 +276,19 @@ impl Render for SessionsButton {
+         }
+         items.extend(self.members_item(window, cx));
+         items.extend(self.session_items(cx));
++        // with a phone paired, what plays here can be sent on to it
++        if state::phone::code().is_some() {
++            items.push(MenuItem::separator("phone-separator"));
++            items.push(
++                MenuItem::new("phone-push", t!("devices-phone-push"))
++                    .icon("icons/smartphone.svg")
++                    .on_click(|_, _, cx| {
++                        if !state::phone::push() {
++                            Toasts::post(Toast::new(Outcome::Warning, "toast-phone-away"), cx);
++                        }
++                    }),
++            );
++        }
+         // an accent dot over the icon says a session or a Jam is under way, or that playback is on
+         // another device
+         let busy = together || state.jam().is_some_and(|_| connect) || elsewhere.is_some();
+diff --git a/crates/views/src/screens/settings/mod.rs b/crates/views/src/screens/settings/mod.rs
+index ac9f66cc..d3ced6a6 100644
+--- a/crates/views/src/screens/settings/mod.rs
++++ b/crates/views/src/screens/settings/mod.rs
+@@ -40,6 +40,7 @@ mod keybinds;
+ mod layout;
+ mod lyrics;
+ mod now_playing;
++mod phone;
+ mod playback;
+ mod player_bar;
+ mod preview;
+@@ -153,6 +154,10 @@ enum Slot {
+     SessionsButton,
+     SessionsOfficial,
+     SessionsServer,
++    /// The code the Sonora phone app pairs with.
++    PhoneCode,
++    /// The address the phone app finds this computer at.
++    PhoneAddress,
+     /// The Discord status drawn as Discord shows it, changed by clicking its parts.
+     Discord,
+     /// The status's choices the card cannot show, as chips under it.
+@@ -1302,6 +1307,11 @@ impl SettingsView {
+             Slot::SessionsButton => (t!("settings-sessions-button"), SharedString::default()),
+             Slot::SessionsOfficial => (t!("settings-sessions-official"), SharedString::default()),
+             Slot::SessionsServer => (t!("common-server-address"), SharedString::default()),
++            Slot::PhoneCode => (t!("settings-phone-code"), t!("settings-phone-code-detail")),
++            Slot::PhoneAddress => (
++                t!("settings-phone-address"),
++                t!("settings-phone-address-detail"),
++            ),
+             Slot::Discord => (
+                 t!("settings-discord"),
+                 [
+@@ -1452,6 +1462,8 @@ impl SettingsView {
+             Slot::SessionsButton => self.sessions_button_row(cx),
+             Slot::SessionsOfficial => self.sessions_official_row(cx),
+             Slot::SessionsServer => self.sessions_server_row(cx),
++            Slot::PhoneCode => self.phone_code_row(cx),
++            Slot::PhoneAddress => self.phone_address_row(cx),
+             Slot::Discord => self.discord_card(window, cx),
+             Slot::DiscordOptions => self.discord_options(cx),
+             Slot::DiscordCoverOfficial => self.discord_cover_official_row(cx),
+diff --git a/crates/views/src/screens/settings/phone.rs b/crates/views/src/screens/settings/phone.rs
+new file mode 100644
+index 00000000..39ca53c1
+--- /dev/null
++++ b/crates/views/src/screens/settings/phone.rs
+@@ -0,0 +1,70 @@
++use gpui::prelude::*;
++use gpui::{AnyElement, ClipboardItem, Context, SharedString, div};
++use i18n::t;
++use state::phone;
++use ui::{ActiveTheme as _, Button, Label};
++
++use super::Row;
++use super::{Group, SettingsView, Slot};
++
++impl SettingsView {
++    /// The phone group: the code and address the Sonora phone app is paired with. The address
++    /// row stands only once there is a code, since no phone is answered before that.
++    pub(super) fn phone_groups(&self) -> Vec<Group> {
++        let mut slots = vec![Slot::PhoneCode];
++        if phone::code().is_some() {
++            slots.push(Slot::PhoneAddress);
++        }
++        vec![Group::new("settings-group-phone").rows(slots)]
++    }
++
++    /// The pairing code with a button that copies it, or the button that makes one.
++    pub(super) fn phone_code_row(&self, cx: &mut Context<Self>) -> AnyElement {
++        let control = match phone::code() {
++            Some(code) => div()
++                .flex()
++                .items_center()
++                .gap_3()
++                .child(Label::new(SharedString::from(code.clone())).spoken("phone-code"))
++                .child(
++                    Button::new("phone-code-copy")
++                        .label(t!("common-copy"))
++                        .small()
++                        .outline()
++                        .on_click(cx.listener(move |_, _, _, cx| {
++                            cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
++                        })),
++                ),
++            None => div().child(
++                Button::new("phone-code-make")
++                    .label(t!("settings-phone-pair"))
++                    .small()
++                    .outline()
++                    .on_click(cx.listener(|_, _, _, cx| {
++                        phone::code_or_new();
++                        cx.notify();
++                    })),
++            ),
++        };
++        Row::new(t!("settings-phone-code"), control)
++            .detail(t!("settings-phone-code-detail"))
++            .into_any_element()
++    }
++
++    /// Where the phone finds this computer: its address on the local network and the port.
++    pub(super) fn phone_address_row(&self, cx: &mut Context<Self>) -> AnyElement {
++        let theme = cx.theme();
++        let address = phone::address().map_or_else(
++            || t!("settings-phone-no-network"),
++            |address| SharedString::from(format!("{address}:{}", phone::PORT)),
++        );
++        Row::new(
++            t!("settings-phone-address"),
++            Label::new(address)
++                .spoken("phone-address")
++                .text_color(theme.muted_foreground),
++        )
++        .detail(t!("settings-phone-address-detail"))
++        .into_any_element()
++    }
++}
+diff --git a/crates/views/src/screens/settings/playback.rs b/crates/views/src/screens/settings/playback.rs
+index b4285240..73c14f8e 100644
+--- a/crates/views/src/screens/settings/playback.rs
++++ b/crates/views/src/screens/settings/playback.rs
+@@ -64,6 +64,7 @@ impl SettingsView {
+             groups.push(Group::new("settings-group-soloist").rows([Slot::Soloist]));
+         }
+         groups.extend(self.sessions_groups(cx));
++        groups.extend(self.phone_groups());
+         groups.extend(self.connect_groups(cx));
+         groups
+     }
+-- 
+2.47.1.windows.2
+
