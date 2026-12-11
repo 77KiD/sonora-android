@@ -95,8 +95,7 @@ Copy `Sonora-Personal-<version>-release.apk` to the phone and install it over th
 
 ## Storage
 
-Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are managed directly by `ytmusic-rs` in the app's `noBackupFilesDir`, relying on Android's private app directory and the device's storage protection. The APK contains no one's sign-in data, and the Spotify Client ID is not in the source code either.
-
+Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are managed directly by `ytmusic-rs` in the app's `noBackupFilesDir`, relying on Android's private app directory and the device's storage protection. 
 ## Build
 
 You need Java 17, Android SDK 36, the NDK, Rust stable with the ARM64 Android target (plus x86_64 for the emulator), and libclang (used by QuickJS's Android bindgen; set `LIBCLANG_PATH` to the folder holding `libclang.dll`).
