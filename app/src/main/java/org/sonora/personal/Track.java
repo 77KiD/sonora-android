@@ -8,12 +8,14 @@ final class Track {
     final long duration;
     /** When the song joined the provider's library, in milliseconds; 0 when the provider does not say. */
     long added;
-    String key(){return source+":"+id;}
+    /** The song's identity across services, made once: lists are searched and compared by it over and over. */
+    private final String key;
+    String key(){return key;}
     Track(String id, String title, String artist, String album, String source, long duration) {
         this(id,title,artist,album,source,duration,"");
     }
     Track(String id, String title, String artist, String album, String source, long duration,String artwork) {
-        this.id=id==null?"":id; this.title=title==null?"":title; this.artist=artist==null?"":artist; this.album=album==null?"":album; this.source=source; this.duration=duration;this.artwork=artwork==null?"":artwork;
+        this.id=id==null?"":id; this.title=title==null?"":title; this.artist=artist==null?"":artist; this.album=album==null?"":album; this.source=source; this.duration=duration;this.artwork=artwork==null?"":artwork;this.key=source+":"+this.id;
     }
     static Track from(JSONObject o) {
         Track t=new Track(o.optString("id"),o.optString("title"),o.optString("artist"),o.optString("album"),o.optString("source","local"),o.optLong("duration"),o.optString("artwork"));

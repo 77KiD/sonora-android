@@ -40,7 +40,10 @@ final class Offline {
         for(int i=0;i<10;i++)out.append(String.format("%02x",digest[i]));
         return out.toString();
     }
-    private static void tell(){main.post(()->{Runnable told=changed;if(told!=null)told.run();});}
+    /** Says that something changed, once for all that changed in a row: taking a hundred songs off draws the page
+     *  of downloads again once, not a hundred times. */
+    private static void tell(){main.removeCallbacks(TELL);main.post(TELL);}
+    private static final Runnable TELL=()->{Runnable told=changed;if(told!=null)told.run();};
 
     static boolean can(Context context,Track track){return track.source.equals("youtube")||(MediaServer.own(track.source)&&MediaServer.ready(context,track.source));}
     /** The file a server's song was fetched into, or null when it is not kept. */

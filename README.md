@@ -130,7 +130,16 @@ Sonora on the phone and Sonora on a computer on the same network work together: 
 
 **Playback sync** keeps the two together while Sonora is open on the phone: when the computer plays and the phone is silent, the phone's player shows the computer's song, its time and its lyrics (with their romanization), and play, previous, next, the seek bar, like, shuffle and repeat act on the computer. When one of them starts playing the other pauses, so only one sounds. Once the computer pauses, the phone still shows its song, and play carries on with it there.
 
-The **Computer link** menu (at the bottom of the playback device menu, or the card on the streaming services page) turns playback sync on and off, syncs the computer's likes and play history, and unpairs.
+**Favorites stay in step by themselves** once the two are paired: like or unlike a song on either one and the other follows, with nothing to start by hand.
+
+- Liking or unliking a Spotify or YouTube Music song on the phone tells the computer at once; while the computer cannot be reached the change is kept and sent the next time it can.
+- When a song is liked or unliked on the service the computer is using, the phone follows within seconds while Sonora is open on it.
+- The phone only takes out a song the computer still had the last time and no longer has, and at most 10 at a time. A list that is not read in yet, comes back empty or is suddenly far shorter removes nothing on the phone.
+- Local files and songs of other services are not sent to the computer, which could not play them.
+
+The desktop app's sidebar has a **Favorites** page of its own that lists the favorites of every service together, including songs the phone sent for a service the computer is not on; picking a song of another service switches to that service first. On the phone, **Favorites** sits under **Recents** in the side menu.
+
+The **Computer link** menu (at the bottom of the playback device menu, or the card on the streaming services page) turns playback sync on and off, merges the likes and play history both already have in one go (adding only, never removing), and unpairs.
 
 ## Desktop extras
 
@@ -138,6 +147,8 @@ The official desktop Sonora cannot link with this phone app. [`desktop-extras/`]
 
 - linking with the phone app over the local network (a pairing code, "Play on the phone", bringing what another device plays back to the computer)
 - letting the phone read the computer's likes and recent plays, and like a song by its link
+- a Favorites page across services, and favorites kept in step with the phone
+- telling the phone when what plays changes, so the phone need not ask every second
 - moving the Spotify song playing on the phone to the computer
 - completing the desktop app's Traditional Chinese
 

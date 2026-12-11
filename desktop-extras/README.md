@@ -15,6 +15,8 @@ Sonora has no plugin system, so these features cannot be installed into a copy o
 | `patches/0003-…` | **The phone reads the computer's library**: the phone can read the current source's likes and recent plays, and like a song by its link. |
 | `patches/0004-…` | **Spotify hand-over**: moves the Spotify song playing on the phone to the computer. |
 | `patches/0005-…` | **Traditional Chinese for the phone link**: the 9 strings 0002 adds. |
+| `patches/0006-…` | **A Favorites page across services**: a Favorites row in the sidebar lists the favorites of every service and the ones the phone sent (kept in `%LOCALAPPDATA%\sonora\favorites.json`); the phone can add and remove favorites, and is told when the computer's change. |
+| `patches/0007-…` | **Word of what plays**: a waiting phone is told when the song, its state, like, shuffle or repeat change or the position jumps, so it need not ask every second. |
 
 ## What you need first
 
