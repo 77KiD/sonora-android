@@ -118,7 +118,14 @@ final class YouTubeAudio extends MediaDataSource {
             Log.i("Sonora","youtube audio from the vault "+id);
             return new Song(kept,null,gain(loudness),bitrate);
         }
-        JSONObject format=resolve(id,ceiling,opus(quality));
+        JSONObject format;
+        try{format=resolve(id,ceiling,opus(quality));}
+        catch(Exception refused){
+            // No stream url from any client: the song may be served only over SABR, which is fetched whole into the vault.
+            Song song=sabr(id,quality,ceiling,kept,facts);
+            if(song==null)throw refused;
+            return song;
+        }
         long length=format.optLong("length");
         if(length<=0||length>LONGEST)throw new IOException("youtube_stream_length");
         loudness=format.isNull("loudness")?0:format.optDouble("loudness",0);
@@ -126,6 +133,30 @@ final class YouTubeAudio extends MediaDataSource {
             new JSONObject().put("loudness",loudness).put("bitrate",format.optInt("bitrate")).put("itag",format.optInt("itag")).put("ceiling",ceiling).put("opus",opus(quality)).put("rank",rank(quality)).toString());
         Log.i("Sonora","youtube audio "+id+" itag "+format.optInt("itag")+" "+format.optString("codec")+" "+format.optInt("bitrate")+"bps "+length+" bytes");
         return new Song(null,stream,gain(loudness),format.optInt("bitrate"));
+    }
+    /** A song YouTube serves only over its server adaptive bitrate protocol: the native library fetches it whole and writes it
+     *  where the vault keeps songs, so it plays as a kept one. Null when that fails too. */
+    private static Song sabr(String id,String quality,int ceiling,File kept,File facts){
+        JSONObject data;
+        try{data=new JSONObject().put("id",id).put("opus",opus(quality)).put("path",kept.getPath());if(ceiling>0)data.put("ceiling",ceiling);}
+        catch(Exception e){return null;}
+        JSONObject format;
+        try{format=NativeBridge.INSTANCE.call("yt_sabr",data);}
+        catch(Exception guest){
+            long session=YouTubeAccount.live;
+            if(session==0){Log.w("Sonora","youtube sabr failed for "+id+": "+guest.getMessage());return null;}
+            try{format=NativeBridge.INSTANCE.call("yt_sabr",data.put("session",session));}
+            catch(Exception signed){Log.w("Sonora","youtube sabr failed for "+id+": "+signed.getMessage());return null;}
+        }
+        if(!kept.isFile()||kept.length()==0)return null;
+        double loudness=format.isNull("loudness")?0:format.optDouble("loudness",0);
+        try(FileOutputStream out=new FileOutputStream(facts)){
+            out.write(new JSONObject().put("loudness",loudness).put("bitrate",format.optInt("bitrate")).put("itag",format.optInt("itag"))
+                .put("ceiling",ceiling).put("opus",opus(quality)).put("rank",rank(quality)).put("sabr",true).toString().getBytes("UTF-8"));
+        }catch(Exception e){Log.w("Sonora","youtube sabr facts not kept: "+e);}
+        trim(kept.getParentFile());
+        Log.i("Sonora","youtube audio over sabr "+id+" itag "+format.optInt("itag")+" "+format.optString("codec")+" "+format.optInt("bitrate")+"bps "+kept.length()+" bytes");
+        return new Song(kept,null,gain(loudness),format.optInt("bitrate"));
     }
     private static JSONObject resolve(String id,int ceiling,boolean opus)throws Exception{
         JSONObject data=new JSONObject().put("id",id).put("opus",opus);if(ceiling>0)data.put("ceiling",ceiling);

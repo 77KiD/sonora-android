@@ -106,7 +106,7 @@ impl YtMusic {
     /// The proof-of-origin token the signed-in client puts on the stream url of `video_id`,
     /// bound as [`stream_binding`](YtMusic::stream_binding) says. Empty when the binding cannot
     /// be worked out, since a token for the wrong identity is worse than none.
-    async fn po_token(&self, video_id: &str) -> String {
+    pub(crate) async fn po_token(&self, video_id: &str) -> String {
         let Some(binding) = self.stream_binding(video_id).await else {
             log::warn!("potoken: no session binding, the stream goes out without a token");
             return String::new();
@@ -433,6 +433,47 @@ impl YtMusic {
             Choice::Premium => self.solver_soon().await?,
             _ => self.solver().await?,
         };
+        let response = self.ciphered_player(video_id, client, &solver).await?;
+        let audio: Vec<Ciphered> = playable(&response, video_id)?
+            .iter()
+            .filter_map(ciphered)
+            .collect();
+        log::debug!(
+            "player: {} offers {video_id} as {}",
+            client.name(),
+            offered(audio.iter().map(|format| (format.itag, format.bitrate)))
+        );
+        let chosen = match choice {
+            Choice::Itag(itag) => audio
+                .into_iter()
+                .find(|format| format.itag == itag)
+                .with_context(|| format!("itag {itag} is no longer offered for {video_id}"))?,
+            Choice::Premium => {
+                let premium = audio
+                    .into_iter()
+                    .filter(|format| PREMIUM.contains(&format.itag))
+                    .collect();
+                choose(premium, None, |format| (&format.mime, format.bitrate))
+                    .with_context(|| format!("{} offers no premium stream", client.name()))?
+            }
+            Choice::Within(ceiling) => {
+                choose(audio, ceiling, |format| (&format.mime, format.bitrate))
+                    .with_context(|| format!("no addressable audio stream for {video_id}"))?
+            }
+        };
+        Ok((chosen, solver, response))
+    }
+
+    /// The player response `client` gives for `video_id`, asked with the signature timestamp of
+    /// `solver` so the urls in it decipher with that player. The signed-in client is asked with
+    /// the session's cookies and every other client as a guest; the embedded player is asked as
+    /// the visitor its embed page was served to.
+    pub(crate) async fn ciphered_player(
+        &self,
+        video_id: &str,
+        client: Client,
+        solver: &crate::deobf::Solver,
+    ) -> Result<Value> {
         log::debug!(
             "player: asking {} for {video_id}, player {} sts {}",
             client.name(),
@@ -463,37 +504,8 @@ impl YtMusic {
             }
         }
         let signed_in = client == Client::Music;
-        let response = self
-            .execute_visiting("player", client, payload, signed_in, visitor.as_deref())
-            .await?;
-        let audio: Vec<Ciphered> = playable(&response, video_id)?
-            .iter()
-            .filter_map(ciphered)
-            .collect();
-        log::debug!(
-            "player: {} offers {video_id} as {}",
-            client.name(),
-            offered(audio.iter().map(|format| (format.itag, format.bitrate)))
-        );
-        let chosen = match choice {
-            Choice::Itag(itag) => audio
-                .into_iter()
-                .find(|format| format.itag == itag)
-                .with_context(|| format!("itag {itag} is no longer offered for {video_id}"))?,
-            Choice::Premium => {
-                let premium = audio
-                    .into_iter()
-                    .filter(|format| PREMIUM.contains(&format.itag))
-                    .collect();
-                choose(premium, None, |format| (&format.mime, format.bitrate))
-                    .with_context(|| format!("{} offers no premium stream", client.name()))?
-            }
-            Choice::Within(ceiling) => {
-                choose(audio, ceiling, |format| (&format.mime, format.bitrate))
-                    .with_context(|| format!("no addressable audio stream for {video_id}"))?
-            }
-        };
-        Ok((chosen, solver, response))
+        self.execute_visiting("player", client, payload, signed_in, visitor.as_deref())
+            .await
     }
 
     /// The player response `client` gives a guest for `video_id`. A response that wants a
@@ -756,13 +768,13 @@ fn with_pot(url: &str, token: &str) -> String {
     parsed.to_string()
 }
 
-fn param(url: &reqwest::Url, key: &str) -> Option<String> {
+pub(crate) fn param(url: &reqwest::Url, key: &str) -> Option<String> {
     url.query_pairs()
         .find(|(name, _)| name == key)
         .map(|(_, value)| value.into_owned())
 }
 
-fn set_params(url: &mut reqwest::Url, changes: &[(&str, &str)]) {
+pub(crate) fn set_params(url: &mut reqwest::Url, changes: &[(&str, &str)]) {
     let existing: Vec<(String, String)> = url
         .query_pairs()
         .map(|(name, value)| (name.into_owned(), value.into_owned()))
@@ -837,7 +849,7 @@ fn describe(format: &AudioFormat, bytes: usize) -> String {
 /// wins over every other codec when there is any. Among the candidates it takes the highest
 /// bitrate at or below `ceiling`, or the lowest of them when all are above it, and simply the
 /// highest when there is no ceiling.
-fn choose<T>(formats: Vec<T>, ceiling: Option<u32>, key: impl Fn(&T) -> (&str, u32)) -> Option<T> {
+pub(crate) fn choose<T>(formats: Vec<T>, ceiling: Option<u32>, key: impl Fn(&T) -> (&str, u32)) -> Option<T> {
     let opus = PREFER_OPUS.load(std::sync::atomic::Ordering::Relaxed)
         && formats
             .iter()
@@ -867,7 +879,7 @@ fn offered(formats: impl Iterator<Item = (u32, u32)>) -> String {
         .join(" ")
 }
 
-fn playability(response: &Value) -> Playability {
+pub(crate) fn playability(response: &Value) -> Playability {
     let status = response
         .get("playabilityStatus")
         .cloned()
