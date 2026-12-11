@@ -298,6 +298,22 @@ final class WebMusic {
             if(found.isEmpty())deezerGather(gateway(context,"song.getListByAlbum",new JSONObject().put("alb_id",id.substring(6)).put("nb",500)).optJSONArray("data"),found);
             return found;
         }
+        // A list Deezer makes for the listener, such as a daily mix, opens the same way under its own name.
+        if(id.startsWith(DEEZER_SMART)){
+            JSONObject songs=gateway(context,"deezer.pageSmartTracklist",new JSONObject().put("SMARTTRACKLIST_ID",id.substring(DEEZER_SMART.length())).put("start",0).put("nb",2000)).optJSONObject("SONGS");
+            deezerGather(songs==null?null:songs.optJSONArray("data"),found);return found;
+        }
+        // A Flow is dealt a dozen songs at a time and never the same way twice: it is asked a few times and
+        // the songs dealt more than once are kept once.
+        if(id.startsWith(DEEZER_FLOW)){
+            String config=id.substring(DEEZER_FLOW.length()),who=deezerWho(context)[0];Set<String> seen=new HashSet<>();IOException failed=null;
+            for(int round=0;round<4;round++)try{
+                List<Track> dealt=new ArrayList<>();deezerGather(gateway(context,"radio.getUserRadio",new JSONObject().put("user_id",who).put("config_id",config)).optJSONArray("data"),dealt);
+                for(Track t:dealt)if(seen.add(t.id))found.add(t);
+            }catch(IOException e){failed=e;}
+            if(found.isEmpty()&&failed!=null)throw failed;
+            return found;
+        }
         for(int start=0;start<MOST;){
             JSONObject page=gateway(context,"playlist.getSongs",new JSONObject().put("playlist_id",id).put("start",start).put("nb",2000));
             int listed=deezerGather(page.optJSONArray("data"),found);start+=listed;
@@ -326,14 +342,105 @@ final class WebMusic {
             String kind=first(o,"PICTURE_TYPE"),cover=deezerImage(kind.matches("[a-z]+")?kind:"playlist",first(o,"PLAYLIST_PICTURE","picture").trim());
             out.put(new JSONObject().put("id",id).put("title",plain(first(o,"TITLE","title"))).put("source","deezer").put("owner",plain(first(o,"PARENT_USERNAME","CREATOR_NAME"))).put("artwork",cover.isEmpty()?"":"server:deezer:"+cover));
         }
+        // The albums the account keeps come after its playlists, each opening as an album does.
+        try{JSONArray albums=deezerTab(context,"albums");for(int i=0;albums!=null&&i<albums.length();i++){JSONObject card=deezerAlbum(albums.optJSONObject(i));if(card!=null){card.remove("kind");out.put(card.put("album",true));}}}
+        catch(Exception e){android.util.Log.w("Sonora","deezer albums "+e.getMessage());}
         return out;
+    }
+    /** One tab of the account's own profile page: its playlists, its albums, its artists. */
+    private static JSONArray deezerTab(Context context,String tab)throws Exception{
+        JSONObject page=gateway(context,"deezer.pageProfile",new JSONObject().put("user_id",deezerWho(context)[0]).put("tab",tab).put("nb",2000));
+        JSONObject tabs=page.optJSONObject("TAB"),held=tabs==null?null:tabs.optJSONObject(tab);return held==null?null:held.optJSONArray("data");
+    }
+
+    // ---- Deezer: the home page, the Flow and the stations, as crates/deezer/src/client.rs reads them ----
+    /** Sets a list Deezer makes apart from a playlist: what follows is the list's own id, or a Flow's mood. */
+    private static final String DEEZER_SMART="smarttracklist:",DEEZER_FLOW="flow:";
+    /** The cards drawn here, and the layouts a page may answer them in; one left out never comes back. */
+    private static final String[] DEEZER_CARDS={"album","artist","channel","flow","playlist","smarttracklist","track"};
+    private static final String[] DEEZER_GRIDS={"grid","grid-preview-one","grid-preview-two","horizontal-grid","item-highlight","large-card","long-card-horizontal-grid","slideshow","small-horizontal-grid"};
+    private static JSONObject deezerCard(String id,String title,String owner,String cover,boolean album)throws Exception{
+        if(id.isEmpty()||title.isEmpty())return null;
+        return new JSONObject().put("kind",album?"album":"playlist").put("id",id).put("title",title).put("source","deezer").put("owner",owner).put("artwork",cover.isEmpty()?"":"server:deezer:"+cover);
+    }
+    private static JSONObject deezerAlbum(JSONObject o)throws Exception{
+        String id=o==null?"":first(o,"ALB_ID","id");if(!id.matches("[1-9][0-9]*"))return null;
+        return deezerCard("album:"+id,plain(first(o,"ALB_TITLE","title")),deezerArtists(o),deezerCover(o),true);
+    }
+    /** The first picture a card lists, which is where a Flow and a made list keep theirs. */
+    private static String deezerPicture(JSONObject item){
+        JSONArray pictures=item.optJSONArray("pictures");JSONObject one=pictures==null?null:pictures.optJSONObject(0);if(one==null)return "";
+        String kind=one.optString("type","cover");return deezerImage(kind.matches("[a-z]+")?kind:"cover",one.optString("md5").trim());
+    }
+    /** A made list's name without the date it ends in, ` - 31.10.2026`, by which the daily mixes are told apart. */
+    private static String undated(String title){return title.replaceFirst("\\s*[-–]\\s*[0-9]{1,4}[./-][0-9]{1,2}[./-][0-9]{1,4}\\s*$","");}
+    /** One card of a page: a song to play, or a playlist, an album, a made list or a Flow to open. */
+    private static JSONObject deezerItem(JSONObject item)throws Exception{
+        JSONObject data=item==null?null:item.optJSONObject("data");if(data==null)return null;
+        switch(item.optString("type")){
+            case "track":{Track t=deezerSong(data);return t==null?null:new JSONObject().put("kind","track").put("track",t.json());}
+            case "album":return deezerAlbum(data);
+            case "playlist":{
+                String id=first(data,"PLAYLIST_ID","id"),kind=first(data,"PICTURE_TYPE");if(id.isEmpty()||id.equals("0"))return null;
+                return deezerCard(id,plain(first(data,"TITLE","title")),plain(first(data,"PARENT_USERNAME","CREATOR_NAME")),deezerImage(kind.matches("[a-z]+")?kind:"playlist",first(data,"PLAYLIST_PICTURE","picture").trim()),false);}
+            case "smarttracklist":{
+                String id=first(data,"SMARTTRACKLIST_ID"),name=undated(first(data,"AUTO_GENERATED_TITLE"));if(name.isEmpty())name=first(data,"TITLE");
+                JSONObject cover=data.optJSONObject("COVER");String kind=cover==null?"":cover.optString("TYPE","cover");
+                return id.isEmpty()?null:deezerCard(DEEZER_SMART+id,plain(name.isEmpty()?id:name),"Deezer",cover==null?"":deezerImage(kind.matches("[a-z]+")?kind:"cover",cover.optString("MD5").trim()),false);}
+            case "flow":{
+                String config=first(item,"id");if(config.isEmpty())config=first(data,"id");String name=first(item,"title");if(name.isEmpty())name=first(data,"title");
+                return config.matches("[A-Za-z0-9_-]+")?deezerCard(DEEZER_FLOW+config,plain(name.isEmpty()?"Flow":name),"Deezer",deezerPicture(item),false):null;}
+            default:return null;
+        }
+    }
+    /**
+     * Deezer's home page for the account: the Flow and its moods, the lists made for the listener and the shelves
+     * Deezer picks, each in the order Deezer lays them out. An artist or a channel card is left out.
+     */
+    private static JSONObject deezerHome(Context context)throws Exception{
+        JSONObject support=new JSONObject();JSONArray cards=new JSONArray(DEEZER_CARDS);
+        for(String layout:DEEZER_GRIDS)support.put(layout,cards);
+        for(String layout:new String[]{"horizontal-list","list"})support.put(layout,new JSONArray().put("track"));
+        support.put("filterable-grid",new JSONArray().put("flow"));
+        JSONObject page=gateway(context,"page.get",new JSONObject().put("PAGE","home").put("VERSION","2.5").put("SUPPORT",support).put("LANG",Locale.getDefault().getLanguage().matches("[a-z]{2}")?Locale.getDefault().getLanguage():"en"));
+        JSONArray listed=page.optJSONArray("sections"),sections=new JSONArray(),quick=new JSONArray();String fallback=plain(first(page,"title"));
+        for(int s=0;listed!=null&&s<listed.length();s++){
+            JSONObject section=listed.optJSONObject(s);JSONArray items=section==null?null:section.optJSONArray("items"),made=new JSONArray();
+            for(int i=0;items!=null&&i<items.length()&&made.length()<30;i++){
+                JSONObject card=deezerItem(items.optJSONObject(i));if(card==null)continue;made.put(card);
+                if(card.optString("kind").equals("track")&&quick.length()<12)quick.put(card.getJSONObject("track"));
+            }
+            String title=plain(first(section==null?new JSONObject():section,"title"));if(title.isEmpty())title=fallback.isEmpty()?"Deezer":fallback;
+            if(made.length()>0)sections.put(section(title,made));
+        }
+        if(sections.length()==0)throw new IOException("home");
+        return new JSONObject().put("sections",sections).put("quick_picks",quick);
+    }
+    /** The artists the account follows, each with the id its own page opens by. */
+    static JSONArray deezerFollowed(Context context)throws Exception{
+        JSONArray rows=deezerTab(context,"artists"),out=new JSONArray();
+        for(int i=0;rows!=null&&i<rows.length();i++){
+            JSONObject o=rows.optJSONObject(i);String id=o==null?"":first(o,"ART_ID","id"),name=o==null?"":plain(first(o,"ART_NAME","name")).trim();if(!id.matches("[1-9][0-9]*")||name.isEmpty())continue;
+            String picture=deezerImage("artist",first(o,"ART_PICTURE","picture").trim());
+            out.put(new JSONObject().put("id",id).put("name",name).put("source","deezer").put("detail","").put("artwork",picture.isEmpty()?"":"server:deezer:"+picture));
+        }
+        return out;
+    }
+    /** A service's home page for its account. */
+    static JSONObject home(Context context,String kind)throws Exception{return kind.equals("deezer")?deezerHome(context):home(context);}
+    /** More songs like `id`, as Deezer's own mix for the song lists them. Empty for a song Deezer has no mix for. */
+    static List<Track> deezerRadio(Context context,String id)throws Exception{
+        List<Track> found=new ArrayList<>();if(!id.matches("\\d+"))return found;
+        try{deezerGather(gateway(context,"song.getSearchTrackMix",new JSONObject().put("SNG_ID",id).put("start",0).put("nb",25)).optJSONArray("data"),found);}
+        catch(IOException none){if(!"refused".equals(none.getMessage()))throw none;}
+        found.removeIf(t->t.id.equals(id));return found;
     }
     // ---- Deezer: a whole song, as crates/deezer/src/client.rs and decrypt.rs open one -----------------
     /** Where a whole song is, the key its enciphered blocks are undone with, and what it is served as. */
     static final class DeezerStream{String url,format;byte[] key;double gain=Double.NaN;}
     private static final String DEEZER_MEDIA="https://media.deezer.com/v1/get_url";
     /** The formats Deezer serves, best first. The plan decides which of them the account's license covers. */
-    private static final String[] DEEZER_FORMATS={"FLAC","MP3_320","MP3_128"};
+    private static final String[] DEEZER_FORMATS={"FLAC_24","FLAC","MP3_320","MP3_128"};
     /** The one format a song the listener uploaded is served as. */
     private static final String DEEZER_UPLOAD="MP3_MISC";
     /** A page of Deezer's web player; the script it names carries the secret every song's key is made from. */
@@ -403,7 +510,7 @@ final class WebMusic {
         String effective=first(data,"SNG_ID"),token=data.optString("TRACK_TOKEN");
         if(effective.isEmpty()||token.isEmpty())throw new IOException("no_stream");
         synchronized(DEEZER){if(license.isEmpty())refresh(context);}
-        int from=quality.equals("high")?1:quality.equals("normal")||quality.equals("low")?2:0;
+        int from=quality.equals("hires")?0:quality.equals("high")?2:quality.equals("normal")||quality.equals("low")?3:1;
         String[] formats=effective.startsWith("-")?new String[]{DEEZER_UPLOAD}:java.util.Arrays.copyOfRange(DEEZER_FORMATS,from,DEEZER_FORMATS.length);
         for(String format:formats){
             String url=deezerAddress(token,format);if(url==null)continue;
