@@ -96,6 +96,8 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 **播放裝置**按鈕在播放器的愛心旁（橫向時在歌詞旁），把手機和已配對的電腦列在一起，各自顯示正在播什麼，正在出聲的那台會打勾。選另一台，歌就移過去，從同一個時間點接著播。遙控電腦、Google Cast 與連結的其他動作排在裝置下方。
 
+**播放同步**讓兩邊保持一致（手機上的 Sonora 開著時）：電腦在播、手機沒出聲時，手機的播放器會顯示電腦那首歌、進度和歌詞，按鍵也改成控制電腦。一邊開始播放，另一邊就會暫停，所以只有一台出聲。配對電腦後預設開啟，可以在手機連動的選單裡關閉。
+
 外觀可選跟隨系統、深色或淺色，也能使用電腦版的主題檔：App 內建幾款，其餘可從 [sonorahq.org/themes](https://sonorahq.org/themes) 的安裝連結加入。
 
 介面語言與電腦版相同，共 21 種，字詞依電腦版的語言包；在「設定 → 語言」切換，預設跟隨手機。App 只內建繁中、簡中、英、日、韓、西 6 種，其餘 15 種是語言包，原稿放在 [languages/](languages/)，發佈在公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)；在「設定 → 語言 → 更多語言…」從那裡下載需要的那一種，App 本身不會變大。

@@ -502,6 +502,11 @@
     <string name="desktop_pair_missing">Enter the address and the pairing code.</string>
     <string name="desktop_paired">Paired with the computer.</string>
     <string name="desktop_unpair">Unpair</string>
+    <string name="desktop_follow_start">Turn playback sync on</string>
+    <string name="desktop_follow_stop">Turn playback sync off</string>
+    <string name="desktop_playing_there">Playing on %1$s</string>
+    <string name="desktop_follow_started">Playback sync is on: what the computer plays shows here</string>
+    <string name="desktop_follow_stopped">Playback sync is off</string>
     <string name="desktop_unpaired">Unpaired.</string>
     <string name="desktop_remote">Remote for the computer</string>
     <string name="playback_device">Playback device</string>

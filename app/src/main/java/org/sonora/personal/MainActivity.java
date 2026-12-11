@@ -204,12 +204,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         playerPanel.addView(info,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout middle=vertical();middle.setGravity(Gravity.CENTER);
         LinearLayout controls=horizontal();controls.setGravity(Gravity.CENTER);
-        shuffle=icon("shuffle",R.string.shuffle,()->PlaybackService.command(this,"shuffle"));controls.addView(shuffle,new LinearLayout.LayoutParams(dp(40),dp(32)));
-        controls.addView(icon("previous",R.string.previous,()->PlaybackService.command(this,"previous")),new LinearLayout.LayoutParams(dp(40),dp(32)));
-        toggle=icon("play",R.string.play,()->{requestNotificationPermission();PlaybackService.command(this,"toggle");});toggle.filled=true;
+        shuffle=icon("shuffle",R.string.shuffle,()->control("shuffle"));controls.addView(shuffle,new LinearLayout.LayoutParams(dp(40),dp(32)));
+        controls.addView(icon("previous",R.string.previous,()->control("previous")),new LinearLayout.LayoutParams(dp(40),dp(32)));
+        toggle=icon("play",R.string.play,()->{requestNotificationPermission();control("toggle");});toggle.filled=true;
         LinearLayout.LayoutParams big=new LinearLayout.LayoutParams(dp(34),dp(34));big.leftMargin=dp(6);big.rightMargin=dp(6);controls.addView(toggle,big);
-        controls.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")),new LinearLayout.LayoutParams(dp(40),dp(32)));
-        repeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));controls.addView(repeat,new LinearLayout.LayoutParams(dp(40),dp(32)));
+        controls.addView(icon("next",R.string.next,()->control("next")),new LinearLayout.LayoutParams(dp(40),dp(32)));
+        repeat=icon("repeat",R.string.repeat,()->control("repeat"));controls.addView(repeat,new LinearLayout.LayoutParams(dp(40),dp(32)));
         middle.addView(controls);
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER_VERTICAL);
         timeLeft=text("0:00",11,MUTED);timeLeft.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(timeLeft,new LinearLayout.LayoutParams(dp(36),-2));
@@ -227,7 +227,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private SeekBar seekBar(TextView elapsed){
         SeekBar bar=new SeekBar(this);bar.setMax(1000);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PROGRESS));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));bar.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
         bar.setContentDescription(getString(R.string.seek));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)elapsed.setText(clock(PlaybackService.duration*p/1000));}});
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){seekNow(nowDuration()*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)elapsed.setText(clock(nowDuration()*p/1000));}});
         return bar;
     }
     /** Whether a source has anything to show: a service only while it is signed in. */
@@ -1610,40 +1610,40 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         nowArtist=text("",12,MUTED);nowArtist.setPadding(0,dp(3),0,0);nowArtist.setSingleLine(true);nowArtist.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowArtist);info.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         // With a computer paired, the song moves between the phone and the computer from this key.
         barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);info.addView(barDevice,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        nowHeart=icon("heart",R.string.favorite,()->{if(PlaybackService.current!=null){library.toggleFavorite(PlaybackService.current);showRows();updatePlayer();}});LinearLayout.LayoutParams heartAt=new LinearLayout.LayoutParams(dp(44),dp(44));heartAt.rightMargin=-dp(11);info.addView(nowHeart,heartAt);playerPanel.addView(info);
+        nowHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);LinearLayout.LayoutParams heartAt=new LinearLayout.LayoutParams(dp(44),dp(44));heartAt.rightMargin=-dp(11);info.addView(nowHeart,heartAt);playerPanel.addView(info);
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER_VERTICAL);seekRow.setPadding(0,dp(4),0,0);
         timeLeft=text("0:00",11,MUTED);seekRow.addView(timeLeft,new LinearLayout.LayoutParams(dp(40),-2));
         progress=new SeekBar(this);progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(PROGRESS));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));progress.setThumbTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
         progress.setContentDescription(getString(R.string.seek));seekRow.addView(progress,new LinearLayout.LayoutParams(0,dp(28),1));
         timeRight=text("0:00",11,MUTED);timeRight.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(timeRight,new LinearLayout.LayoutParams(dp(40),-2));playerPanel.addView(seekRow);
-        progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar bar){seeking=true;}public void onStopTrackingTouch(SeekBar bar){PlaybackService.seek(PlaybackService.duration*bar.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar bar,int p,boolean user){if(user)timeLeft.setText(clock(PlaybackService.duration*p/1000));}});
+        progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar bar){seeking=true;}public void onStopTrackingTouch(SeekBar bar){seekNow(nowDuration()*bar.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar bar,int p,boolean user){if(user)timeLeft.setText(clock(nowDuration()*p/1000));}});
         LinearLayout controls=horizontal();controls.setGravity(Gravity.CENTER);
-        shuffle=icon("shuffle",R.string.shuffle,()->PlaybackService.command(this,"shuffle"));controls.addView(shuffle);
-        controls.addView(icon("previous",R.string.previous,()->PlaybackService.command(this,"previous")));
-        toggle=icon("play",R.string.play,()->{requestNotificationPermission();PlaybackService.command(this,"toggle");});toggle.filled=true;
+        shuffle=icon("shuffle",R.string.shuffle,()->control("shuffle"));controls.addView(shuffle);
+        controls.addView(icon("previous",R.string.previous,()->control("previous")));
+        toggle=icon("play",R.string.play,()->{requestNotificationPermission();control("toggle");});toggle.filled=true;
         LinearLayout.LayoutParams big=new LinearLayout.LayoutParams(dp(52),dp(52));big.leftMargin=dp(10);big.rightMargin=dp(10);controls.addView(toggle,big);
-        controls.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")));
-        repeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));controls.addView(repeat);playerPanel.addView(controls);
+        controls.addView(icon("next",R.string.next,()->control("next")));
+        repeat=icon("repeat",R.string.repeat,()->control("repeat"));controls.addView(repeat);playerPanel.addView(controls);
     }
     /** Sets a line only when it reads differently: the tick comes twice a second, the words seldom change. */
     private static void put(TextView view,CharSequence value){if(!TextUtils.equals(view.getText(),value))view.setText(value);}
     private void updatePlayer(){
         if(nowTitle==null)return;
         showVideo();
-        Track track=PlaybackService.current;boolean has=track!=null;
+        Track track=nowTrack();boolean has=track!=null;
         String key=has?track.key():"";if(!key.equals(highlighted)){String was=highlighted;highlighted=key;markPlaying(was,key);}
         put(nowTitle,has?track.title:getString(R.string.nothing_playing));boolean preview=has&&PlaybackService.preview&&WebAccount.is(track.source);
-        put(nowArtist,has?(preview?getString(R.string.preview_playing)+" · ":"")+(track.artist.trim().isEmpty()?"":track.artist+" · ")+getString(sourceLabel(track.source)):"");
+        put(nowArtist,has?(preview?getString(R.string.preview_playing)+" · ":"")+(track.artist.trim().isEmpty()?"":track.artist+" · ")+(following()?getString(R.string.desktop_playing_there,DesktopLink.name(this)):getString(sourceLabel(track.source))):"");
         if(has&&!(track.id+"|"+track.artwork).equals(nowCover.getTag(R.id.artwork_key)))Artwork.load(this,nowCover,track,io);
-        boolean liked=has&&library.favorite(track);if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.setContentDescription(getString(liked?R.string.unfavorite:R.string.favorite));nowHeart.invalidate();}
-        String state=PlaybackService.playing||PlaybackService.loading?"pause":"play";
+        boolean liked=has&&(following()?followLiked:library.favorite(track));if(nowHeart.active!=liked){nowHeart.active=liked;nowHeart.kind=liked?"heart_filled":"heart";nowHeart.setContentDescription(getString(liked?R.string.unfavorite:R.string.favorite));nowHeart.invalidate();}
+        String state=nowPlays()||nowLoading()?"pause":"play";
         if(!state.equals(toggle.kind)){toggle.kind=state;toggle.invalidate();}toggle.setContentDescription(getString(state.equals("pause")?R.string.pause:R.string.play));
         // Play with nothing chosen starts the songs played last, as the widget does, so the button stays live.
         toggle.setEnabled(true);toggle.setAlpha(1);
-        if(shuffle.active!=PlaybackService.shuffle){shuffle.active=PlaybackService.shuffle;shuffle.invalidate();}
-        if(repeat.active!=PlaybackService.repeat>0||repeat.single!=(PlaybackService.repeat==2)){repeat.active=PlaybackService.repeat>0;repeat.single=PlaybackService.repeat==2;repeat.invalidate();}
-        progress.setEnabled(has&&PlaybackService.duration>0&&!PlaybackService.loading);
-        if(!seeking){long duration=PlaybackService.duration;progress.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);put(timeLeft,clock(PlaybackService.position));put(timeRight,clock(duration));}
+        if(shuffle.active!=nowShuffle()){shuffle.active=nowShuffle();shuffle.invalidate();}
+        if(repeat.active!=nowRepeat()>0||repeat.single!=(nowRepeat()==2)){repeat.active=nowRepeat()>0;repeat.single=nowRepeat()==2;repeat.invalidate();}
+        progress.setEnabled(has&&nowDuration()>0&&!nowLoading());
+        if(!seeking){long duration=nowDuration();progress.setProgress(duration>0?(int)(nowPosition()*1000/duration):0);put(timeLeft,clock(nowPosition()));put(timeRight,clock(duration));}
         if(barQueue!=null&&barQueue.active!=queueOpen()){barQueue.active=queueOpen();barQueue.invalidate();}
         if(sideQueue!=null&&queueOpen())sideQueueDrawn=drawQueue(sideQueue,sideQueueScroll,sideQueueDrawn,TEXT);
         if(sheetQueue!=null)sheetQueueDrawn=drawQueue(sheetQueue,sheetQueueScroll,sheetQueueDrawn,TEXT);
@@ -2079,12 +2079,107 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private View barDevice;
     /** The key by the heart that opens the playback device menu shows only while a computer is paired. */
     private void showDeviceKeys(){int shown=DesktopLink.paired(this)?View.VISIBLE:View.GONE;if(barDevice!=null)barDevice.setVisibility(shown);}
+    // ---- Playback sync with the computer: one of the two sounds, the other shows it ------------------------
+    /** The song the paired computer plays while this phone is silent. The player shows it, its time and its lyrics
+     *  as if it played here, and the player's keys act on the computer; "Play on phone" moves the sound over. Null
+     *  while the computer plays nothing, while the phone sounds itself, or with playback sync turned off. */
+    private Track follow;
+    private boolean followPlaying,followShuffle,followLiked,followBusy,followKnown,computerPlayed,phoneSounded;
+    private int followRepeat,followLost,followTicks;
+    private long followPosition,followAt,followDuration;
+    private boolean followOn(){return view().getBoolean("desktop_follow",true);}
+    private boolean sounding(){return PlaybackService.current!=null&&(PlaybackService.playing||PlaybackService.loading);}
+    private boolean following(){return follow!=null&&!sounding();}
+    private Track nowTrack(){return following()?follow:PlaybackService.current;}
+    private boolean nowPlays(){return following()?followPlaying:PlaybackService.playing;}
+    private boolean nowLoading(){return !following()&&PlaybackService.loading;}
+    private boolean nowShuffle(){return following()?followShuffle:PlaybackService.shuffle;}
+    private int nowRepeat(){return following()?followRepeat:PlaybackService.repeat;}
+    private long nowDuration(){return following()?followDuration:PlaybackService.duration;}
+    /** The computer says its time in whole seconds, once a second: between its answers the time runs on here. */
+    private long nowPosition(){
+        if(!following())return PlaybackService.position;
+        long at=followPosition+(followPlaying?SystemClock.elapsedRealtime()-followAt:0);
+        return followDuration>0?Math.min(at,followDuration):at;
+    }
+    /** A key of the player: it acts on the computer while the computer's song shows here, else on this phone. */
+    private void control(String action){
+        if(!following()){PlaybackService.command(this,action);return;}
+        int loop=followRepeat;
+        io.execute(()->{
+            try{
+                switch(action){
+                    case "shuffle"->DesktopLink.shuffle(this);
+                    case "repeat"->DesktopLink.repeat(this,loop==0?"all":loop==1?"one":"off");
+                    default->DesktopLink.playback(this,action);
+                }
+            }catch(Exception e){later(desktopTrouble(e));}
+            main.post(this::askComputer);
+        });
+    }
+    private void seekNow(long to){
+        if(!following()){PlaybackService.seek(to);return;}
+        followPosition=to;followAt=SystemClock.elapsedRealtime();
+        io.execute(()->{try{DesktopLink.seek(this,to/1000);}catch(Exception e){later(desktopTrouble(e));}main.post(this::askComputer);});
+    }
+    /** Twice a second while the window is in front: the computer is asked what it plays every second while it or
+     *  its song matters here, every three otherwise, and a song followed is drawn as its time runs on. */
+    private final Runnable followTick=new Runnable(){@Override public void run(){
+        if(!alive||!foreground||!followOn()||!DesktopLink.paired(MainActivity.this))return;
+        if(followTicks++%(follow!=null||computerPlayed?2:6)==0)askComputer();
+        else if(following()&&followPlaying)updatePlayer();
+        main.postDelayed(this,500);
+    }};
+    private void startFollowing(){main.removeCallbacks(followTick);followTicks=0;followKnown=false;if(followOn()&&DesktopLink.paired(this))main.post(followTick);}
+    private void stopFollowing(){main.removeCallbacks(followTick);}
+    private void switchFollowing(){
+        boolean on=!followOn();view().edit().putBoolean("desktop_follow",on).apply();toast(on?R.string.desktop_follow_started:R.string.desktop_follow_stopped);
+        if(on)startFollowing();else{stopFollowing();boolean was=follow!=null;follow=null;computerPlayed=false;if(was)updatePlayer();}
+    }
+    private void askComputer(){
+        if(!alive||!foreground||followBusy||!followOn()||!DesktopLink.paired(this))return;followBusy=true;
+        io.execute(()->{
+            JSONObject now=null;boolean failed=false;try{now=DesktopLink.current(this);}catch(Exception e){failed=true;}
+            JSONObject current=now;boolean lost=failed;
+            main.post(()->{followBusy=false;if(alive&&followOn())followed(current,lost);});
+        });
+    }
+    /** Takes in what the computer said it plays. One of the two sounds: when one starts while the other plays, the
+     *  other is paused. Spotify is left to itself, since one account's players already stop each other there and a
+     *  pause sent after would land on the wrong one. */
+    private void followed(JSONObject current,boolean lost){
+        // A computer that does not answer for a moment keeps its song here; after three tries it is let go.
+        if(lost&&++followLost<3)return;
+        if(!lost)followLost=0;
+        boolean was=follow!=null;String wasKey=was?follow.key():"";
+        Track song=current==null?null:DesktopLink.shown(current);String state=current==null?"":current.optString("state");
+        boolean plays=song!=null&&(state.equals("playing")||state.equals("loading")),here=sounding();
+        Track mine=PlaybackService.current;
+        boolean spotify=(current!=null&&"spotify".equals(current.optString("provider")))||(mine!=null&&mine.source.equals("spotify"));
+        // Only a start seen here counts: what both were doing before this window came to the front is left alone.
+        if(plays&&here&&!spotify&&followKnown){
+            if(!computerPlayed&&phoneSounded)PlaybackService.command(this,"pause");
+            else if(!phoneSounded)io.execute(()->{try{DesktopLink.playback(this,"pause");}catch(Exception ignored){}});
+        }
+        computerPlayed=plays;phoneSounded=here;followKnown=true;
+        if(!here&&song!=null&&(plays||was)){
+            boolean fresh=!wasKey.equals(song.key());if(fresh)follow=song;
+            long said=current.optLong("position")*1000,guess=followPosition+(followPlaying?SystemClock.elapsedRealtime()-followAt:0);
+            // Its whole seconds are not let pull the time back and forth: the time here is put right only when it is off.
+            if(fresh||!plays||!followPlaying||Math.abs(said-guess)>1500){followPosition=said;followAt=SystemClock.elapsedRealtime();}
+            followDuration=song.duration;followPlaying=plays;followShuffle=current.optBoolean("shuffle");followLiked=current.optBoolean("liked");
+            String loop=current.optString("repeat","off").toLowerCase(Locale.ROOT);followRepeat=loop.equals("one")?2:loop.equals("off")?0:1;
+        }else follow=null;
+        if(was||follow!=null)updatePlayer();
+    }
     private void awaitDesktop(){
+        startFollowing();
         if(desktopWait!=null||!DesktopLink.paired(this))return;
         java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
         new Thread(()->DesktopLink.await(getApplicationContext(),open,()->main.post(()->{if(alive&&foreground&&desktopWait==open)takeFromDesktop();})),"desktop-link").start();
     }
     private void leaveDesktop(){
+        stopFollowing();
         java.net.Socket[] open=desktopWait;desktopWait=null;if(open==null)return;
         java.net.Socket socket;synchronized(open){socket=open[0];open[0]=null;}
         io.execute(()->{try{if(socket!=null)socket.close();}catch(Exception ignored){}});
@@ -2118,7 +2213,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void desktopActions(){
         if(!DesktopLink.paired(this)){pairDesktop();return;}
-        choose(R.string.desktop_link,Arrays.asList(R.string.desktop_sync,R.string.desktop_unpair),Arrays.<Runnable>asList(this::syncDesktop,()->{leaveDesktop();DesktopLink.forget(this);toast(R.string.desktop_unpaired);showDeviceKeys();showRows();}));
+        choose(R.string.desktop_link,Arrays.asList(followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync,R.string.desktop_unpair),Arrays.<Runnable>asList(this::switchFollowing,this::syncDesktop,()->{leaveDesktop();DesktopLink.forget(this);toast(R.string.desktop_unpaired);showDeviceKeys();showRows();}));
     }
     private static int desktopTrouble(Exception e){
         String why=e instanceof DesktopLink.Refused refused?refused.why:"";
@@ -3264,7 +3359,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private LinearLayout sheetQueue;private ScrollView sheetQueueScroll;private String sheetQueueDrawn="";
     /** The full screen player over the upright window: the same player as sideways, stacked to fit. */
     private void openNowPlaying(){
-        Track track=PlaybackService.current;if(track==null||wide!=null)return;
+        Track track=nowTrack();if(track==null||wide!=null)return;
         if(landscape){showWide();return;}
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);nowPlaying=dialog;
         buildPlayer(true);dialog.setContentView(wide);
@@ -3289,7 +3384,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         JSONObject held=lyricHeld.get(key);if(held!=null){android.util.Log.i("Sonora","lyrics shown again, not read again");showLyricLines(held);return;}
         lyricMessage(R.string.lyrics_loading);
         // A song from a feed may not say how long it is; the player knows once it plays.
-        long length=track.duration>0?track.duration:PlaybackService.current==track?PlaybackService.duration:0;
+        long length=track.duration>0?track.duration:nowTrack()==track?nowDuration():0;
         String directory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath();
         if(track.source.equals("radio")){lyricMessage(R.string.lyrics_not_found);return;}
         // Lyrics already on their way are not asked for twice; they show when they come.
@@ -3329,7 +3424,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 both.setSpan(new Faded(),from,both.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);row.setText(both);
             }row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
             // A timed line plays from its start when tapped, as on the desktop.
-            if(lyricSynced&&view().getBoolean("lyric_tap",true))row.setOnClickListener(v->{PlaybackService.seek(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
+            if(lyricSynced&&view().getBoolean("lyric_tap",true))row.setOnClickListener(v->{seekNow(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
             lyricBox.addView(row,new LinearLayout.LayoutParams(-1,-2));
         }
         followLyrics();
@@ -3365,9 +3460,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Lights the line being sung and keeps it in the middle; between status updates the time runs on. */
     private void followLyrics(){
         if(lyricBox==null||!lyricSynced||lyricStarts.length==0||lyricBox.getChildCount()!=lyricStarts.length)return;
-        long now=SystemClock.elapsedRealtime(),reported=PlaybackService.position;
+        long now=SystemClock.elapsedRealtime(),reported=nowPosition();
         if(reported!=lastPosition){lastPosition=reported;lastPositionAt=now;}
-        long at=lastPosition+(PlaybackService.playing&&!PlaybackService.loading?Math.min(now-lastPositionAt,3000):0);
+        long at=lastPosition+(nowPlays()&&!nowLoading()?Math.min(now-lastPositionAt,3000):0);
         int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+150)line=i;else break;}
         if(line==lyricAt)return;
         if(lyricAt>=0&&lyricAt<lyricBox.getChildCount())((TextView)lyricBox.getChildAt(lyricAt)).setTextColor(lyricDim());
@@ -3466,15 +3561,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER);seekRow.setPadding(0,dp(6),0,0);
         wideFrom=text("0:00",11,NIGHT_MUTED);wideFrom.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);seekRow.addView(wideFrom,new LinearLayout.LayoutParams(dp(38),-2));
         wideSeek=new SeekBar(this);wideSeek.setMax(1000);wideSeek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));wideSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));wideSeek.setContentDescription(getString(R.string.seek));
-        wideSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){PlaybackService.seek(PlaybackService.duration*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int value,boolean user){if(user)wideFrom.setText(clock(PlaybackService.duration*value/1000));}});
+        wideSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){seeking=true;}public void onStopTrackingTouch(SeekBar b){seekNow(nowDuration()*b.getProgress()/1000);seeking=false;}public void onProgressChanged(SeekBar b,int value,boolean user){if(user)wideFrom.setText(clock(nowDuration()*value/1000));}});
         seekRow.addView(wideSeek,upright?new LinearLayout.LayoutParams(0,dp(28),1):new LinearLayout.LayoutParams(cover+dp(40),dp(28)));
         wideTo=text("0:00",11,NIGHT_MUTED);seekRow.addView(wideTo,new LinearLayout.LayoutParams(dp(38),-2));wideControls.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout buttons=horizontal();buttons.setGravity(Gravity.CENTER);int size=upright?48:40;
-        wideShuffle=icon("shuffle",R.string.shuffle,()->PlaybackService.command(this,"shuffle"));buttons.addView(wideShuffle,new LinearLayout.LayoutParams(dp(48),dp(size)));
-        buttons.addView(icon("previous",R.string.previous,()->PlaybackService.command(this,"previous")),new LinearLayout.LayoutParams(dp(48),dp(size)));
-        wideToggle=icon("play",R.string.play,()->{requestNotificationPermission();PlaybackService.command(this,"toggle");});buttons.addView(wideToggle,new LinearLayout.LayoutParams(dp(56),dp(size)));
-        buttons.addView(icon("next",R.string.next,()->PlaybackService.command(this,"next")),new LinearLayout.LayoutParams(dp(48),dp(size)));
-        wideRepeat=icon("repeat",R.string.repeat,()->PlaybackService.command(this,"repeat"));buttons.addView(wideRepeat,new LinearLayout.LayoutParams(dp(48),dp(size)));
+        wideShuffle=icon("shuffle",R.string.shuffle,()->control("shuffle"));buttons.addView(wideShuffle,new LinearLayout.LayoutParams(dp(48),dp(size)));
+        buttons.addView(icon("previous",R.string.previous,()->control("previous")),new LinearLayout.LayoutParams(dp(48),dp(size)));
+        wideToggle=icon("play",R.string.play,()->{requestNotificationPermission();control("toggle");});buttons.addView(wideToggle,new LinearLayout.LayoutParams(dp(56),dp(size)));
+        buttons.addView(icon("next",R.string.next,()->control("next")),new LinearLayout.LayoutParams(dp(48),dp(size)));
+        wideRepeat=icon("repeat",R.string.repeat,()->control("repeat"));buttons.addView(wideRepeat,new LinearLayout.LayoutParams(dp(48),dp(size)));
         wideControls.addView(buttons);
         // With a computer paired, the song moves between the two from here.
         // One button beside the view switch opens the two as a menu, as the computer's device button does.
@@ -3527,7 +3622,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             FrameLayout.LayoutParams cornerAt=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);cornerAt.setMargins(0,0,dp(14),dp(10));wide.addView(corner,cornerAt);
         }
     }
-    private void toggleFavoriteNow(){Track t=PlaybackService.current;if(t!=null){library.toggleFavorite(t);showRows();updatePlayer();}}
+    private void toggleFavoriteNow(){
+        // The computer's song is liked there, on the service it plays it from.
+        if(following()){io.execute(()->{try{DesktopLink.like(this);}catch(Exception e){later(desktopTrouble(e));}main.post(this::askComputer);});return;}
+        Track t=PlaybackService.current;if(t!=null){library.toggleFavorite(t);showRows();updatePlayer();}
+    }
     private void systemBars(boolean show){
         if(Build.VERSION.SDK_INT<30)return;
         // Sideways the picture reaches under the camera too, as it does with the phone upright.
@@ -3543,7 +3642,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(head!=null){head.setVisibility(mode.equals("cover")?View.GONE:View.VISIBLE);wideGroup.setVisibility(mode.equals("cover")?View.VISIBLE:View.GONE);}
         wideQueueScroll.setVisibility(mode.equals("queue")?View.VISIBLE:View.GONE);lyricScroll.setVisibility(mode.equals("lyrics")?View.VISIBLE:View.GONE);
         if(mode.equals("lyrics")){lyricAt=-1;lyricSettle=SystemClock.elapsedRealtime()+900;followLyrics();}
-        wideWave.setPlaying(PlaybackService.playing&&mode.equals("cover")&&waveOn());
+        wideWave.setPlaying(nowPlays()&&mode.equals("cover")&&waveOn());
         setWideIdle(false);
     }
     /** The cover view puts its controls away a few seconds into a song, leaving the cover alone, as the desktop does. */
@@ -3551,7 +3650,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** A tap puts the controls away (`asked`) even with the song paused; on their own they go only while it plays. */
     private void setWideIdle(boolean idle,boolean asked){
         if(wide==null)return;main.removeCallbacks(wideIdle);
-        boolean hide=idle&&wideMode().equals("cover")&&(asked||PlaybackService.playing);wideHidden=hide;
+        boolean hide=idle&&wideMode().equals("cover")&&(asked||nowPlays());wideHidden=hide;
         List<View> fading=new ArrayList<>();fading.add(wideControls);fading.add(wideSwitch);if(wideShrink!=null)fading.add(wideShrink);
         if(wideDevice!=null)fading.add(wideDevice);
         for(View v:fading){
@@ -3570,21 +3669,21 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(!hide)awaitIdle();
     }
     private void updateWide(){
-        Track track=PlaybackService.current;boolean has=track!=null;
-        put(wideTitle,has?track.title:getString(R.string.nothing_playing));put(wideArtist,has?track.artist:"");
+        Track track=nowTrack();boolean has=track!=null;
+        put(wideTitle,has?track.title:getString(R.string.nothing_playing));put(wideArtist,has?(following()?(track.artist.trim().isEmpty()?"":track.artist+" · ")+getString(R.string.desktop_playing_there,DesktopLink.name(this)):track.artist):"");
         String key=has?track.key():"";
         if(!key.equals(wideKey)){wideKey=key;if(has){Artwork.load(this,wideCover,track,io);if(headCover!=null)Artwork.load(this,headCover,track,io);paintWide(track);loadLyrics(track);}}
         if(head!=null){put(headTitle,wideTitle.getText());put(headArtist,wideArtist.getText());}
-        boolean liked=has&&library.favorite(track);wideHeart.kind=liked?"heart_filled":"heart";wideHeart.tint=liked?accent:0;wideHeart.setVisibility(has?View.VISIBLE:View.GONE);((View)wideHeart.getParent()).setPadding(has?dp(36):0,dp(10),0,0);wideHeart.invalidate();
+        boolean liked=has&&(following()?followLiked:library.favorite(track));wideHeart.kind=liked?"heart_filled":"heart";wideHeart.tint=liked?accent:0;wideHeart.setVisibility(has?View.VISIBLE:View.GONE);((View)wideHeart.getParent()).setPadding(has?dp(36):0,dp(10),0,0);wideHeart.invalidate();
         wideToggle.kind=toggle.kind;wideToggle.setContentDescription(toggle.getContentDescription());wideToggle.invalidate();
-        wideShuffle.active=PlaybackService.shuffle;wideShuffle.tint=PlaybackService.shuffle?accent:0;wideShuffle.invalidate();
-        wideRepeat.active=PlaybackService.repeat>0;wideRepeat.single=PlaybackService.repeat==2;wideRepeat.tint=PlaybackService.repeat>0?accent:0;wideRepeat.invalidate();
-        long duration=PlaybackService.duration;wideSeek.setEnabled(has&&duration>0&&!PlaybackService.loading);
-        if(!seeking){wideSeek.setProgress(duration>0?(int)(PlaybackService.position*1000/duration):0);put(wideFrom,clock(PlaybackService.position));put(wideTo,clock(duration));}
+        wideShuffle.active=nowShuffle();wideShuffle.tint=nowShuffle()?accent:0;wideShuffle.invalidate();
+        wideRepeat.active=nowRepeat()>0;wideRepeat.single=nowRepeat()==2;wideRepeat.tint=nowRepeat()>0?accent:0;wideRepeat.invalidate();
+        long duration=nowDuration();wideSeek.setEnabled(has&&duration>0&&!nowLoading());
+        if(!seeking){wideSeek.setProgress(duration>0?(int)(nowPosition()*1000/duration):0);put(wideFrom,clock(nowPosition()));put(wideTo,clock(duration));}
         // The wave shows with the cover alone, as on the desktop, and only while a song plays.
-        wideWave.setColor(accent);wideWave.setPlaying(PlaybackService.playing&&wideMode().equals("cover")&&waveOn());
+        wideWave.setColor(accent);wideWave.setPlaying(nowPlays()&&wideMode().equals("cover")&&waveOn());
         // With the setting on, the screen stays lit while a song plays in the full screen player.
-        boolean awake=keepAwake()&&PlaybackService.playing;if(wide.getKeepScreenOn()!=awake)wide.setKeepScreenOn(awake);
+        boolean awake=keepAwake()&&nowPlays();if(wide.getKeepScreenOn()!=awake)wide.setKeepScreenOn(awake);
         drawWideQueue();
     }
     /** Takes the background and the accent from the cover, as the desktop does. */
