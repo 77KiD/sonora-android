@@ -114,11 +114,15 @@ Sonora on the phone and Sonora on a computer on the same network work together: 
 </p>
 <p align="center">
   <img src="docs/screenshots/en/devices.webp" width="230" alt="The phone following the computer, with the playback device menu open">
+  <img src="docs/screenshots/en/desktop-devices.webp" width="340" alt="The desktop app's device menu: Play on the phone">
 </p>
 
 **Pairing**
 
 1. In the desktop app, open **Settings → Playback → Phone** and note the code (press **Start pairing** first if there is none yet). If Windows Firewall asks, let Sonora use **private networks**.
+
+   <img src="docs/screenshots/en/desktop-link-settings.webp" width="420" alt="The phone link in the desktop settings: the pairing code and address (hidden here)">
+
 2. Put the phone and the computer on the same network (the same Wi-Fi, or the computer on the phone's hotspot). Sonora on the phone finds the computer when it opens and asks whether to link with it; the **Computer link** card on the streaming services page starts it too.
 3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address and the code. Five wrong codes lock pairing for a minute.
 

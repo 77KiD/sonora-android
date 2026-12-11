@@ -18,8 +18,8 @@
 | `settings.webp` | 設定的「一般」分頁 |
 | `lyrics-settings.webp` | 設定的「歌詞」分頁：羅馬拼音、書寫系統、繁體字 |
 | `desktop-lyrics.webp` | 電腦版 Sonora：全螢幕歌詞與羅馬拼音 |
-| `desktop-devices.webp`（只有 `zh-TW/`） | 電腦版的裝置選單，含「推到手機播放」 |
-| `desktop-link-settings.webp`（只有 `zh-TW/`） | 電腦版設定的「手機連動」，配對碼與位址已遮住 |
+| `desktop-devices.webp` | 電腦版的裝置選單，含「推到手機播放」 |
+| `desktop-link-settings.webp` | 電腦版設定的「手機連動」，配對碼與位址已遮住 |
 | `widget.jpg`（這個資料夾） | 桌面小工具，兩份 README 共用 |
 
 製作方式：手機截圖裁掉上方狀態列與下方手勢列，縮成 540 像素寬，再加上圓角與透明底的柔和陰影。人名、帳號、頭像、電腦名稱，以及電腦版的配對碼與位址都已模糊；歌名與封面保留。截圖不含 EXIF 資料。
