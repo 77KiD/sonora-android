@@ -200,8 +200,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         nowTitle=text(getString(R.string.nothing_playing),14,TEXT);nowTitle.setSingleLine(true);nowTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowTitle);
         nowArtist=text("",12,MUTED);nowArtist.setPadding(0,dp(3),0,0);nowArtist.setSingleLine(true);nowArtist.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowArtist);
         info.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        // With a computer paired, the song moves between the phone and the computer from this key by the heart.
-        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);info.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
         nowHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);info.addView(nowHeart,new LinearLayout.LayoutParams(dp(38),dp(38)));
         playerPanel.addView(info,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout middle=vertical();middle.setGravity(Gravity.CENTER);
@@ -220,6 +218,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         middle.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
         playerPanel.addView(middle,new LinearLayout.LayoutParams(dp(330),-1));
         LinearLayout tools=horizontal();tools.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);tools.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("lyrics",R.string.lyrics,()->{getSharedPreferences("view",0).edit().putString("wide_mode","lyrics").apply();openNowPlaying();}),new LinearLayout.LayoutParams(dp(38),dp(38)));
         barQueue=icon("queue",R.string.queue,this::toggleQueue);tools.addView(barQueue,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("maximize",R.string.full_screen,this::openNowPlaying),new LinearLayout.LayoutParams(dp(38),dp(38)));
