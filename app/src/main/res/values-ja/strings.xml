@@ -84,9 +84,6 @@
     <string name="searching">検索しています…</string>
     <string name="no_results">一致する曲が見つかりません</string>
     <string name="network_error">接続に失敗しました。ネットワークを確認してもう一度お試しください。</string>
-    <string name="spotify_open_app">Spotify の曲は端末の Spotify アプリで再生します。Spotify を開いています。Sonora に戻ると自動で再生が始まります。</string>
-    <string name="spotify_app_offline">端末の Spotify アプリが見つかりません。Spotify を開いて同じアカウントでログインし、Sonora に戻って再生してください。</string>
-    <string name="spotify_app_missing">Spotify の曲の再生には公式 Spotify アプリが必要です。先に Spotify をインストールしてログインしてください。</string>
     <string name="playback_error">この曲を再生できません。もう一度試すか、別の曲を選んでください。</string>
     <string name="permission_denied">音楽へのアクセスが許可されていません。「音楽をインポート」でファイルを選ぶことはできます。</string>
     <string name="import_failed">選択したファイルを読み取れません。もう一度インポートしてください。</string>
@@ -96,7 +93,7 @@
     <string name="unknown_title">無題の曲</string>
     <string name="login">Spotify にログイン</string>
     <string name="logout">Spotify からログアウト</string>
-    <string name="spotify_intro">先に自分の Spotify Client ID を入力してから、Spotify にログインしてください。</string>
+    <string name="spotify_intro">Spotify にログインすると、ライブラリの利用と曲の再生ができます。</string>
     <string name="cancel">キャンセル</string>
     <string name="youtube_error">この動画は埋め込み再生できません。別の動画を選んでください。</string>
     <string name="close_video">動画を閉じる</string>
@@ -119,7 +116,6 @@
     <string name="queue_history">履歴</string>
     <string name="up_next">次に再生</string>
     <string name="queue_shuffled">次に再生（シャッフル）</string>
-    <string name="spotify_client_invalid">Dashboard に表示される 32 文字の Client ID を入力してください。</string>
     <string name="spotify_sso_cancelled">ログインをキャンセルしました。Spotify のウェブログインをもう一度開けます。</string>
     <string name="spotify_connecting">認可されました。Spotify の再生サービスに接続しています…</string>
     <string name="albums">アルバム</string>
@@ -353,13 +349,9 @@
     <string name="tidal_refused">Tidal がこのログインを拒否しました</string>
     <string name="tidal_failed">Tidal に接続できません。ネットワークを確認してもう一度お試しください</string>
     <string name="save">保存</string>
-    <string name="spotify_client_hint">Client ID（32 文字。空欄なら使用しません）</string>
-    <string name="spotify_client_page">開発者ダッシュボード</string>
-    <string name="spotify_client_change">Client ID を変更してログアウト</string>
-    <string name="spotify_client_intro">Client ID を設定しました。Spotify にログインしてください。</string>
-    <string name="spotify_client_rejected">Spotify がこのログインを拒否しました。Client ID、リダイレクト URI、アカウントがそのアプリのユーザー一覧に追加されているかを確認してください</string>
-    <string name="spotify_web_ready">ログイン済み · 自分の Client ID を使用</string>
-    <string name="spotify_client_note">入力すると、Sonora はあなた自身が Spotify に登録したアプリとして、Spotify の公開 Web API だけでライブラリを読み取り、端末の Spotify アプリを遠隔操作して再生します。\n\nSpotify 開発者ダッシュボードでアプリを作成するときは次を入力してください：\n• Redirect URI：%3$s\n• Android package：%1$s\n• SHA1 fingerprint：%2$s\n• Web API と Android にチェック\n\n作成者には Premium が必要です。ほかの人が使うには、そのアプリの User Management に相手のアカウントを追加する必要があります。\n\nこの方法では Spotify のホームのおすすめ、Spotify の歌詞とラジオは使えず、フォローしているだけで自分で作っていないプレイリストの曲も読み取れません。</string>
+    <string name="spotify_client_rejected">Spotify がこのログインを拒否しました。もう一度お試しください。</string>
+    <string name="spotify_web_ready">Spotify にログイン済み</string>
+    <string name="spotify_premium_needed">Sonora で Spotify の曲を再生するには Spotify Premium アカウントが必要です。</string>
     <string name="local_ask">端末内の音楽を同期</string>
     <string name="local_ask_detail">この端末の音楽をスキャンしてライブラリに追加しますか？Sonora は読み取るだけで、ファイルをコピーも削除もしません。あとから「設定 → 音楽フォルダー」でスキャン、ファイルの追加、削除もできます。</string>
     <string name="local_ask_later">あとで</string>

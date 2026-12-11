@@ -84,9 +84,6 @@
     <string name="searching">正在搜尋…</string>
     <string name="no_results">找不到符合的歌曲</string>
     <string name="network_error">連線失敗，請檢查網路後重試。</string>
-    <string name="spotify_open_app">Spotify 歌曲由手機上的 Spotify App 播放。正在開啟 Spotify，返回 Sonora 後會自動開始播放。</string>
-    <string name="spotify_app_offline">找不到手機上的 Spotify App。請開啟 Spotify 並登入同一個帳號，再回到 Sonora 播放。</string>
-    <string name="spotify_app_missing">Spotify 歌曲需要官方 Spotify App 播放，請先安裝並登入 Spotify。</string>
     <string name="playback_error">無法播放這首歌曲。請重試或選擇其他歌曲。</string>
     <string name="permission_denied">尚未取得音樂存取權限。你仍可使用「匯入音樂」選擇檔案。</string>
     <string name="import_failed">無法讀取所選檔案，請重新匯入。</string>
@@ -96,7 +93,7 @@
     <string name="unknown_title">未命名歌曲</string>
     <string name="login">登入 Spotify</string>
     <string name="logout">登出 Spotify</string>
-    <string name="spotify_intro">先填入你自己的 Spotify Client ID，再登入 Spotify。</string>
+    <string name="spotify_intro">登入 Spotify 即可使用你的音樂庫並播放歌曲。</string>
     <string name="cancel">取消</string>
     <string name="youtube_error">這部影片無法內嵌播放，請選擇其他影片。</string>
     <string name="close_video">關閉影片</string>
@@ -119,7 +116,6 @@
     <string name="queue_history">歷史紀錄</string>
     <string name="up_next">接下來播放</string>
     <string name="queue_shuffled">接下來（隨機播放）</string>
-    <string name="spotify_client_invalid">請輸入 Dashboard 顯示的 32 位 Client ID。</string>
     <string name="spotify_sso_cancelled">登入已取消，可重新開啟 Spotify 網頁登入。</string>
     <string name="spotify_connecting">已取得授權，正在連線至 Spotify 播放服務…</string>
     <string name="albums">專輯</string>
@@ -353,13 +349,9 @@
     <string name="tidal_refused">Tidal 拒絕了這次登入</string>
     <string name="tidal_failed">無法連線到 Tidal，請確認網路後再試</string>
     <string name="save">儲存</string>
-    <string name="spotify_client_hint">Client ID（32 個字元；留空則不使用）</string>
-    <string name="spotify_client_page">開發者後台</string>
-    <string name="spotify_client_change">更換 Client ID 並登出</string>
-    <string name="spotify_client_intro">已設定 Client ID，請登入 Spotify。</string>
-    <string name="spotify_client_rejected">Spotify 拒絕了這次登入，請確認 Client ID、回呼網址，以及你的帳號已加入該應用程式的使用者名單</string>
-    <string name="spotify_web_ready">已登入 · 使用自己的 Client ID</string>
-    <string name="spotify_client_note">填入後，Sonora 會以你自己在 Spotify 註冊的應用程式身分，只透過 Spotify 公開的 Web API 讀取音樂庫，並遙控手機上的 Spotify App 播放。\n\n在 Spotify 開發者後台建立應用程式時請填入：\n• Redirect URI：%3$s\n• Android package：%1$s\n• SHA1 fingerprint：%2$s\n• 勾選 Web API 與 Android\n\n建立者需要 Premium；其他人要使用，必須先在該應用程式的 User Management 加入對方的帳號。\n\n這種方式下沒有 Spotify 首頁推薦、Spotify 歌詞與電台，只追蹤而非自己建立的播放清單也讀不到歌曲。</string>
+    <string name="spotify_client_rejected">Spotify 拒絕了這次登入，請再試一次。</string>
+    <string name="spotify_web_ready">已登入 Spotify</string>
+    <string name="spotify_premium_needed">在 Sonora 播放 Spotify 歌曲需要 Spotify Premium 帳號。</string>
     <string name="local_ask">同步本機音樂</string>
     <string name="local_ask_detail">要掃描這支手機裡的音樂並加入音樂庫嗎？Sonora 只會讀取，不會複製或刪除檔案。之後也可以在「設定 → 音樂資料夾」掃描、選擇檔案加入，或移除。</string>
     <string name="local_ask_later">稍後再說</string>

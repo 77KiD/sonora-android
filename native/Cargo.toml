@@ -11,6 +11,10 @@ crate-type = ["cdylib"]
 anyhow = "1"
 jni = "0.21"
 ytmusic = { git = "https://github.com/sonorahq/ytmusic-rs", rev = "f6257099c282ee1f83a2bc8197fd2ceb97126e8e" }
+spotifyapis = { path = "vendor/spotifyapis" }
+aes = "0.9"
+ctr = "0.10"
+fastrand = "2.5"
 rquickjs = { version = "0.12", features = ["bindgen"] }
 reqwest12 = { package = "reqwest", version = "0.12", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
