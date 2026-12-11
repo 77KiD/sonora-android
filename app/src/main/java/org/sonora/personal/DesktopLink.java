@@ -103,25 +103,30 @@ final class DesktopLink {
 
     /** Whether the computer is a Sonora that only knows the plain word to wait with. */
     private static volatile boolean plainWait;
+    /** Whether the computer is connected and says so itself when what it plays changes, so it need not be asked
+     *  over and over. */
+    private static volatile boolean tells;
+    static boolean tells(){return tells;}
     /** Stays connected and runs `pushed` each time the computer asks this phone to go on with its song, until
      *  `open` is closed from another thread. `reached` runs once each time the computer is reached, and `liked`
-     *  each time its liked songs change. A lost connection is made again after a while. */
-    static void await(Context context,Socket[] open,Runnable pushed,Runnable reached,Runnable liked){
+     *  each time its liked songs change, `played` each time what it plays does. A lost connection is made again after a while. */
+    static void await(Context context,Socket[] open,Runnable pushed,Runnable reached,Runnable liked,Runnable played){
         while(open[0]!=null){
             boolean told=false,again=false;
             String code=code(context),host=host(context);if(code==null||host.isEmpty())return;
             try(Socket socket=new Socket()){
                 synchronized(open){if(open[0]==null)return;open[0]=socket;}
                 socket.connect(new InetSocketAddress(host,PORT),3000);socket.setSoTimeout(30000);
-                socket.getOutputStream().write(("sonora-link 1 "+code+(plainWait?"\nwait\n":"\nwait favorites\n")).getBytes(StandardCharsets.UTF_8));socket.getOutputStream().flush();
+                socket.getOutputStream().write(("sonora-link 1 "+code+(plainWait?"\nwait\n":"\nwait favorites playing\n")).getBytes(StandardCharsets.UTF_8));socket.getOutputStream().flush();
                 BufferedReader lines=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8));
                 for(String line;(line=lines.readLine())!=null;){
-                    if(line.equals("push"))pushed.run();else if(line.equals("favorites"))liked.run();
+                    if(line.equals("push"))pushed.run();else if(line.equals("favorites"))liked.run();else if(line.equals("playing"))played.run();
                     // A Sonora from before it told of favorites answers the longer word as a command it cannot read.
                     else if(!line.equals("ping")){if(plainWait||told||!line.startsWith("{"))return;plainWait=true;again=true;break;}
-                    if(!told){told=true;reached.run();}
+                    if(!told){told=true;tells=!plainWait;reached.run();}
                 }
             }catch(IOException lost){}
+            tells=false;
             if(again)continue;
             if(open[0]==null)return;
             try{Thread.sleep(5000);}catch(InterruptedException stopped){return;}

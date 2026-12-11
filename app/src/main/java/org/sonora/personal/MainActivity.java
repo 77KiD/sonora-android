@@ -2267,7 +2267,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(!alive||!foreground||!followOn()||!DesktopLink.paired(MainActivity.this))return;
         // A computer that has stopped answering is asked every ten seconds: each try opens a connection and waits
         // up to three seconds for it, which kept the phone's radio awake for a computer that was switched off.
-        if(followTicks++%(follow!=null||computerPlayed?2:followLost>=3?20:6)==0)askComputer();
+        // A computer that says itself when its song changes is only asked now and then, to be sure: asking opens a
+        // connection each time, once a second while its song showed here.
+        boolean tells=DesktopLink.tells();
+        if(followTicks++%(follow!=null||computerPlayed?(tells?10:2):followLost>=3?20:tells?30:6)==0)askComputer();
         else if(following()&&followPlaying)updatePlayer();
         main.postDelayed(this,500);
     }};
@@ -2277,12 +2280,16 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         boolean on=!followOn();view().edit().putBoolean("desktop_follow",on).apply();toast(on?R.string.desktop_follow_started:R.string.desktop_follow_stopped);
         if(on)startFollowing();else{stopFollowing();boolean was=follow!=null;follow=null;computerPlayed=false;if(was)updatePlayer();}
     }
+    private boolean followAgain;
     private void askComputer(){
-        if(!alive||!foreground||followBusy||!followOn()||!DesktopLink.paired(this))return;followBusy=true;
+        if(!alive||!foreground||!followOn()||!DesktopLink.paired(this))return;
+        // Told of a change while an answer is on its way: that answer may be from before it, so it is asked again.
+        if(followBusy){followAgain=true;return;}
+        followBusy=true;followAgain=false;
         io.execute(()->{
             JSONObject now=null;boolean failed=false;try{now=DesktopLink.current(this);}catch(Exception e){failed=true;}
             JSONObject current=now;boolean lost=failed;
-            main.post(()->{followBusy=false;if(alive&&followOn())followed(current,lost);});
+            main.post(()->{followBusy=false;if(alive&&followOn())followed(current,lost);if(followAgain&&!lost)askComputer();});
         });
     }
     /** Takes in what the computer said it plays. One of the two sounds: when one starts while the other plays, the
@@ -2322,7 +2329,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         startFollowing();
         if(desktopWait!=null||!DesktopLink.paired(this))return;
         java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
-        new Thread(()->DesktopLink.await(getApplicationContext(),open,()->main.post(()->{if(alive&&foreground&&desktopWait==open)takeFromDesktop();}),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved)),"desktop-link").start();
+        new Thread(()->DesktopLink.await(getApplicationContext(),open,()->main.post(()->{if(alive&&foreground&&desktopWait==open)takeFromDesktop();}),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved),()->main.post(()->{if(desktopWait==open)askComputer();})),"desktop-link").start();
     }
     /** Favorites changed on the computer and were taken over here. */
     private void favoritesMoved(){main.post(()->{if(!alive)return;showRows();updatePlayer();});}
