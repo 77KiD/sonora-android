@@ -91,7 +91,7 @@ App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，�
 
 ## 儲存
 
-各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。APK 不含任何人的登入資料，Spotify 的 Client ID 也不在原始碼內。
+各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。
 
 ## 建置
 
