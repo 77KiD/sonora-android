@@ -498,7 +498,6 @@
     <string name="desktop_follow_started">再生の同期がオンです：パソコンで再生中の曲がここに表示されます</string>
     <string name="desktop_follow_stopped">再生の同期がオフです</string>
     <string name="desktop_unpaired">ペアリングを解除しました。</string>
-    <string name="desktop_remote">パソコンを操作</string>
     <string name="playback_device">再生デバイス</string>
     <string name="device_idle">再生していません</string>
     <string name="desktop_take">スマホで再生</string>
