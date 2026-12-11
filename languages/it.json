@@ -502,11 +502,10 @@
   "language_install_failed": "Impossibile scaricare questa lingua",
   "language_use": "Usa",
   "language_remove": "Rimuovi lingua",
-  "preview_only": "Solo anteprime di 30 secondi",
   "web_login_detail": "Accedi qui sotto sul sito ufficiale di %1$s. Sonora torna da sola una volta effettuato l'accesso.",
   "web_login_waiting": "Nessun accesso rilevato. Completa prima l'accesso sul sito.",
   "web_login_done": "Accesso a %1$s effettuato. Sincronizzazione della libreria…",
   "web_login_expired": "L'accesso è scaduto. Accedi di nuovo.",
-  "preview_only_detail": "Deezer riproduce solo l'anteprima di 30 secondi che mette a disposizione; i suoi stream completi sono protetti e non vengono aperti. Apple Music riproduce i brani interi tramite il DRM del telefono quando l'abbonamento lo consente, altrimenti l'anteprima."
+  "preview_only_detail": "Deezer e Apple Music riproducono i brani interi quando l'abbonamento lo consente, altrimenti l'anteprima di 30 secondi offerta dal servizio."
  }
 }

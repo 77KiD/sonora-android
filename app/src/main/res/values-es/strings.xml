@@ -499,10 +499,9 @@
     <string name="language_install_failed">No se pudo descargar este idioma</string>
     <string name="language_use">Usar</string>
     <string name="language_remove">Quitar idioma</string>
-    <string name="preview_only">Solo vistas previas de 30 segundos</string>
     <string name="web_login_detail">Inicia sesión en el sitio oficial de %1$s. Sonora vuelve sola cuando termines.</string>
     <string name="web_login_waiting">Aún no se detecta ninguna sesión. Termina de iniciar sesión en el sitio.</string>
     <string name="web_login_done">Sesión iniciada en %1$s. Sincronizando la biblioteca…</string>
     <string name="web_login_expired">La sesión ha caducado. Vuelve a iniciar sesión.</string>
-    <string name="preview_only_detail">Deezer solo reproduce la vista previa de 30 segundos que ofrece; sus transmisiones completas están protegidas y no se abren. Apple Music reproduce las canciones completas mediante el DRM del propio teléfono cuando la suscripción lo permite, y la vista previa en caso contrario.</string>
+    <string name="preview_only_detail">Deezer y Apple Music reproducen las canciones completas cuando la suscripción lo permite; en caso contrario, la vista previa de 30 segundos que ofrece el servicio.</string>
 </resources>

@@ -502,11 +502,10 @@
   "language_install_failed": "Não foi possível baixar este idioma",
   "language_use": "Usar",
   "language_remove": "Remover idioma",
-  "preview_only": "Apenas prévias de 30 segundos",
   "web_login_detail": "Faça login no site oficial do %1$s abaixo. O Sonora volta sozinho assim que você estiver conectado.",
   "web_login_waiting": "Nenhum login detectado ainda. Conclua o login no site primeiro.",
   "web_login_done": "Conectado ao %1$s. Sincronizando a biblioteca…",
   "web_login_expired": "O login expirou. Faça login novamente.",
-  "preview_only_detail": "O Deezer toca apenas a prévia de 30 segundos que oferece; os streams completos são protegidos e não são abertos. O Apple Music toca músicas inteiras pelo DRM do próprio celular quando a assinatura permite; caso contrário, toca a prévia."
+  "preview_only_detail": "Deezer e Apple Music tocam as músicas inteiras quando a assinatura permite; caso contrário, a prévia de 30 segundos oferecida pelo serviço."
  }
 }

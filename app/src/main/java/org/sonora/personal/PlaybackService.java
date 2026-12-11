@@ -389,9 +389,9 @@ public final class PlaybackService extends Service {
      *  the listener chose it. Without it, or when that cannot be had, the preview or the single file plays. */
     private void playServer(int token,long from,boolean whole){
         // Tidal is asked where the song is first, which is the network's to answer, so not on this thread.
-        // Deezer is asked the same way for the preview it publishes, and that is all of a Deezer song that plays:
-        // NOT IMPLEMENTED (Deezer full-length playback), 3 of 3. A whole Deezer song would be handed to the
-        // player from here, as an Apple Music one is below; WebMusic.deezerPreview says what is missing.
+        // A whole Deezer song is read as the desktop reads it and plays in the player the fetched songs play in;
+        // the preview Deezer publishes plays when the account is given no whole song.
+        if(whole&&current.source.equals("deezer")){preview=false;playAudio(token,from);return;}
         // Apple Music plays whole through the phone's own Widevine when the account may stream the song.
         // Tidal's best quality comes as DASH segments, which the same player joins.
         if(current.source.equals("tidal")||WebAccount.is(current.source)){
@@ -466,15 +466,19 @@ public final class PlaybackService extends Service {
             created.prepareAsync();
         }catch(Exception e){fail("server_open");}
     }
+    /** The sound of a song Sonora fetches itself, from the service it is of. */
+    private YouTubeAudio.Song open(String source,String id)throws Exception{
+        return source.equals("spotify")?SpotifyAudio.open(this,id):source.equals("deezer")?DeezerAudio.open(this,id):YouTubeAudio.open(this,id);
+    }
     private void playAudio(int token,long from){
-        String id=current.id;long began=SystemClock.elapsedRealtime();boolean spotify=current.source.equals("spotify");
+        String id=current.id;long began=SystemClock.elapsedRealtime();String source=current.source;
         Thread opener=new Thread(()->{
             YouTubeAudio.Song opened;
-            try{opened=spotify?SpotifyAudio.open(this,id):YouTubeAudio.open(this,id);}
-            catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{if(token==generation)audioFailed("open:"+code+(spotify?"":" "+e.getMessage()),from);});return;}
+            try{opened=open(source,id);}
+            catch(Exception e){String code=SyncDiagnostics.code(e);main.post(()->{if(token==generation)audioFailed("open:"+code+(source.equals("youtube")?" "+e.getMessage():""),from);});return;}
             main.post(()->{
                 if(token!=generation){opened.close();return;}
-                android.util.Log.i("Sonora",(spotify?"spotify":"youtube")+" audio named after "+(SystemClock.elapsedRealtime()-began)+"ms");
+                android.util.Log.i("Sonora",source+" audio named after "+(SystemClock.elapsedRealtime()-began)+"ms");
                 try{
                     MediaPlayer created=new MediaPlayer();created.setAudioSessionId(Tuning.session(getApplicationContext()));media=created;song=opened;gain=opened.gain;
                     created.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
@@ -485,7 +489,7 @@ public final class PlaybackService extends Service {
                         if(token!=generation)return;
                         duration=p.getDuration();if(from>0&&from<duration-1000)p.seekTo(from,MediaPlayer.SEEK_CLOSEST);
                         loading=false;p.start();playing=true;unplayable=0;
-                        android.util.Log.i("Sonora",(spotify?"spotify":"youtube")+" audio sounding after "+(SystemClock.elapsedRealtime()-began)+"ms, gain "+gain);
+                        android.util.Log.i("Sonora",source+" audio sounding after "+(SystemClock.elapsedRealtime()-began)+"ms, gain "+gain);
                         updateMetadata();publish(0);
                     });
                     listen(created,token);
@@ -518,21 +522,22 @@ public final class PlaybackService extends Service {
     /** Near a song's end, fetches the next one's audio and lines it up, so it starts on the last sample of this one. */
     private void maybeAhead(){
         boolean local=current!=null&&current.source.equals("local");
-        if(current==null||!(local||current.source.equals("youtube")||current.source.equals("spotify"))||(!local&&pagePlays)||media==null||loading){if(aheadKey!=null&&!loading)dropAhead();return;}
+        if(current==null||!(local||current.source.equals("youtube")||current.source.equals("spotify")||current.source.equals("deezer"))||(!local&&pagePlays)||media==null||loading){if(aheadKey!=null&&!loading)dropAhead();return;}
         Track to=following();
         if(aheadKey!=null){if(to==null||!to.key().equals(aheadKey))dropAhead();return;}
         if(!playing||to==null||duration<=0||duration-position>AHEAD)return;
         // A file on the phone is opened at once; one of the phone's songs is joined only to another of them.
         if(local){if(to.source.equals("local")&&!to.key().equals(current.key()))aheadLocal(to);return;}
         // A Spotify song has no page to play in, so it is always fetched; a YouTube one is left to its page when that plays it.
-        boolean spotify=to.source.equals("spotify");
+        // A whole Deezer song is lined up only behind one that plays whole itself.
+        boolean spotify=to.source.equals("spotify")||(to.source.equals("deezer")&&!preview&&song!=null);
         if(to.key().equals(current.key())||!(spotify||(to.source.equals("youtube")&&!videoWanted()&&!to.key().equals(pageFor))))return;
         String key=to.key(),id=to.id;aheadKey=key;
         android.util.Log.i("Sonora",to.source+" audio ahead");
         Thread opener=new Thread(()->{
             YouTubeAudio.Song opened;
             // A song that cannot be fetched ahead is left to its own turn, where the page can play it.
-            try{opened=spotify?SpotifyAudio.open(this,id):YouTubeAudio.open(this,id);}catch(Exception e){android.util.Log.w("Sonora","audio ahead failed "+SyncDiagnostics.code(e));return;}
+            try{opened=open(to.source,id);}catch(Exception e){android.util.Log.w("Sonora","audio ahead failed "+SyncDiagnostics.code(e));return;}
             main.post(()->{
                 if(!key.equals(aheadKey)||aheadSong!=null||media==null){opened.close();return;}
                 try{
@@ -603,6 +608,14 @@ public final class PlaybackService extends Service {
     /** The audio stream did not play: a YouTube song plays in the player page from the same place, as it did before.
      *  A Spotify song has no page: it fails, with what the native core said was wrong. */
     private void audioFailed(String reason,long from){
+        if(current!=null&&current.source.equals("deezer")){
+            int token=generation;android.util.Log.w("Sonora","deezer whole song failed ("+(reason.startsWith("open:")?reason.substring(5):"player")+")");
+            // One that broke off midway is asked for once more where it stopped; one that never started plays its preview.
+            boolean began=!reason.startsWith("open:")&&from>1000;
+            releaseMedia();loading=true;publish(0);
+            if(began&&retried!=token){retried=token;playAudio(token,from);}else playServer(token,began?0:from,false);
+            return;
+        }
         if(current!=null&&current.source.equals("spotify")){fail(reason.startsWith("open:")?reason.substring(5):"spotify_"+reason);return;}
         android.util.Log.w("Sonora","youtube audio failed ("+reason+"), the page plays it");
         SyncDiagnostics.record(this,"playback","youtube","audio_stream",-1,"play");
@@ -899,7 +912,7 @@ public final class PlaybackService extends Service {
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
         acquireWake();
         // A fetched song's sound that was let go starts again where it was.
-        boolean again=(current.source.equals("youtube")||current.source.equals("spotify"))&&position>0&&(duration<=0||position<duration-1000);
+        boolean again=(current.source.equals("youtube")||current.source.equals("spotify")||current.source.equals("deezer"))&&position>0&&(duration<=0||position<duration-1000);
         if(streamed!=null){if(duration>0&&position>=duration)streamed.seek(0);streamed.play();playing=true;}
         else if(media!=null){try{if(position>=duration)media.seekTo(0);media.start();playing=true;}catch(IllegalStateException e){if(again)startAt=position;playCurrent();}}
         else{if(again)startAt=position;playCurrent();}
@@ -1047,7 +1060,7 @@ public final class PlaybackService extends Service {
     }
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
-        savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();SpotifyAudio.clear(this);Tuning.release();
+        savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();SpotifyAudio.clear(this);DeezerAudio.sweep(this);Tuning.release();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();

@@ -499,10 +499,9 @@
     <string name="language_install_failed">この言語をダウンロードできませんでした</string>
     <string name="language_use">使用</string>
     <string name="language_remove">言語を削除</string>
-    <string name="preview_only">30 秒の試聴のみ</string>
     <string name="web_login_detail">下の %1$s 公式サイトでログインしてください。完了すると自動的に戻ります。</string>
     <string name="web_login_waiting">まだログインが確認できません。先にサイトでログインを完了してください。</string>
     <string name="web_login_done">%1$s にログインしました。ライブラリを同期しています…</string>
     <string name="web_login_expired">ログインの有効期限が切れました。もう一度ログインしてください。</string>
-    <string name="preview_only_detail">Deezer は、サービスが提供する 30 秒の試聴のみ再生できます。フル再生のストリームは保護されており、このアプリでは開きません。Apple Music は、サブスクリプションが有効な場合に端末内蔵の DRM でフル再生し、ライセンスを取得できない場合は試聴を再生します。</string>
+    <string name="preview_only_detail">Deezer と Apple Music は、サブスクリプションで許可されている場合はフル再生し、それ以外はサービスが提供する 30 秒の試聴を再生します。</string>
 </resources>

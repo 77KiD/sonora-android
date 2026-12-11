@@ -502,11 +502,10 @@
   "language_install_failed": "Tidak dapat mengunduh bahasa ini",
   "language_use": "Gunakan",
   "language_remove": "Hapus bahasa",
-  "preview_only": "Hanya cuplikan 30 detik",
   "web_login_detail": "Masuk di situs web resmi %1$s di bawah. Sonora akan kembali sendiri setelah Anda masuk.",
   "web_login_waiting": "Belum ada proses masuk yang terdeteksi. Selesaikan dulu proses masuk di situs web.",
   "web_login_done": "Berhasil masuk ke %1$s. Menyinkronkan koleksi…",
   "web_login_expired": "Sesi masuk telah kedaluwarsa. Silakan masuk kembali.",
-  "preview_only_detail": "Deezer hanya memutar cuplikan 30 detik yang disediakannya; streaming lagu utuhnya dilindungi dan tidak dibuka. Apple Music memutar lagu utuh melalui DRM bawaan ponsel jika langganan mengizinkan, dan cuplikan jika tidak."
+  "preview_only_detail": "Deezer dan Apple Music memutar lagu secara utuh bila langganan mengizinkan, jika tidak hanya pratinjau 30 detik yang disediakan layanan."
  }
 }

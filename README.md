@@ -12,14 +12,14 @@
 | Spotify | 官方頁面登入（與電腦版相同），見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md) | Sonora 自己播放（需 Premium） | 可 | 可 | 否 |
 | TIDAL | 裝置代碼登入 | 單一 FLAC／AAC 檔，或 Hi-Res 的 DASH 分段 | 可 | 可 | 否 |
 | Apple Music | App 內的 Apple 網站 | 完整歌曲經手機本身的 Widevine；不可用時播 30 秒試聽 | 可 | 可 | 否 |
-| Deezer | App 內的 Deezer 網站 | 只有服務提供的 30 秒試聽 | 可 | 可 | 否 |
+| Deezer | App 內的 Deezer 網站 | 完整歌曲（與電腦版相同，依方案提供 FLAC／MP3）；方案不提供時改播 30 秒試聽 | 可 | 可 | 否 |
 | Jellyfin／Plex／Subsonic | 自己伺服器的帳號（Plex 另可用 PIN） | 原始檔或轉碼 | 可 | 可 | 可 |
 | 本機音樂 | 無 | 檔案 | 不適用 | 可（含 M3U 匯入匯出） | 不適用 |
 | 網路電台 | 無 | 串流 | 不適用 | 不適用 | 否 |
 
 幾項刻意的限制：
 
-- **Deezer 完整歌曲**受保護，本 App 不解密，因此只有試聽。**Spotify 音訊**與電腦版相同，由原生核心取得後交給 Sonora 播放，只在播放期間暫存，不保存、不能下載，詳見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md)。
+- **Deezer 與 Spotify 的音訊**都和電腦版一樣由 Sonora 自己取得、解開後播放，只在播放期間暫存於 App 的私有快取，不保存、不能下載。這不是兩家服務開放給第三方 App 的方式，可能違反其使用條款，也可能隨時失效，請自行評估。Spotify 見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md)。
 - 播放的若是試聽片段，播放列會標示「試聽片段」。
 - 下載只限 YouTube 與自己的伺服器。
 - 播放清單編輯是建立、改名、刪除，以及加入或移除歌曲；只有自己建立的清單能改，別人的清單會被服務拒絕。

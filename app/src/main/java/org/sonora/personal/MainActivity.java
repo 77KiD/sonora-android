@@ -1744,10 +1744,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         cards.add(serviceCard(getString(R.string.youtube),"youtube",youtube.ready,source.equals("youtube"),youtube.ready?getString(source.equals("youtube")?R.string.in_use:R.string.signed_in):null,youtube.ready?null:getString(R.string.sign_in),this::youtubeActions));
         boolean spotify=account.ready;
         cards.add(serviceCard(getString(R.string.spotify),"spotify",spotify,source.equals("spotify"),spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):null,spotify?null:account.busy?getString(account.status):getString(R.string.sign_in),this::spotifyActions));
-        // The desktop's other services, in its order. Deezer plays previews only, and says so.
+        // The desktop's other services, in its order.
         for(String kind:new String[]{"applemusic","tidal","deezer","jellyfin","plex","subsonic"}){
-            boolean on=MediaServer.ready(this,kind),web=kind.equals("deezer");
-            String state=!on?(web?getString(R.string.preview_only):null):web?getString(source.equals(kind)?R.string.in_use:R.string.signed_in)+" · "+getString(R.string.preview_only):source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind);
+            boolean on=MediaServer.ready(this,kind);
+            String state=!on?null:source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind);
             cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),state,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,this::localActions));

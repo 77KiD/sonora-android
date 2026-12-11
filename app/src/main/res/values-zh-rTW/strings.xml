@@ -499,10 +499,9 @@
     <string name="language_install_failed">無法下載這個語言</string>
     <string name="language_use">使用</string>
     <string name="language_remove">刪除語言</string>
-    <string name="preview_only">僅能試聽 30 秒</string>
     <string name="web_login_detail">請在下方 %1$s 官方網站登入，登入完成後會自動返回。</string>
     <string name="web_login_waiting">還沒有偵測到登入，請先在網站上完成登入。</string>
     <string name="web_login_done">已登入 %1$s，正在同步音樂庫…</string>
     <string name="web_login_expired">登入已過期，請重新登入。</string>
-    <string name="preview_only_detail">Deezer 只能播放服務本身提供的 30 秒試聽片段；完整歌曲的串流受保護，本 App 不會開啟。Apple Music 透過手機內建的 DRM 播放完整歌曲，需要有效的訂閱；無法取得授權時改播試聽片段。</string>
+    <string name="preview_only_detail">Deezer 與 Apple Music 在訂閱允許時播放完整歌曲，否則改播服務提供的 30 秒試聽片段。</string>
 </resources>

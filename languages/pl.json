@@ -502,11 +502,10 @@
   "language_install_failed": "Nie udało się pobrać tego języka",
   "language_use": "Użyj",
   "language_remove": "Usuń język",
-  "preview_only": "Tylko 30-sekundowe fragmenty",
   "web_login_detail": "Zaloguj się poniżej na oficjalnej stronie %1$s. Po zalogowaniu Sonora wróci sama.",
   "web_login_waiting": "Nie wykryto jeszcze logowania. Najpierw dokończ logowanie na stronie.",
   "web_login_done": "Zalogowano do %1$s. Synchronizowanie biblioteki…",
   "web_login_expired": "Logowanie wygasło. Zaloguj się ponownie.",
-  "preview_only_detail": "Deezer odtwarza tylko 30-sekundowy fragment, który sam udostępnia; jego pełne strumienie są chronione i nie są otwierane. Apple Music odtwarza całe utwory przez wbudowany w telefon DRM, gdy pozwala na to subskrypcja, a w przeciwnym razie fragment."
+  "preview_only_detail": "Deezer i Apple Music odtwarzają całe utwory, gdy pozwala na to subskrypcja, a w przeciwnym razie 30-sekundowy fragment udostępniany przez serwis."
  }
 }
