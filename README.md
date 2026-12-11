@@ -1,118 +1,120 @@
 # Sonora Android
 
-**繁體中文** · [English](README.en.md)
+[繁體中文](README.zh-TW.md) · **English**
 
-把多個音樂服務放進同一個播放器：桌面版 [Sonora](https://github.com/sonorahq/sonora) 的 Android 自用側載版。
+Many music services in one player: a personal, sideloaded Android build of the desktop app [Sonora](https://github.com/sonorahq/sonora).
 
-一個 App 裡同時使用 YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Plex／Subsonic 伺服器、手機裡的檔案與網路電台，共用同一個媒體庫、佇列、歌詞與等化器。App 本身沒有廣告，也沒有內建任何分析或追蹤套件，登入資料只留在手機上。
+One app plays YouTube Music, Spotify, TIDAL, Apple Music, Deezer, your own Jellyfin / Plex / Subsonic server, the files on your phone and internet radio, with one library, queue, lyrics view and equalizer for all of them. The app has no ads and no built-in analytics or tracking libraries, and sign-in data stays on the phone.
 
-## 畫面
+## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="230" alt="首頁：服務自己的推薦">
-  <img src="docs/screenshots/now-playing.jpg" width="230" alt="正在播放">
-  <img src="docs/screenshots/lyrics.jpg" width="230" alt="同步歌詞">
+  <img src="docs/screenshots/home.jpg" width="230" alt="Home: each service's own recommendations">
+  <img src="docs/screenshots/now-playing.jpg" width="230" alt="Now playing">
+  <img src="docs/screenshots/lyrics.jpg" width="230" alt="Synced lyrics">
 </p>
 <p align="center">
-  <img src="docs/screenshots/queue.jpg" width="230" alt="播放佇列與歷史">
-  <img src="docs/screenshots/library.jpg" width="230" alt="媒體庫">
-  <img src="docs/screenshots/search.jpg" width="230" alt="搜尋結果">
+  <img src="docs/screenshots/queue.jpg" width="230" alt="Queue and history">
+  <img src="docs/screenshots/library.jpg" width="230" alt="Library">
+  <img src="docs/screenshots/search.jpg" width="230" alt="Search results">
 </p>
 <p align="center">
-  <img src="docs/screenshots/browse.jpg" width="230" alt="搜尋頁的瀏覽與分類">
-  <img src="docs/screenshots/accounts.jpg" width="230" alt="管理帳號">
-  <img src="docs/screenshots/home-light.jpg" width="230" alt="淺色主題">
+  <img src="docs/screenshots/browse.jpg" width="230" alt="Browse and genres on the search page">
+  <img src="docs/screenshots/accounts.jpg" width="230" alt="Manage accounts">
+  <img src="docs/screenshots/home-light.jpg" width="230" alt="Light theme">
 </p>
 <p align="center">
-  <img src="docs/screenshots/drawer.jpg" width="230" alt="側邊選單">
-  <img src="docs/screenshots/settings.jpg" width="230" alt="設定">
+  <img src="docs/screenshots/drawer.jpg" width="230" alt="Side menu">
+  <img src="docs/screenshots/settings.jpg" width="230" alt="Settings">
 </p>
 <p align="center">
-  <img src="docs/screenshots/widget.jpg" width="460" alt="桌面小工具">
+  <img src="docs/screenshots/widget.jpg" width="460" alt="Home screen widget">
 </p>
 
-## 特色
+The screenshots show the app in Traditional Chinese; the interface is also available in English and 19 other languages.
 
-- **多來源、一個媒體庫**：八類來源的歌曲、專輯、藝人與播放清單放在一起，也可以只看其中一個服務。
-- **服務自己的首頁**：YouTube Music、Spotify、Apple Music 與 Deezer 各有自己的推薦頁，Deezer 另有 Flow 與每日精選。
-- **不中斷的播放**：下一首預先備好、無縫接續（Spotify 由官方 App 自己接歌）；串流中斷會從斷點接回；歌曲播完自動接上相似的歌。
-- **聽得更好**：10 段等化器、音量正規化、交叉淡化，音質可選到無損與 Hi-Res（依服務與方案）。
-- **跟著你走**：背景播放、通知與鎖定畫面控制、桌面小工具、Android Auto、Google Cast，並能和電腦版 Sonora 連結、接續播放。
-- **看起來是你的**：深色、淺色與電腦版的主題檔，可從社群主題安裝；介面有 21 種語言。
+## Highlights
 
-## 技術
+- **Many sources, one library**: songs, albums, artists and playlists from eight kinds of source sit together, or you can look at a single service.
+- **Each service's own home page**: YouTube Music, Spotify, Apple Music and Deezer each have their own recommendations page, and Deezer also has Flow and its daily picks.
+- **Playback that doesn't stop**: the next song is ready in advance and follows without a gap (Spotify songs are joined by the Spotify app itself); a broken stream picks up where it stopped; when the music runs out, similar songs follow.
+- **Better sound**: a 10-band equalizer, loudness normalization, crossfade, and quality up to lossless and Hi-Res (depending on the service and plan).
+- **Goes with you**: background playback, notification and lock screen controls, a home screen widget, Android Auto, Google Cast, and a link to desktop Sonora to carry on playing there.
+- **Looks like yours**: dark and light themes plus the desktop app's theme files, installable from the community themes; the interface comes in 21 languages.
 
-畫面與播放以 Java 撰寫。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，編成原生庫經 JNI 呼叫。Spotify 走公開的 Web API，歌曲由官方 Spotify App 播放。
+## Technology
 
-版本號由 `app/build.gradle` 決定：以 `versionBase` 為起點，每 10 次提交末位加一。
+The interface and playback are written in Java. YouTube Music's account, library and search use the original project's Rust library `ytmusic-rs`, built as a native library and called through JNI. Spotify goes through its public Web API, and songs play in the official Spotify app.
 
-## 音訊來源
+The version number comes from `app/build.gradle`: it starts at `versionBase`, and the last digit goes up by one every 10 commits.
 
-| 來源 | 登入方式 | 播放方式 | 收藏寫回 | 播放清單編輯 | 下載 |
+## Audio sources
+
+| Source | Sign-in | Playback | Likes written back | Playlist editing | Download |
 |---|---|---|---|---|---|
-| YouTube Music | App 內的 Google 網站 | 純音訊（拿不到串流網址的歌改走 SABR 整首取得），或影片（WebView） | 可（按讚） | 可 | 可 |
-| Spotify | 自己的 Client ID，見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md) | 手機上的 Spotify App（App Remote） | 可 | 可 | 否 |
-| TIDAL | 裝置代碼登入 | 單一 FLAC／AAC 檔，或 Hi-Res 的 DASH 分段 | 可 | 可 | 否 |
-| Apple Music | App 內的 Apple 網站 | 完整歌曲經手機本身的 Widevine；不可用時播 30 秒試聽 | 可 | 可 | 否 |
-| Deezer | App 內的 Deezer 網站 | 完整歌曲（與電腦版相同，依方案提供 Hi-Res／FLAC／MP3）；方案不提供時改播 30 秒試聽 | 可 | 可 | 否 |
-| Jellyfin／Plex／Subsonic | 自己伺服器的帳號（Plex 另可用 PIN） | 原始檔或轉碼 | 可 | 可 | 可 |
-| 本機音樂 | 無 | 檔案 | 不適用 | 可（含 M3U 匯入匯出） | 不適用 |
-| 網路電台 | 無 | 串流 | 不適用 | 不適用 | 否 |
+| YouTube Music | Google's website inside the app | Audio only (songs with no stream URL are fetched whole over SABR), or video (WebView) | Yes (thumbs up) | Yes | Yes |
+| Spotify | Your own Client ID, see [SPOTIFY-SETUP.en.md](SPOTIFY-SETUP.en.md) | The Spotify app on the phone (App Remote) | Yes | Yes | No |
+| TIDAL | Device code | A single FLAC / AAC file, or DASH segments for Hi-Res | Yes | Yes | No |
+| Apple Music | Apple's website inside the app | Whole songs through the phone's own Widevine; a 30-second preview when that is not available | Yes | Yes | No |
+| Deezer | Deezer's website inside the app | Whole songs (as on desktop, Hi-Res / FLAC / MP3 depending on the plan); a 30-second preview when the plan does not include them | Yes | Yes | No |
+| Jellyfin / Plex / Subsonic | An account on your own server (Plex can also use a PIN) | Original file or transcoded | Yes | Yes | Yes |
+| Local music | None | Files | n/a | Yes (with M3U import and export) | n/a |
+| Internet radio | None | Stream | n/a | n/a | No |
 
-幾項刻意的限制：
+Some deliberate limits:
 
-- **Deezer 的音訊**和電腦版一樣由 Sonora 自己取得、解開後播放，只在播放期間暫存於 App 的私有快取，不保存、不能下載。這不是 Deezer 開放給第三方 App 的方式，可能違反其使用條款，也可能隨時失效，請自行評估。
-- **Spotify 音訊**受保護，本 App 不解密也不保存，一律交給手機上的官方 Spotify App 播放，設定見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md)。曾試過照電腦版的方式自己登入並播放，但 Spotify 拒絕發放音訊金鑰，已退回這個做法，原因見該文件。
-- **YouTube 的 SABR**：有些歌 YouTube 不再給串流網址，只能用它的 SABR 協定分段取得。這時 Sonora 照 yt-dlp 的做法只取音軌，先試不需要 PO token 的 TV 與嵌入式播放器用戶端，最後才用登入的帳號；整首下載到 App 的私有空間後再播。
-- 播放的若是試聽片段，播放列會標示「試聽片段」。
-- 下載只限 YouTube 與自己的伺服器。
-- 播放清單編輯是建立、改名、刪除，以及加入或移除歌曲；只有自己建立的清單能改，別人的清單會被服務拒絕。
-- Google Cast 只投放自己伺服器的歌曲與網路電台。
-- 等化器需要 Android 9 以上；App 本身最低 Android 8.0。
-- 交叉淡化與音量正規化只在部分來源有作用。
+- **Deezer audio** is fetched and decrypted by Sonora itself, as the desktop app does. It is held only in the app's private cache while it plays, never kept, and cannot be downloaded. This is not a way Deezer offers to third-party apps: it may breach Deezer's terms of use and may stop working at any time. Judge for yourself.
+- **Spotify audio** is protected. This app does not decrypt or keep it; it always hands playback to the official Spotify app on the phone. See [SPOTIFY-SETUP.en.md](SPOTIFY-SETUP.en.md). Signing in and playing the desktop app's way was tried, but Spotify refused to hand out audio keys, so the app went back to this approach. The setup guide explains why.
+- **YouTube SABR**: for some songs YouTube no longer gives a stream URL, and they can only be fetched in pieces over its SABR protocol. Sonora then follows yt-dlp and takes the audio track only, trying first the TV and embedded player clients, which need no PO token, and the signed-in account last. The whole song is downloaded into the app's private storage before it plays.
+- When a preview clip is playing, the player bar says "Preview".
+- Downloads are limited to YouTube and your own servers.
+- Playlist editing means creating, renaming and deleting playlists and adding or removing songs. Only playlists you made can be changed; services refuse changes to other people's.
+- Google Cast only casts songs from your own servers and internet radio.
+- The equalizer needs Android 9 or later; the app itself needs Android 8.0 or later.
+- Crossfade and loudness normalization only work for some sources.
 
-## 其他功能
+## Other features
 
-背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora 連結並接續播放。
+Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics, song credits, a 10-band equalizer, preloading the next song, and linking to desktop Sonora to carry on playing.
 
-外觀可選跟隨系統、深色或淺色，也能使用電腦版的主題檔：App 內建幾款，其餘可從 [sonorahq.org/themes](https://sonorahq.org/themes) 的安裝連結加入。
+The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 
-介面語言與電腦版相同，共 21 種，字詞依電腦版的語言包；在「設定 → 語言」切換，預設跟隨手機。App 只內建繁中、簡中、英、日、韓、西 6 種，其餘 15 種是語言包，原稿放在 [languages/](languages/)，發佈在公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)；在「設定 → 語言 → 更多語言…」從那裡下載需要的那一種，App 本身不會變大。
+The interface comes in the same 21 languages as the desktop app, worded after the desktop app's language packs. Switch it under **Settings → Language**; by default it follows the phone. Only 6 are built in (Traditional Chinese, Simplified Chinese, English, Japanese, Korean and Spanish). The other 15 are language packs, whose sources are in [languages/](languages/) and which are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages). Download the one you need under **Settings → Language → More languages…**, so the app itself stays small.
 
-App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，可在「設定 → 一般 → 更新」關掉），也可以在那裡手動檢查。有新版時會詢問，同意後下載 APK、核對 SHA-256，再交給系統的安裝程式，由系統再問一次才安裝。新版本發佈在 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)（App 讀取更新的位置；這個 repo 早期是私人的，因此沒有放在這裡）：APK 放在那裡的 GitHub Releases，最新版可從 [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載，`app/latest.json` 記錄最新版本、APK 位置與雜湊。發佈方式：提交後用 `build.ps1 -Release` 建置，再執行 `python scripts/publish-release.py <sonora-android-languages 的資料夾> --push`。
+The app checks for new versions: automatically when it opens (at most once a day, which can be turned off under **Settings → General → Updates**), or by hand in the same place. When there is a new version it asks first, then downloads the APK, checks its SHA-256 and hands it to the system installer, which asks once more before installing. New versions are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages), which is where the app looks for updates (this repository used to be private, which is why releases are not kept here): the APK is in that repository's GitHub Releases, where the latest one can be [downloaded](https://github.com/77KiD/sonora-android-languages/releases/latest), and `app/latest.json` records the latest version, where its APK is and its hash. To publish: commit, build with `build.ps1 -Release`, then run `python scripts/publish-release.py <folder of sonora-android-languages> --push`.
 
-「藝人」頁列出目前播放來源的所有藝人；來源包含 YouTube Music 或 Deezer 時，也列出帳號在該服務訂閱或追蹤的藝人，點開是藝人在該服務的頁面。Deezer 帳號收藏的專輯排在它的播放清單之後。各頁面往下拉可以重新讀取：媒體庫的頁面會再同步目前來源，首頁會重新讀取各服務的推薦。
+The **Artists** page lists every artist of the current source. When the source includes YouTube Music or Deezer, it also lists the artists your account subscribes to or follows there, and opening one shows their page on that service. Albums saved in your Deezer account come after its playlists. Pull down on any page to reload it: library pages sync the current source again, and the home page reloads each service's recommendations.
 
-串流中途斷線時會自動再要一次並從中斷處接續，仍失敗才顯示錯誤。收藏與「已聽完」因網路問題沒能告知服務時會先保留，之後再補送。
+If a stream breaks off midway, the app asks again and carries on from where it stopped, and only shows an error if that fails too. Likes and "finished listening" reports that could not reach a service because of the network are kept and sent later.
 
-## 安裝
+## Install
 
-把 `Sonora-Personal-<版本>-release.apk` 傳到手機後覆蓋安裝，不要先解除安裝，舊資料才會保留。之後的版本必須以同一把簽章金鑰簽署才能覆蓋。
+Download the latest APK from [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest).
 
-快速安裝[Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載
+Copy `Sonora-Personal-<version>-release.apk` to the phone and install it over the existing app. Do not uninstall first, so your data is kept. Later versions must be signed with the same signing key to install over it.
 
-## 儲存
+## Storage
 
-各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。
+Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are managed directly by `ytmusic-rs` in the app's `noBackupFilesDir`, relying on Android's private app directory and the device's storage protection. The APK contains no one's sign-in data, and the Spotify Client ID is not in the source code either.
 
-## 建置
+## Build
 
-需要 Java 17、Android SDK 36、NDK、Rust stable 與 ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄）。
+You need Java 17, Android SDK 36, the NDK, Rust stable with the ARM64 Android target (plus x86_64 for the emulator), and libclang (used by QuickJS's Android bindgen; set `LIBCLANG_PATH` to the folder holding `libclang.dll`).
 
 ```powershell
 .\build.ps1 -Release
 ```
 
-只改 Java 或畫面時可沿用已編譯的原生庫：
+When only Java or the interface changed, the native library already built can be reused:
 
 ```powershell
 .\build.ps1 -SkipNative -Release
 ```
 
-- 不加 `-Release` 是較快的除錯版，輸出 `Sonora-Personal-<版本>.apk`。
-- `-Release` 會縮減並最佳化，輸出 `Sonora-Personal-<版本>-release.apk`，需要 `%USERPROFILE%\.sonora-signing` 裡的簽章金鑰；第一次先執行 `scripts\new-signing-key.ps1`。金鑰不屬於這個版本庫。
-- 預設只含 ARM64；模擬器用 `-Architectures arm64-v8a,x86_64`。
+- Without `-Release` you get a quicker debug build, `Sonora-Personal-<version>.apk`.
+- `-Release` shrinks and optimizes, producing `Sonora-Personal-<version>-release.apk`. It needs the signing key in `%USERPROFILE%\.sonora-signing`; run `scripts\new-signing-key.ps1` the first time. The key is not part of this repository.
+- By default only ARM64 is included; for the emulator use `-Architectures arm64-v8a,x86_64`.
 
-## 授權
+## License
 
-Sonora 與 ytmusic-rs 採 GPL-3.0-or-later，見 `COPYING`。字型與第三方授權位於 `app/src/main/assets/`。`verification/` 內是早期版本（0.3、0.4）的驗證紀錄，不代表目前版本。
+Sonora and ytmusic-rs are licensed under GPL-3.0-or-later; see `COPYING`. Font and third-party licenses are in `app/src/main/assets/`. `verification/` holds verification records of early versions (0.3, 0.4) and does not describe the current version.
