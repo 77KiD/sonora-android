@@ -5,136 +5,136 @@
    "tag": "ca",
    "name": "Català",
    "file": "ca.json",
-   "size": 35473,
-   "sha256": "1ab57e84f894094facd7bbd88fb75ea5556cc3360be13ca734d259777fb75708",
-   "strings": 514,
-   "total": 514
+   "size": 33690,
+   "sha256": "3d40743379244a92cb3740c97cdf30ab5176d15506e41a8b9119cf8f7085ee0c",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "cs",
    "name": "Čeština",
    "file": "cs.json",
-   "size": 33209,
-   "sha256": "60d9f3192608a0be2c65aae4bfa41e604754c510512b19a57b87de1438ca1c63",
-   "strings": 514,
-   "total": 514
+   "size": 31566,
+   "sha256": "bf6ea8904f54e6106ebaf16a4ae967914fa4ac0494923b4699755002a54b60f1",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "de",
    "name": "Deutsch",
    "file": "de.json",
-   "size": 34002,
-   "sha256": "0626133dec9c746f641efec938a30ee0abb168b7c148d1e7a710665567e540f9",
-   "strings": 514,
-   "total": 514
+   "size": 32324,
+   "sha256": "b7be2d0dd0002ae9c5fcfe883ee5f8052599500b76d3439be87a08d35726c29d",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "fa",
    "name": "فارسی",
    "file": "fa.json",
-   "size": 44180,
-   "sha256": "5eedaf20a29115158b9a47cd5e6337740ad8159e9ec1572575559b58ca5cbec6",
-   "strings": 514,
-   "total": 514
+   "size": 41863,
+   "sha256": "84ac6d224dca7bcaa1141401591cb69205dc7119714a5dab08c032d883a39d61",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "fr",
    "name": "Français",
    "file": "fr.json",
-   "size": 34895,
-   "sha256": "8d4fc168a481da84e3ed4722b4fbb097c504c927d95a4fbe8e2fefa548075157",
-   "strings": 514,
-   "total": 514
+   "size": 33107,
+   "sha256": "4843b8e2cc66e39ad4476f8544455f1494b4e40937b973a75321799f768e5e57",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "id",
    "name": "Bahasa Indonesia",
    "file": "id.json",
-   "size": 31444,
-   "sha256": "1b58d37c638b85b47ceedda37e6f4baf11864271e6646a12fadf1d463ebf8367",
-   "strings": 514,
-   "total": 514
+   "size": 29889,
+   "sha256": "e2856a03c1bb106f1cf6940f89197ed3471cb433e5f065e6ffbc3aff52042f36",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "it",
    "name": "Italiano",
    "file": "it.json",
-   "size": 33153,
-   "sha256": "0bf76cf06b29e4cd87e1e2f0e8e43aaafaf45ae7fdb9f0d4f66425255f4be1f5",
-   "strings": 514,
-   "total": 514
+   "size": 31576,
+   "sha256": "0d208c2a65b7960019ef45a73f6d6d4c098c011e3a30cd3eaa6341646f4d135f",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "pl",
    "name": "Polski",
    "file": "pl.json",
-   "size": 32994,
-   "sha256": "398dc64d6dca12ee80bf58cfe3f57c9e3ff9f39b2644ab87ceb916ca03112c54",
-   "strings": 514,
-   "total": 514
+   "size": 31372,
+   "sha256": "206dcac016127f24a7cef885690b3419397785f6b4f4e0e4b2adff42e2863cdc",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "pt-BR",
    "name": "Português (Brasil)",
    "file": "pt-BR.json",
-   "size": 33193,
-   "sha256": "5cdf23dba9b45a9bb0e8abd19901f647d72f639aaad12df6369952eb89868056",
-   "strings": 514,
-   "total": 514
+   "size": 31596,
+   "sha256": "befed91fb3e813422a247ad34b88babce249b18524e04e401e4e383176bd61b2",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "pt-PT",
    "name": "Português (Portugal)",
    "file": "pt-PT.json",
-   "size": 34352,
-   "sha256": "e2d8a2917d7eabbe83c8a1f14a4f8341c7cbe920da11237782d9567aaa590e67",
-   "strings": 514,
-   "total": 514
+   "size": 32653,
+   "sha256": "b009d6c8c22c020a06ea7b2e25d591efb2de0756230d6a05c8526cb802b1a6ed",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "ru",
    "name": "Русский",
    "file": "ru.json",
-   "size": 47080,
-   "sha256": "fd217e003617954c48fb13f4a7b8ec4af2fd484b60a5c0fcb4c22d2f232cc59f",
-   "strings": 514,
-   "total": 514
+   "size": 44650,
+   "sha256": "78b075c27186077ca00a9b19e8e12bd1f2517833d03560ae8057cae8308dd2ee",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "sq",
    "name": "Shqip",
    "file": "sq.json",
-   "size": 33218,
-   "sha256": "adf043a3617026f86579d820b34d0a49e45569c6c4700ea7332e5cf3c2973c20",
-   "strings": 514,
-   "total": 514
+   "size": 31621,
+   "sha256": "2d5a84ae6704e135c70ab70c6e5a6aee0313ba34490b365f0f23b7aefa6d7110",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "tr",
    "name": "Türkçe",
    "file": "tr.json",
-   "size": 33023,
-   "sha256": "d0c4776a091f7713dd4e5b2a3f06102c23a60ec005c70e812710a8e84d4bf9fc",
-   "strings": 514,
-   "total": 514
+   "size": 31414,
+   "sha256": "295e0fc9d50434ffdcb0b4fa375f6db4e9781b7b5907e4468cba80d6ff0a18d7",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "uk",
    "name": "Українська",
    "file": "uk.json",
-   "size": 46715,
-   "sha256": "68dc43114b7fc14ff2b472f744ba18a065267dcfe22e23db8dae28761b7afb2b",
-   "strings": 514,
-   "total": 514
+   "size": 44292,
+   "sha256": "03313b063fe0f332644674bbc365cc9d0f8dab57088c6b08c91317c2f932c542",
+   "strings": 506,
+   "total": 506
   },
   {
    "tag": "vi",
    "name": "Tiếng Việt",
    "file": "vi.json",
-   "size": 37068,
-   "sha256": "e78b6ddefd2058c4ae64371c20b1c757fb7e5c32e0e611f608e77a7f5b40a70f",
-   "strings": 514,
-   "total": 514
+   "size": 35135,
+   "sha256": "35e813f0247571e99a28cdc8d8aa800b8be461c123f67f72cead954e2551251b",
+   "strings": 506,
+   "total": 506
   }
  ]
 }

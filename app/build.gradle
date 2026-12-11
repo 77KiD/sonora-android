@@ -30,11 +30,6 @@ android {
     buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
 }
 dependencies {
-    // Spotify's App Remote SDK (spotify/android-sdk v0.8.0) controls the official Spotify app on the phone.
-    implementation files('libs/spotify-app-remote-release-0.8.0.aar')
-    implementation 'com.google.code.gson:gson:2.11.0'
-    // Spotify's login library asks the user to let Sonora control the Spotify app, from Sonora's own window.
-    implementation 'com.spotify.android:auth:5.0.0'
     // Android's own player, for the one source that needs the phone's DRM: a whole Apple Music song.
     implementation 'androidx.media3:media3-exoplayer:1.5.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'

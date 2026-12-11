@@ -8,7 +8,6 @@
     <string name="tidal" translatable="false">Tidal</string>
     <string name="deezer" translatable="false">Deezer</string>
     <string name="applemusic" translatable="false">Apple Music</string>
-    <string name="spotify_client" translatable="false">Spotify Client ID</string>
     <string name="spotify_relogin">Sign in to Spotify again</string>
     <string name="liked_songs">Liked songs</string>
     <string name="copy_sync_diagnostics">Copy sync diagnostics</string>
@@ -94,9 +93,6 @@
     <string name="searching">Searching…</string>
     <string name="no_results">No matching songs found</string>
     <string name="network_error">Connection failed, please check the network and try again.</string>
-    <string name="spotify_open_app">Spotify songs are played by the Spotify app on this phone. Opening Spotify; playback starts by itself once you return to Sonora.</string>
-    <string name="spotify_app_offline">The Spotify app on this phone was not found. Open Spotify and sign in to the same account, then come back to Sonora to play.</string>
-    <string name="spotify_app_missing">Spotify songs need the official Spotify app to play. Please install Spotify and sign in first.</string>
     <string name="playback_error">Cannot play this song. Try again or pick another one.</string>
     <string name="permission_denied">Music access was not granted. You can still pick files with \"Import music\".</string>
     <string name="import_failed">Cannot read the chosen files, please import again.</string>
@@ -106,7 +102,7 @@
     <string name="unknown_title">Untitled song</string>
     <string name="login">Sign in to Spotify</string>
     <string name="logout">Sign out of Spotify</string>
-    <string name="spotify_intro">Enter your own Spotify Client ID first, then sign in to Spotify.</string>
+    <string name="spotify_intro">Sign in to Spotify to use your library and play its songs.</string>
     <string name="cancel">Cancel</string>
     <string name="youtube_error">This video cannot be played embedded, please pick another one.</string>
     <string name="close_video">Close video</string>
@@ -129,7 +125,6 @@
     <string name="queue_history">History</string>
     <string name="up_next">Up next</string>
     <string name="queue_shuffled">Up next (shuffled)</string>
-    <string name="spotify_client_invalid">Enter the 32-character Client ID the Dashboard shows.</string>
     <string name="spotify_sso_cancelled">Sign-in was cancelled. You can open the Spotify web sign-in again.</string>
     <string name="spotify_connecting">Authorized, connecting to Spotify playback…</string>
     <string name="albums">Albums</string>
@@ -363,13 +358,9 @@
     <string name="tidal_refused">Tidal refused this sign-in</string>
     <string name="tidal_failed">Cannot reach Tidal, please check the network and try again</string>
     <string name="save">Save</string>
-    <string name="spotify_client_hint">Client ID (32 characters; leave empty to not use one)</string>
-    <string name="spotify_client_page">Developer dashboard</string>
-    <string name="spotify_client_change">Change the Client ID and sign out</string>
-    <string name="spotify_client_intro">A Client ID is set, please sign in to Spotify.</string>
-    <string name="spotify_client_rejected">Spotify refused this sign-in. Check the Client ID, the redirect URI, and that your account is on that app\'s user list</string>
-    <string name="spotify_web_ready">Signed in · using your own Client ID</string>
-    <string name="spotify_client_note">Once entered, Sonora acts as the app you registered with Spotify yourself: it reads your library only through Spotify\'s public Web API and remote-controls the Spotify app on this phone for playback.\n\nWhen creating the app in the Spotify developer dashboard, enter:\n• Redirect URI: %3$s\n• Android package: %1$s\n• SHA1 fingerprint: %2$s\n• Tick Web API and Android\n\nThe creator needs Premium; for anyone else to use it, their account has to be added under that app\'s User Management first.\n\nThis way there are no Spotify home recommendations, Spotify lyrics or radio, and songs of playlists you only follow rather than made cannot be read.</string>
+    <string name="spotify_client_rejected">Spotify refused this sign-in. Please try again.</string>
+    <string name="spotify_web_ready">Signed in to Spotify</string>
+    <string name="spotify_premium_needed">Playing Spotify songs in Sonora needs a Spotify Premium account.</string>
     <string name="local_ask">Sync local music</string>
     <string name="local_ask_detail">Scan the music on this phone and add it to the library? Sonora only reads and never copies or deletes files. Later you can also scan, pick files to add, or remove them under \"Settings → Music folder\".</string>
     <string name="local_ask_later">Maybe later</string>

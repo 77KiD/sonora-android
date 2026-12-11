@@ -15,75 +15,54 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
- * Spotify through its published Web API, as the app the user registered themselves: they give that app's Client ID,
- * sign in on Spotify's site with PKCE (no client secret exists on the phone), and the library is read with the
- * token that comes back. While a Client ID is set nothing of Spotify's is reached any other way. The Client ID is
- * not a secret; tokens are kept encrypted and are never logged.
+ * Spotify's Web API, read with the sign in the native core holds. The account signs in the way the desktop app
+ * does, on Spotify's own page and as Spotify's own client, so there is no Client ID to register; the grant is
+ * kept and renewed in Rust, and this class only asks it for a bearer. Tokens are never logged.
  */
 final class SpotifyWeb {
-    static final String REDIRECT="sonora://spotify-callback";
-    private static final String AUTHORIZE="https://accounts.spotify.com/authorize",TOKEN="https://accounts.spotify.com/api/token",API="https://api.spotify.com/v1";
-    private static final String SCOPES="user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-read-recently-played user-top-read user-read-playback-state user-modify-playback-state";
-    // Kept apart from the encrypted sign in, which clears its own file whole when it is dropped.
-    private static final String PREFS="spotify_client",CLIENT="client_id";
-    private static final Object RENEWING=new Object();
-    private static JSONObject grant;private static boolean read;
-    private static String verifier="",state="";
+    private static final String API="https://api.spotify.com/v1";
+    private static volatile Boolean signedIn;private static volatile String name="";
 
-    static String clientId(Context context){return context.getSharedPreferences(PREFS,0).getString(CLIENT,"");}
-    /** Whether Spotify is used as the user's own registered app. */
-    static boolean enabled(Context context){return !clientId(context).isEmpty();}
-    static boolean valid(String id){return id.matches("[0-9a-f]{32}");}
-    /** Sets or clears the Client ID; a sign in made as another app is of no use to this one, so it is dropped. */
-    static void use(Context context,String id){
-        context.getSharedPreferences(PREFS,0).edit().putString(CLIENT,id).apply();forget(context);
+    /** Where the native core keeps the sign in. An earlier version kept its own under "spotify", which is cleared. */
+    static String directory(Context context){return new java.io.File(context.getNoBackupFilesDir(),"spotify-desktop").getAbsolutePath();}
+    static JSONObject core(Context context,String command)throws Exception{return NativeBridge.INSTANCE.call(command,new JSONObject().put("dir",directory(context)));}
+    private static String shown(Context context){return context.getSharedPreferences("spotify_account",0).getString("name","");}
+    /** Asks the native core whether an account is signed in; what it said is remembered until the next sign in or out. */
+    static boolean check(Context context){
+        try{JSONObject status=core(context,"sp_status");boolean in=status.optBoolean("signed_in");name=in?status.optString("name"):"";signedIn=in;return in;}
+        catch(Exception e){return false;}
     }
-    private static synchronized JSONObject grant(Context context){
-        if(!read){read=true;try{String text=new SecureStore(context,"spotify_web").read();grant=text==null?null:new JSONObject(text);}catch(Exception e){grant=null;}}
-        return grant;
+    static boolean ready(Context context){Boolean known=signedIn;return known!=null?known:check(context);}
+    static String name(Context context){if(!ready(context))return "";String given=shown(context);return given.isEmpty()?name:given;}
+    static void forget(Context context){
+        try{core(context,"sp_logout");}catch(Exception ignored){}
+        signedIn=false;name="";context.getSharedPreferences("spotify_account",0).edit().clear().apply();
     }
-    private static synchronized void keep(Context context,JSONObject value)throws Exception{new SecureStore(context,"spotify_web").save(value.toString());grant=value;read=true;}
-    static synchronized void forget(Context context){new SecureStore(context,"spotify_web").clear();grant=null;read=true;}
-    static boolean ready(Context context){return enabled(context)&&grant(context)!=null;}
-    static String name(Context context){JSONObject g=grant(context);return g==null?"":g.optString("name");}
+    /** Starts a sign in and gives the page of Spotify's to show; {@link #awaitLogin} then waits for its answer. */
+    static String startLogin(Context context)throws Exception{return core(context,"sp_login").getString("url");}
+    /** Waits until the page was answered. Throws the native core's code when it was refused or given up. */
+    static void awaitLogin(Context context)throws Exception{
+        JSONObject done=core(context,"sp_login_wait");name=done.optString("name");signedIn=true;
+        context.getSharedPreferences("spotify_account",0).edit().clear().apply();
+        try{JSONObject me=get(context,"/me");String given=me.isNull("display_name")?"":me.optString("display_name");
+            if(!given.isEmpty())context.getSharedPreferences("spotify_account",0).edit().putString("name",given).apply();}catch(Exception unnamed){}
+    }
+    static void cancelLogin(Context context){try{core(context,"sp_login_cancel");}catch(Exception ignored){}}
+    /** Where Spotify sends the page back to: the native core listens there for the answer. */
+    static boolean isRedirect(Uri uri){return "http".equals(uri.getScheme())&&"127.0.0.1".equals(uri.getHost())&&uri.getPort()==8989;}
 
     private static String enc(String text)throws Exception{return URLEncoder.encode(text,"UTF-8");}
-    private static String random(int bytes){byte[] b=new byte[bytes];new java.security.SecureRandom().nextBytes(b);return android.util.Base64.encodeToString(b,android.util.Base64.URL_SAFE|android.util.Base64.NO_PADDING|android.util.Base64.NO_WRAP);}
-    /** The page on Spotify's site where the user signs in and allows the app to read their library. */
-    static synchronized String authorizeUrl(Context context)throws Exception{
-        verifier=random(48);state=random(16);
-        String challenge=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)),android.util.Base64.URL_SAFE|android.util.Base64.NO_PADDING|android.util.Base64.NO_WRAP);
-        return AUTHORIZE+"?response_type=code&client_id="+enc(clientId(context))+"&redirect_uri="+enc(REDIRECT)+"&scope="+enc(SCOPES)+"&code_challenge_method=S256&code_challenge="+challenge+"&state="+state;
-    }
-    static boolean isRedirect(Uri uri){return "sonora".equals(uri.getScheme())&&"spotify-callback".equals(uri.getHost());}
-    /** Trades the code Spotify sent back for the tokens. Throws "cancelled" when the user refused, "rejected" when Spotify did. */
-    static void finish(Context context,Uri redirect)throws Exception{
-        String expected,proof;synchronized(SpotifyWeb.class){expected=state;proof=verifier;state="";verifier="";}
-        if(redirect.getQueryParameter("error")!=null)throw new java.io.IOException("cancelled");
-        String code=redirect.getQueryParameter("code");
-        if(code==null||expected.isEmpty()||!expected.equals(redirect.getQueryParameter("state")))throw new java.io.IOException("rejected");
-        Object[] answer=exchange(TOKEN,"grant_type=authorization_code&code="+enc(code)+"&redirect_uri="+enc(REDIRECT)+"&client_id="+enc(clientId(context))+"&code_verifier="+enc(proof),null);
-        JSONObject token=json(answer);
-        if((int)answer[0]>=400||token.optString("access_token").isEmpty()||token.optString("refresh_token").isEmpty())throw new java.io.IOException((int)answer[0]>=500?"HTTP "+answer[0]:"rejected");
-        keep(context,new JSONObject().put("access",token.getString("access_token")).put("refresh",token.getString("refresh_token")).put("expires",System.currentTimeMillis()+token.optLong("expires_in",3600)*1000).put("name",""));
-        try{JSONObject me=get(context,"/me");String shown=me.isNull("display_name")?"":me.optString("display_name");if(shown.isEmpty())shown=me.optString("id");
-            keep(context,new JSONObject(grant(context).toString()).put("name",shown));}catch(Exception unnamed){}
-    }
+    /** A bearer for one call. A token Spotify just refused is not handed out a second time. */
     private static String token(Context context,String refused)throws Exception{
-        synchronized(RENEWING){
-            JSONObject g=grant(context);if(g==null)throw new java.io.IOException("signed_out");
-            if(System.currentTimeMillis()+60000<g.optLong("expires")&&!g.optString("access").equals(refused))return g.getString("access");
-            Object[] answer=exchange(TOKEN,"grant_type=refresh_token&refresh_token="+enc(g.getString("refresh"))+"&client_id="+enc(clientId(context)),null);
-            JSONObject token=json(answer);
-            if((int)answer[0]>=400||token.optString("access_token").isEmpty()){
-                // Spotify no longer honours the sign in: it is dropped, so the app asks for a new one.
-                if("invalid_grant".equals(token.optString("error"))||"invalid_client".equals(token.optString("error"))){forget(context);throw new java.io.IOException("signed_out");}
-                throw new java.io.IOException("HTTP "+answer[0]);
-            }
-            String refresh=token.optString("refresh_token");
-            JSONObject renewed=new JSONObject(g.toString()).put("access",token.getString("access_token")).put("refresh",refresh.isEmpty()?g.getString("refresh"):refresh).put("expires",System.currentTimeMillis()+token.optLong("expires_in",3600)*1000);
-            keep(context,renewed);return renewed.getString("access");
+        String token;
+        try{token=core(context,"sp_token").getString("token");}
+        catch(NativeBridge.RequestException e){
+            // Spotify no longer honours the sign in: the app asks for a new one.
+            if("spotify_credentials".equals(e.code)){signedIn=null;throw new java.io.IOException("signed_out");}
+            throw new java.io.IOException(e.code);
         }
+        if(token.equals(refused))throw new java.io.IOException("rejected");
+        return token;
     }
     private static Object[] exchange(String url,String form,String bearer)throws Exception{
         HttpURLConnection connection=(HttpURLConnection)URI.create(url).toURL().openConnection();
@@ -323,17 +302,5 @@ final class SpotifyWeb {
         JSONArray items=tracks==null?null:tracks.optJSONArray("items");
         for(int i=0;items!=null&&i<items.length();i++){Track t=song(items.optJSONObject(i),"");if(t!=null)found.add(t);}
         return found;
-    }
-    @SuppressWarnings("deprecation") @android.annotation.SuppressLint("PackageManagerGetSignatures")
-    private static android.content.pm.Signature[] legacySigners(Context context)throws Exception{return context.getPackageManager().getPackageInfo(context.getPackageName(),android.content.pm.PackageManager.GET_SIGNATURES).signatures;}
-    /** The fingerprint of the certificate this copy of the app is signed with, as Spotify's dashboard asks for it. */
-    static String fingerprint(Context context){
-        try{
-            android.content.pm.Signature[] signers;
-            if(android.os.Build.VERSION.SDK_INT>=28)signers=context.getPackageManager().getPackageInfo(context.getPackageName(),android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.getApkContentsSigners();
-            else signers=legacySigners(context);
-            StringBuilder out=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-1").digest(signers[0].toByteArray())){if(out.length()>0)out.append(':');out.append(String.format("%02X",b));}
-            return out.toString();
-        }catch(Exception e){return "";}
     }
 }

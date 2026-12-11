@@ -6,16 +6,16 @@ import android.net.Uri;
 import android.os.*;
 import android.webkit.*;
 import android.widget.*;
-import org.json.JSONObject;
-import java.util.concurrent.*;
 
-/** Shows Spotify's site; PKCE, state, token exchange and grant storage stay in upstream Rust. */
+/**
+ * Shows Spotify's own sign-in page, as the desktop app shows it in the browser. PKCE, state, the token exchange and
+ * the grant stay in the native core, which also listens at the address Spotify sends the page back to.
+ */
 public final class SpotifyLoginActivity extends Activity {
-    private final Handler main=new Handler(Looper.getMainLooper());
     private WebView browser;
     private TextView status;
     private SpotifyAccount account;
-    private boolean closed,loaded,forwarded;
+    private boolean closed,done;
     @Override @android.annotation.SuppressLint("SetJavaScriptEnabled") public void onCreate(Bundle state){
         super.onCreate(state);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         account=SpotifyAccount.get(this);
@@ -26,17 +26,17 @@ public final class SpotifyLoginActivity extends Activity {
         browser=new WebView(this);browser.getSettings().setJavaScriptEnabled(true);browser.getSettings().setDomStorageEnabled(true);browser.getSettings().setAllowFileAccess(false);browser.getSettings().setAllowContentAccess(false);browser.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         browser.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
             if(!request.isForMainFrame())return false;Uri uri=request.getUrl();
-            if(SpotifyWeb.isRedirect(uri)){
-                if(!forwarded){forwarded=true;status.setText(R.string.spotify_connecting);account.finishWeb(uri,(success,message)->{if(closed)return;if(success){setResult(RESULT_OK,new Intent());finish();}else status.setText(message==0?R.string.spotify_web_failed:message);});}
-                return true;
-            }
-            String host=uri.getHost();boolean allowed="https".equals(uri.getScheme())&&host!=null&&(host.equals("spotify.com")||host.endsWith(".spotify.com")||host.equals("google.com")||host.endsWith(".google.com")||host.equals("appleid.apple.com"));
+            // Spotify's answer goes to the native core's listener on this phone, which trades it for the tokens.
+            if(SpotifyWeb.isRedirect(uri)){status.setText(R.string.spotify_connecting);return false;}
+            String host=uri.getHost();boolean allowed="https".equals(uri.getScheme())&&host!=null&&(host.equals("spotify.com")||host.endsWith(".spotify.com")||host.equals("google.com")||host.endsWith(".google.com")||host.equals("appleid.apple.com")||host.equals("facebook.com")||host.endsWith(".facebook.com"));
             if(allowed){status.setText(host);return false;}return true;
         }});
         panel.addView(browser,new LinearLayout.LayoutParams(-1,0,1));setContentView(panel);
-        // Signed in as the user's own app: Spotify's page is opened straight away and its answer is read here.
-        if(!account.web()){finish();return;}
-        try{loaded=true;browser.loadUrl(SpotifyWeb.authorizeUrl(this));}catch(Exception e){status.setText(R.string.spotify_web_failed);}
+        if(account.busy){finish();return;}
+        account.begin(url->{if(!closed)browser.loadUrl(url);},(success,message)->{
+            done=true;if(closed)return;
+            if(success){setResult(RESULT_OK,new Intent());finish();}else status.setText(message==0?R.string.spotify_web_failed:message);
+        });
     }
-    @Override public void onDestroy(){closed=true;main.removeCallbacksAndMessages(null);browser.stopLoading();browser.destroy();super.onDestroy();}
+    @Override public void onDestroy(){closed=true;if(!done)account.cancel();browser.stopLoading();browser.destroy();super.onDestroy();}
 }
