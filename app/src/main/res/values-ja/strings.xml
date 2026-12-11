@@ -484,6 +484,7 @@
     <string name="desktop_unpaired">ペアリングを解除しました。</string>
     <string name="desktop_remote">パソコンを操作</string>
     <string name="playback_device">再生デバイス</string>
+    <string name="device_idle">再生していません</string>
     <string name="desktop_take">スマホで再生</string>
     <string name="desktop_send">パソコンで再生</string>
     <string name="desktop_asking">パソコンに問い合わせています…</string>

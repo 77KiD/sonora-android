@@ -484,6 +484,7 @@
     <string name="desktop_unpaired">已取消配对。</string>
     <string name="desktop_remote">遥控电脑</string>
     <string name="playback_device">播放设备</string>
+    <string name="device_idle">未在播放</string>
     <string name="desktop_take">手机播放</string>
     <string name="desktop_send">电脑播放</string>
     <string name="desktop_asking">正在询问电脑…</string>

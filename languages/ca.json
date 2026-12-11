@@ -487,6 +487,7 @@
   "desktop_unpaired": "S'ha desemparellat.",
   "desktop_remote": "Control remot de l'ordinador",
   "playback_device": "Dispositiu de reproducció",
+  "device_idle": "No reprodueix res",
   "desktop_take": "Reprodueix al telèfon",
   "desktop_send": "Reprodueix a l'ordinador",
   "desktop_asking": "S'està consultant l'ordinador…",

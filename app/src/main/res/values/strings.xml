@@ -494,6 +494,7 @@
     <string name="desktop_unpaired">Unpaired.</string>
     <string name="desktop_remote">Remote for the computer</string>
     <string name="playback_device">Playback device</string>
+    <string name="device_idle">Not playing</string>
     <string name="desktop_take">Play on phone</string>
     <string name="desktop_send">Play on computer</string>
     <string name="desktop_asking">Asking the computer…</string>
