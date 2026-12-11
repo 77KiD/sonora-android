@@ -73,7 +73,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }};
     private SeekBar progress;
     private Glyph toggle,shuffle,repeat;
-    private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){updatePlayer();int error=i.getIntExtra("error",0);if(error!=0)toast(error);}};
+    private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){updatePlayer();int error=i.getIntExtra("error",0);if(error==R.string.spotify_open_app)openSpotify();else if(error!=0)toast(error);}};
+    /** The queue to start again once the Spotify app runs, and when Sonora last opened it. */
+    private List<Track> spotifyRetry;private int spotifyRetryIndex;private long spotifyOpened;
+    /** Opens the Spotify app, whose Connect device plays Spotify songs, then retries on return. */
+    private void openSpotify(){
+        Intent launch=getPackageManager().getLaunchIntentForPackage("com.spotify.music");
+        if(launch==null){toast(R.string.spotify_app_missing);return;}
+        if(!foreground||System.currentTimeMillis()-spotifyOpened<60_000){toast(R.string.spotify_app_offline);return;}
+        List<Track> queue=PlaybackService.queue();Track now=PlaybackService.current;int at=0;
+        for(int i=0;i<queue.size();i++)if(now!=null&&queue.get(i).key().equals(now.key()))at=i;
+        spotifyRetry=queue;spotifyRetryIndex=at;spotifyOpened=System.currentTimeMillis();
+        toast(R.string.spotify_open_app);startActivity(launch);
+    }
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -1995,9 +2007,32 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(SpotifyWeb.ready(this)){labels.add(R.string.spotify_devices);actions.add(this::spotifyDevices);}
             if(!spotifyBusy&&!account.busy){labels.add(R.string.sync_library);actions.add(this::syncSpotify);labels.add(R.string.spotify_relogin);actions.add(this::loginSpotify);}
             labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;forgetHome("spotify");if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();if(source.equals("spotify"))source="all";library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();drawTabs();showRows();}));
-        }else if(!account.busy){labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);}
+        }else if(!account.busy&&account.web()){labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);}
+        if(!account.busy){labels.add(R.string.spotify_client);actions.add(this::spotifyClient);}
         if(labels.isEmpty()){toast(account.status);return;}
         choose(R.string.spotify,labels,actions);
+    }
+    /** The Client ID of the app the user registered with Spotify, and what that registration has to hold. */
+    private void spotifyClient(){
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
+        EditText id=field(R.string.spotify_client_hint,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);id.setText(SpotifyWeb.clientId(this));form.addView(id);
+        TextView note=text(getString(R.string.spotify_client_note,getPackageName(),SpotifyWeb.fingerprint(this),SpotifyWeb.REDIRECT),12,MUTED);note.setLineSpacing(0,1.25f);note.setTextIsSelectable(true);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        android.app.AlertDialog shown=dialog().setTitle(R.string.spotify_client).setView(scroll).setNegativeButton(R.string.cancel,null).setNeutralButton(R.string.spotify_client_page,null).setPositiveButton(R.string.save,null).show();
+        shown.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->openUrl("https://developer.spotify.com/dashboard"));
+        shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String typed=id.getText().toString().trim().toLowerCase(Locale.ROOT);
+            if(!typed.isEmpty()&&!SpotifyWeb.valid(typed)){toast(R.string.spotify_client_invalid);return;}
+            if(typed.equals(SpotifyWeb.clientId(this))){shown.dismiss();return;}
+            Runnable change=()->{
+                spotifyRevision++;spotifyWasReady=false;
+                if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");
+                account.useClient(typed);library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();showRows();
+                shown.dismiss();if(!typed.isEmpty())loginSpotify();
+            };
+            // Changing the app signs the account out, so it is asked first when one is signed in.
+            if(account.ready)confirmSignOut(R.string.spotify_client_change,change);else change.run();
+        });
     }
     private void youtubeActions(){
         if(!youtube.ready){startActivityForResult(new Intent(this,YouTubeLoginActivity.class),992);return;}
@@ -3625,6 +3660,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
         if(code==AVATAR){if(result==RESULT_OK&&data!=null&&data.getData()!=null)avatarPicked(data.getData());return;}
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
         if(code==992){if(result==RESULT_OK){getSharedPreferences("youtube_library",0).edit().remove("synced_at").apply();restoreYouTube();}return;}
@@ -3771,12 +3807,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         PlaybackService.playerSeen(false);
     }
     /** Signing in needs the Client ID of an app the user registered; without one, that is asked for first. */
-    private void loginSpotify(){getSharedPreferences("spotify_library",0).edit().remove("synced_at").apply();account.login(this);}
+    private void loginSpotify(){getSharedPreferences("spotify_library",0).edit().remove("synced_at").apply();if(account.web())account.login(this);else spotifyClient();}
     @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;if(!syncedLately("spotify"))syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);awaitDesktop();askLocalMusic();io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();}
+    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);awaitDesktop();askLocalMusic();io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    private static boolean remoteAsked;
+    /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
+    private void askSpotifyRemote(){
+        if(remoteAsked||SpotifyRemote.authorized(this)||!SpotifyWeb.ready(this))return;
+        main.postDelayed(()->{if(alive&&foreground&&!remoteAsked){remoteAsked=true;SpotifyRemote.authorize(this);}},1500);
+    }
     // Out of sight, nothing is drawn: the service stops telling the window of every half second, the lyrics stop
     // following, and the covers kept for a quick redraw are let go.
     @Override protected void onStart(){super.onStart();PlaybackService.watched=true;updatePlayer();if(wide!=null){main.removeCallbacks(lyricTick);main.post(lyricTick);}}

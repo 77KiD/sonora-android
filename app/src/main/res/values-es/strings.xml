@@ -84,6 +84,9 @@
     <string name="searching">Buscando…</string>
     <string name="no_results">No se encontraron canciones que coincidan</string>
     <string name="network_error">Falló la conexión; comprueba la red e inténtalo de nuevo.</string>
+    <string name="spotify_open_app">Las canciones de Spotify las reproduce la app de Spotify de este teléfono. Abriendo Spotify; la reproducción empieza sola cuando vuelvas a Sonora.</string>
+    <string name="spotify_app_offline">No se encontró la app de Spotify en este teléfono. Abre Spotify, inicia sesión con la misma cuenta y vuelve a Sonora para reproducir.</string>
+    <string name="spotify_app_missing">Las canciones de Spotify necesitan la app oficial de Spotify. Instala Spotify e inicia sesión primero.</string>
     <string name="playback_error">No se puede reproducir esta canción. Inténtalo de nuevo o elige otra.</string>
     <string name="permission_denied">No se concedió el acceso a la música. Aún puedes elegir archivos con «Importar música».</string>
     <string name="import_failed">No se pueden leer los archivos elegidos; impórtalos de nuevo.</string>
@@ -93,7 +96,7 @@
     <string name="unknown_title">Canción sin título</string>
     <string name="login">Iniciar sesión en Spotify</string>
     <string name="logout">Cerrar sesión en Spotify</string>
-    <string name="spotify_intro">Inicia sesión en Spotify para usar tu biblioteca y reproducir sus canciones.</string>
+    <string name="spotify_intro">Introduce primero tu propio Client ID de Spotify y luego inicia sesión en Spotify.</string>
     <string name="cancel">Cancelar</string>
     <string name="youtube_error">Este vídeo no se puede reproducir incrustado; elige otro.</string>
     <string name="close_video">Cerrar vídeo</string>
@@ -116,6 +119,7 @@
     <string name="queue_history">Historial</string>
     <string name="up_next">A continuación</string>
     <string name="queue_shuffled">A continuación (aleatorio)</string>
+    <string name="spotify_client_invalid">Introduce el Client ID de 32 caracteres que muestra el Dashboard.</string>
     <string name="spotify_sso_cancelled">Se canceló el inicio de sesión. Puedes abrir de nuevo el inicio de sesión web de Spotify.</string>
     <string name="spotify_connecting">Autorizado; conectando con la reproducción de Spotify…</string>
     <string name="albums">Álbumes</string>
@@ -349,9 +353,13 @@
     <string name="tidal_refused">Tidal rechazó este inicio de sesión</string>
     <string name="tidal_failed">No se puede conectar con Tidal; comprueba la red e inténtalo de nuevo</string>
     <string name="save">Guardar</string>
-    <string name="spotify_client_rejected">Spotify rechazó este inicio de sesión. Inténtalo de nuevo.</string>
-    <string name="spotify_web_ready">Sesión iniciada en Spotify</string>
-    <string name="spotify_premium_needed">Para reproducir canciones de Spotify en Sonora se necesita una cuenta Spotify Premium.</string>
+    <string name="spotify_client_hint">Client ID (32 caracteres; déjalo vacío para no usarlo)</string>
+    <string name="spotify_client_page">Panel de desarrollador</string>
+    <string name="spotify_client_change">Cambiar el Client ID y cerrar sesión</string>
+    <string name="spotify_client_intro">Hay un Client ID configurado; inicia sesión en Spotify.</string>
+    <string name="spotify_client_rejected">Spotify rechazó este inicio de sesión. Comprueba el Client ID, la URI de redirección y que tu cuenta esté en la lista de usuarios de esa aplicación</string>
+    <string name="spotify_web_ready">Sesión iniciada · con tu propio Client ID</string>
+    <string name="spotify_client_note">Una vez introducido, Sonora actúa como la aplicación que tú registraste en Spotify: lee tu biblioteca solo mediante la Web API pública de Spotify y controla a distancia la app de Spotify de este teléfono para reproducir.\n\nAl crear la aplicación en el panel de desarrollador de Spotify, introduce:\n• Redirect URI: %3$s\n• Android package: %1$s\n• SHA1 fingerprint: %2$s\n• Marca Web API y Android\n\nQuien la crea necesita Premium; para que otra persona la use, primero hay que añadir su cuenta en User Management de esa aplicación.\n\nDe este modo no hay recomendaciones de inicio de Spotify, ni letras ni radio de Spotify, y no se pueden leer las canciones de listas que solo sigues y no has creado.</string>
     <string name="local_ask">Sincronizar música local</string>
     <string name="local_ask_detail">¿Buscar la música de este teléfono y añadirla a la biblioteca? Sonora solo lee y nunca copia ni borra archivos. Más tarde también puedes buscar, elegir archivos para añadir o quitarlos en «Ajustes → Carpeta de música».</string>
     <string name="local_ask_later">Quizá más tarde</string>

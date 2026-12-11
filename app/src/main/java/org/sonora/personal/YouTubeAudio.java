@@ -41,9 +41,9 @@ final class YouTubeAudio extends MediaDataSource {
     static final int[] LIMITS={100,300,1024,3072};
     static int limit(Context context){int chosen=context.getSharedPreferences("view",0).getInt("cache_limit",300);for(int size:LIMITS)if(size==chosen)return size;return 300;}
     /** How much the kept songs take up now. Downloads are not among them. */
-    static long cached(Context context){long total=0;File[] files=vault(context).listFiles();if(files!=null)for(File f:files)total+=f.length();return total+SpotifyAudio.cached(context);}
+    static long cached(Context context){long total=0;File[] files=vault(context).listFiles();if(files!=null)for(File f:files)total+=f.length();return total;}
     /** Drops every kept song. A song playing from one goes on to its end, as the file lives until it is closed. */
-    static void clear(Context context){File[] files=vault(context).listFiles();if(files!=null)for(File f:files)f.delete();SpotifyAudio.clear(context);}
+    static void clear(Context context){File[] files=vault(context).listFiles();if(files!=null)for(File f:files)f.delete();}
 
     /** Where downloaded songs are: the app's own files, which neither the limit above nor the phone's cache clearing touches. */
     private static File shelf(Context context){File dir=new File(new File(context.getFilesDir(),"offline"),"youtube");dir.mkdirs();return dir;}
