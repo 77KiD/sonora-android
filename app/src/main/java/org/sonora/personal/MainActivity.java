@@ -377,7 +377,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "search","explore"->{page="search";pageTitle(R.string.search);rows.addView(searchBox);if(results.isEmpty()){browse();exploreShelves();}else table(filtered(results));}
             case "history"->{pageTitle(R.string.history);List<Track> t=filtered(library.history("all"));if(t.isEmpty())empty(R.string.no_results);else table(t);}
             case "songs"->{List<Track> t=sortSongs(filtered(library.all()));collectionHeader(null,"",getString(R.string.library),getString(R.string.songs),meta(t,""),t,"music",t.isEmpty()?null:sortButton());if(t.isEmpty())empty(R.string.library_empty);else table(t);}
-            case "favorites"->{List<Track> t=filtered(library.favorites("all"));collectionHeader(null,"",getString(R.string.library),getString(R.string.favorites),meta(t,""),t,"heart");if(t.isEmpty())empty(R.string.favorites_empty);else table(t);}
+            case "favorites"->{List<Track> t=sortSongs(filtered(library.favorites("all")),"favorite_sort");collectionHeader(null,"",getString(R.string.library),getString(R.string.favorites),meta(t,""),t,"heart",t.isEmpty()?null:sortButton("favorite_sort"));if(t.isEmpty())empty(R.string.favorites_empty);else table(t);}
             case "albums"->albumsPage();
             case "artists"->artistsPage();
             case "playlists"->playlistsPage();
@@ -388,7 +388,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "genre"->genrePage();
             case "accounts"->accountsPage();
             case "scrobbling"->scrobblingPage();
-            case "detail"->{List<Track> t=filtered(results);collectionHeader(detailCover,detailArtwork,detailKind,detailTitle,results.isEmpty()&&!detailMeta.isEmpty()?detailMeta:meta(t,detailMeta),t,"music");if(detailAlbums.length()>0)albumStrip();if(!t.isEmpty())table(t);}
+            // An opened album or playlist has no date a song joined it, so it is not sorted by one: asking the
+            // library for those dates would also date its songs by when the list was looked at.
+            case "detail"->{List<Track> t=sortSongs(filtered(results),"detail_sort");collectionHeader(detailCover,detailArtwork,detailKind,detailTitle,results.isEmpty()&&!detailMeta.isEmpty()?detailMeta:meta(t,detailMeta),t,"music",t.size()<2?null:sortButton("detail_sort"));if(detailAlbums.length()>0)albumStrip();if(!t.isEmpty())table(t);}
             default->{page="home";homePage();}
         }
     }
@@ -401,10 +403,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private static final String[] SORTS={"default","added_new","added_old","title","title_desc","artist","album","duration"};
     private static final int[] SORT_LABELS={R.string.sort_default,R.string.sort_added_new,R.string.sort_added_old,R.string.sort_title,R.string.sort_title_desc,R.string.sort_artist,R.string.sort_album,R.string.sort_duration};
-    private String songSort(){String v=getSharedPreferences("view",0).getString("song_sort","default");return Arrays.asList(SORTS).contains(v)?v:"default";}
+    private String songSort(){return songSort("song_sort");}
+    /** The order chosen for one list: the songs page, the favorites and an opened album or playlist each keep
+     *  their own. */
+    private String songSort(String list){String v=getSharedPreferences("view",0).getString(list,"default");return Arrays.asList(SORTS).contains(v)&&!(list.equals("detail_sort")&&v.startsWith("added"))?v:"default";}
+    private List<Track> sortSongs(List<Track> tracks){return sortSongs(tracks,"song_sort");}
     /** The songs page in the chosen order; "default" keeps the library's own order, source by source. */
-    private List<Track> sortSongs(List<Track> tracks){
-        String sort=songSort();if(sort.equals("default"))return tracks;
+    private List<Track> sortSongs(List<Track> tracks,String list){
+        String sort=songSort(list);if(sort.equals("default"))return tracks;
         // The home page is drawn again each time something on it arrives, with the same songs in the same order
         // asked for: the order worked out last is given again while neither changed. The songs are the library's
         // own objects, so comparing the lists is a walk over references.
@@ -435,13 +441,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Brackets, marks and emoji in front of a name do not decide where it sorts. */
     private static final java.util.regex.Pattern LEADING=java.util.regex.Pattern.compile("^[\\p{P}\\p{S}\\p{M}\\p{Z}\\s\\p{Cf}]+");
     private static String sortKey(String value){return LEADING.matcher(value.trim()).replaceFirst("");}
-    private TextView sortButton(){
-        String sort=songSort();int label=SORT_LABELS[Arrays.asList(SORTS).indexOf(sort)];
+    private TextView sortButton(){return sortButton("song_sort");}
+    private TextView sortButton(String list){
+        String sort=songSort(list);int label=SORT_LABELS[Arrays.asList(SORTS).indexOf(sort)];
         TextView button=text(getString(R.string.sort_by,getString(label))+"  ▾",13,TEXT);button.setGravity(Gravity.CENTER);button.setPadding(dp(14),0,dp(14),0);
         GradientDrawable ring=round(BG,19);ring.setStroke(dp(1),BORDER);button.setBackground(ring);
         button.setOnClickListener(v->{
-            PopupMenu popup=new PopupMenu(themed(),v);for(int i=0;i<SORTS.length;i++)popup.getMenu().add(0,i,i,SORT_LABELS[i]).setCheckable(true).setChecked(SORTS[i].equals(sort));
-            popup.setOnMenuItemClickListener(item->{getSharedPreferences("view",0).edit().putString("song_sort",SORTS[item.getItemId()]).apply();showRows();scroll.scrollTo(0,0);return true;});popup.show();
+            PopupMenu popup=new PopupMenu(themed(),v);for(int i=0;i<SORTS.length;i++)if(!(list.equals("detail_sort")&&SORTS[i].startsWith("added")))popup.getMenu().add(0,i,i,SORT_LABELS[i]).setCheckable(true).setChecked(SORTS[i].equals(sort));
+            popup.setOnMenuItemClickListener(item->{getSharedPreferences("view",0).edit().putString(list,SORTS[item.getItemId()]).apply();showRows();scroll.scrollTo(0,0);return true;});popup.show();
         });
         return button;
     }
