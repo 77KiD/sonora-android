@@ -163,10 +163,42 @@ public final class PlaybackService extends Service {
         while(!back.isEmpty()){int i=back.pop();if(i>=0&&i<queue.size()&&i!=index)return i;}
         return (index-1+queue.size())%queue.size();
     }
-    /** The song playing and how far it got, so play after Sonora was closed carries on from there. */
+    /** The song playing, how far it got and the queue it is in, so play after Sonora was closed carries on from
+     *  there and the widget goes on showing it. The queue can be hundreds of songs: it is kept apart and written
+     *  only when it is another one. */
+    private String placeStamp="";private int placeFrom,placeTo;
     private void savePlace(){
         if(current==null)return;savedAt=SystemClock.elapsedRealtime();
-        getSharedPreferences("playback",0).edit().putString("key",current.key()).putLong("position",position).apply();
+        var edit=getSharedPreferences("playback",0).edit().putString("key",current.key()).putLong("position",position).putLong("duration",duration).putString("track",current.json().toString());
+        int n=queue.size();
+        if(index>=0&&index<n){
+            int hash=1;for(Track t:queue)hash=31*hash+t.key().hashCode();String stamp=n+":"+hash;
+            if(!stamp.equals(placeStamp)||index<placeFrom||index>=placeTo){
+                placeStamp=stamp;placeFrom=n<=600?0:Math.max(0,index-100);placeTo=Math.min(n,placeFrom+600);
+                JSONArray a=new JSONArray();for(int i=placeFrom;i<placeTo;i++)a.put(queue.get(i).json());
+                getSharedPreferences("playback_queue",0).edit().putString("queue",a.toString()).apply();
+            }
+            edit.putInt("index",index-placeFrom);
+        }else edit.remove("index");
+        edit.apply();
+    }
+    /** The song last left: what the widget shows with nothing loaded, and what its play button goes on with. */
+    static Track lastTrack(Context context){
+        try{String kept=context.getSharedPreferences("playback",0).getString("track",null);return kept==null?null:Track.from(new JSONObject(kept));}
+        catch(Exception e){return null;}
+    }
+    static long lastPosition(Context context){return context.getSharedPreferences("playback",0).getLong("position",0);}
+    static long lastDuration(Context context){return context.getSharedPreferences("playback",0).getLong("duration",0);}
+    /** The queue last left, with where its song stands in it put in `at`; null when no song was left or its service
+     *  is signed out. A song whose queue is not to be had comes first, and the library follows it. */
+    private List<Track> lastQueue(int[] at){
+        Track last=lastTrack(this);if(last==null||!SonoraWidget.signedIn(this,last.source))return null;
+        List<Track> kept=new ArrayList<>();
+        try{JSONArray a=new JSONArray(getSharedPreferences("playback_queue",0).getString("queue","[]"));for(int i=0;i<a.length();i++)kept.add(Track.from(a.getJSONObject(i)));}
+        catch(Exception e){kept.clear();}
+        int i=getSharedPreferences("playback",0).getInt("index",-1);
+        if(i>=0&&i<kept.size()&&kept.get(i).key().equals(last.key())){at[0]=i;return kept;}
+        List<Track> rest=Library.anySongs(this);rest.removeIf(t->t.key().equals(last.key()));rest.add(0,last);at[0]=0;return rest;
     }
     private long readyChecked;private boolean readyPending;
     /** Whether Sonora's window is on screen, and whether the screen is on: with nobody looking, the half-second tick
@@ -304,15 +336,19 @@ public final class PlaybackService extends Service {
             if(!playing&&!loading){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;if(current==null)stopSelf();}
             return;
         }
-        List<Track> start=null;int at=0;
+        List<Track> start=null;int at=0;boolean left=false;
         if("widget_recent".equals(action)){
             start=new ArrayList<>();at=intent.getIntExtra("index",0);
             try{JSONArray a=new JSONArray(intent.getStringExtra("tracks"));for(int i=0;i<a.length();i++)start.add(Track.from(a.getJSONObject(i)));}catch(Exception ignored){}
-        }else if(current==null||queue.isEmpty())start=Library.anySongs(this);
+        }else if(current==null||queue.isEmpty()){
+            // With nothing loaded, play goes on with the song last left, in the queue it was in.
+            int[] stood={0};start=lastQueue(stood);
+            if(start!=null){at=stood[0];left=true;android.util.Log.i("Sonora","nothing loaded: goes on with the song last left, "+(at+1)+" of "+start.size()+" in its queue");}else start=Library.anySongs(this);
+        }
         if(start!=null){
             if(start.isEmpty()){stopSelf();return;}
-            endRadio();queue.clear();queue.addAll(start);back.clear();index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);radioSeed=queue.get(0);pickSeeds();source.clear();source.addAll(queue);if(shuffle)reorder(true);
-            // A song that happens to be the one last left goes on from where it was.
+            endRadio();queue.clear();queue.addAll(start);back.clear();index=Math.max(0,Math.min(at,queue.size()-1));current=queue.get(index);radioSeed=queue.get(0);pickSeeds();source.clear();source.addAll(queue);if(shuffle&&!left)reorder(true);
+            // The song last left goes on from where it was.
             if(!"widget_recent".equals(action)){var place=getSharedPreferences("playback",0);long at2=place.getLong("position",0);
                 if(current.key().equals(place.getString("key",""))&&at2>5000&&(current.duration<=0||at2<current.duration-5000))startAt=at2;}
             // A song taken over from the computer goes on from where it was there.

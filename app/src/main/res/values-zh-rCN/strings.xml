@@ -293,6 +293,8 @@
     <string name="avatar_failed">无法使用这张图片。</string>
     <string name="artist_followed">已订阅</string>
     <string name="artist_library_songs">音乐库中的歌曲</string>
+    <string name="language_delete">删除已下载的语言…</string>
+    <string name="language_delete_ask">要删除 %1$s 吗？之后可以再下载。</string>
     <string name="quality_hires">Hi-Res 高解析（仅 Tidal）</string>
     <string name="quality_lossless">无损</string>
     <string name="quality_high">高</string>
@@ -440,7 +442,16 @@
     <string name="theme_delete">删除主题</string>
     <string name="theme_delete_detail">要删除“%1$s”吗？之后要再从社区主题安装才能使用。</string>
     <string name="updates">更新</string>
-    <string name="updates_personal">个人版本，不会自动检查更新</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_auto">自动检查更新</string>
+    <string name="update_available">有新版本 Sonora %1$s，当前是 %2$s。</string>
+    <string name="update_install">下载并安装</string>
+    <string name="update_later">稍后</string>
+    <string name="update_none">已是最新版本</string>
+    <string name="update_failed">无法检查更新</string>
+    <string name="update_downloading">正在下载更新…</string>
+    <string name="update_download_failed">无法下载更新</string>
+    <string name="update_install_failed">无法安装更新</string>
     <string name="project">项目</string>
     <string name="license">许可协议</string>
     <string name="license_value">GPL-3.0 或更高版本</string>
@@ -484,7 +495,7 @@
     <string name="desktop_cannot_send">这首歌无法送到电脑，只有 Spotify 和 YouTube Music 的歌可以。</string>
     <string name="desktop_wrong_code">配对码不对。</string>
     <string name="desktop_locked">配对码错太多次，请一分钟后再试。</string>
-    <string name="desktop_unreachable">连不上电脑。请确认电脑上的 Sonora 开着，而且和手机在同一个 Wi-Fi。</string>
+    <string name="desktop_unreachable">连接已中断。请确认电脑端已打开 Sonora 应用，并确保其与移动设备处于同一网络环境下。</string>
     <string name="desktop_version">电脑上的 Sonora 版本不兼容。</string>
     <string name="desktop_signed_out">电脑上没有登录这首歌的服务。</string>
     <string name="desktop_failed">电脑没有照做。</string>
@@ -495,7 +506,7 @@
     <string name="language_installing">正在下载 %1$s…</string>
     <string name="language_install_failed">无法下载此语言</string>
     <string name="language_use">使用</string>
-    <string name="language_remove">移除语言</string>
+    <string name="language_remove">删除语言</string>
     <string name="preview_only">仅能试听 30 秒</string>
     <string name="web_login_detail">请在下方 %1$s 官方网站登录，登录完成后会自动返回。</string>
     <string name="web_login_waiting">还没有检测到登录，请先在网站上完成登录。</string>

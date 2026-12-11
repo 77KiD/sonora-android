@@ -303,6 +303,8 @@
     <string name="avatar_failed">That picture could not be used.</string>
     <string name="artist_followed">Subscribed</string>
     <string name="artist_library_songs">Songs in your library</string>
+    <string name="language_delete">Remove a downloaded language…</string>
+    <string name="language_delete_ask">Remove %1$s? You can download it again later.</string>
     <string name="quality_hires">Hi-Res (Tidal only)</string>
     <string name="quality_lossless">Lossless</string>
     <string name="quality_high">High</string>
@@ -450,7 +452,16 @@
     <string name="theme_delete">Delete theme</string>
     <string name="theme_delete_detail">Delete \"%1$s\"? It has to be installed from community themes again to use it later.</string>
     <string name="updates">Updates</string>
-    <string name="updates_personal">Personal build, never checks for updates</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_auto">Check for updates automatically</string>
+    <string name="update_available">Sonora %1$s is available. You have %2$s.</string>
+    <string name="update_install">Download and install</string>
+    <string name="update_later">Later</string>
+    <string name="update_none">You have the latest version</string>
+    <string name="update_failed">Couldn\'t check for updates</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_download_failed">Couldn\'t download the update</string>
+    <string name="update_install_failed">Couldn\'t install the update</string>
     <string name="project">Project</string>
     <string name="license">License</string>
     <string name="license_value">GPL-3.0 or later</string>
@@ -494,7 +505,7 @@
     <string name="desktop_cannot_send">This song cannot be sent to the computer; only Spotify and YouTube Music songs can.</string>
     <string name="desktop_wrong_code">Wrong pairing code.</string>
     <string name="desktop_locked">Too many wrong pairing codes, please try again in a minute.</string>
-    <string name="desktop_unreachable">Cannot reach the computer. Make sure Sonora is open there and it is on the same Wi-Fi as the phone.</string>
+    <string name="desktop_unreachable">Connection lost. Make sure Sonora is open on the computer and that it is on the same network as this device.</string>
     <string name="desktop_version">The Sonora on the computer is an incompatible version.</string>
     <string name="desktop_signed_out">The computer is not signed in to this song\'s service.</string>
     <string name="desktop_failed">The computer did not do it.</string>

@@ -293,6 +293,8 @@
     <string name="avatar_failed">이 사진은 사용할 수 없습니다.</string>
     <string name="artist_followed">구독 중</string>
     <string name="artist_library_songs">라이브러리의 노래</string>
+    <string name="language_delete">다운로드한 언어 삭제…</string>
+    <string name="language_delete_ask">%1$s 언어를 삭제할까요? 나중에 다시 다운로드할 수 있습니다.</string>
     <string name="quality_hires">고해상도(Tidal 전용)</string>
     <string name="quality_lossless">무손실</string>
     <string name="quality_high">높음</string>
@@ -440,7 +442,16 @@
     <string name="theme_delete">테마 삭제</string>
     <string name="theme_delete_detail">\"%1$s\"을(를) 삭제할까요? 다시 사용하려면 커뮤니티 테마에서 다시 설치해야 합니다.</string>
     <string name="updates">업데이트</string>
-    <string name="updates_personal">개인용 빌드이며 업데이트를 자동으로 확인하지 않습니다</string>
+    <string name="update_check">업데이트 확인</string>
+    <string name="update_auto">자동으로 업데이트 확인</string>
+    <string name="update_available">Sonora %1$s 버전을 사용할 수 있습니다. 현재 버전은 %2$s입니다.</string>
+    <string name="update_install">다운로드 및 설치</string>
+    <string name="update_later">나중에</string>
+    <string name="update_none">최신 버전입니다</string>
+    <string name="update_failed">업데이트를 확인할 수 없습니다</string>
+    <string name="update_downloading">업데이트 다운로드 중…</string>
+    <string name="update_download_failed">업데이트를 다운로드할 수 없습니다</string>
+    <string name="update_install_failed">업데이트를 설치할 수 없습니다</string>
     <string name="project">프로젝트</string>
     <string name="license">라이선스</string>
     <string name="license_value">GPL-3.0 이상</string>
@@ -484,7 +495,7 @@
     <string name="desktop_cannot_send">이 곡은 컴퓨터로 보낼 수 없습니다. Spotify와 YouTube Music 곡만 보낼 수 있습니다.</string>
     <string name="desktop_wrong_code">페어링 코드가 틀렸습니다.</string>
     <string name="desktop_locked">페어링 코드를 너무 많이 틀렸습니다. 1분 뒤에 다시 시도하세요.</string>
-    <string name="desktop_unreachable">컴퓨터에 연결할 수 없습니다. 컴퓨터에서 Sonora가 열려 있고 휴대폰과 같은 Wi-Fi에 있는지 확인하세요.</string>
+    <string name="desktop_unreachable">연결이 끊어졌습니다. 컴퓨터에서 Sonora 앱이 열려 있고 모바일 기기와 같은 네트워크에 있는지 확인하세요.</string>
     <string name="desktop_version">컴퓨터의 Sonora 버전이 호환되지 않습니다.</string>
     <string name="desktop_signed_out">컴퓨터가 이 곡의 서비스에 로그인하지 않았습니다.</string>
     <string name="desktop_failed">컴퓨터가 수행하지 않았습니다.</string>

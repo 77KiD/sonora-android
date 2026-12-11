@@ -102,6 +102,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         registerUpdates();
         handleIntent(getIntent());
         restoreYouTube();
+        checkUpdate(false);
         if(landscape)systemBars(false);
         offerDesktop();
     }
@@ -1834,15 +1835,62 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         }
         return getString(R.string.language_system);
     }
+    // ---- Updates ------------------------------------------------------------------------------------
+    private boolean updateAsking;
+    private boolean updatesAuto(){return view().getBoolean("update_auto",true);}
+    /** Looks for a newer Sonora: on opening, once a day at most and only when that is wanted, and whenever asked
+     *  from the settings. One the listener put off is not offered again on opening; asking offers it. */
+    private void checkUpdate(boolean asked){
+        if(updateAsking)return;
+        var kept=getSharedPreferences("updates",0);
+        if(!asked&&(!updatesAuto()||Math.abs(System.currentTimeMillis()-kept.getLong("checked",0))<24*3600*1000L))return;
+        updateAsking=true;
+        io.execute(()->{
+            Updates.Release found=null;Exception trouble=null;
+            try{found=Updates.newer(this);}catch(Exception e){trouble=e;android.util.Log.w("Sonora","update check failed: "+e);}
+            Updates.Release release=found;Exception failed=trouble;
+            main.post(()->{
+                updateAsking=false;if(!alive)return;
+                if(failed!=null){if(asked)toast(R.string.update_failed);return;}
+                kept.edit().putLong("checked",System.currentTimeMillis()).apply();
+                if(release==null){android.util.Log.i("Sonora","update check: "+Updates.installed(this)+" is the latest");if(asked)toast(R.string.update_none);return;}
+                android.util.Log.i("Sonora","update check: "+release.version+" is published, this is "+Updates.installed(this));
+                if(!asked&&release.version.equals(kept.getString("later","")))return;
+                dialog().setTitle(R.string.updates).setMessage(getString(R.string.update_available,release.version,Updates.installed(this)))
+                    .setPositiveButton(R.string.update_install,(d,which)->installUpdate(release))
+                    .setNegativeButton(R.string.update_later,(d,which)->kept.edit().putString("later",release.version).apply()).show();
+            });
+        });
+    }
+    /** Downloads the release and hands it to the system's installer, which asks before it installs. */
+    private void installUpdate(Updates.Release release){
+        toast(R.string.update_downloading);
+        io.execute(()->{
+            try{Updates.install(this,Updates.download(this,release));}
+            catch(Exception e){android.util.Log.w("Sonora","update not downloaded: "+e);main.post(()->{if(alive)toast(R.string.update_download_failed);});}
+        });
+    }
     /** The phone's own language, the six Sonora carries, the packs installed, and a way to more. */
     private void languageActions(){
         List<String> names=new ArrayList<>(),tags=new ArrayList<>();
         names.add(getString(R.string.language_system));tags.add("");
         for(int i=1;i<LANGUAGE_TAGS.length;i++){names.add(LANGUAGE_NAMES[i]);tags.add(LANGUAGE_TAGS[i]);}
-        for(String[] pack:Languages.installed(this)){names.add(pack[1]);tags.add(pack[0]);}
+        List<String[]> packs=Languages.installed(this);
+        for(String[] pack:packs){names.add(pack[1]);tags.add(pack[0]);}
         names.add(getString(R.string.language_more));tags.add(null);
-        dialog().setTitle(R.string.language).setItems(names.toArray(new String[0]),(d,which)->{String tag=tags.get(which);if(tag==null)moreLanguages();else setLanguage(tag);})
+        // The six Sonora carries are part of it; only a downloaded one can go.
+        if(!packs.isEmpty()){names.add(getString(R.string.language_delete));tags.add("-");}
+        dialog().setTitle(R.string.language).setItems(names.toArray(new String[0]),(d,which)->{String tag=tags.get(which);if(tag==null)moreLanguages();else if(tag.equals("-"))deleteLanguages();else setLanguage(tag);})
             .setNegativeButton(R.string.cancel,null).show();
+    }
+    /** The downloaded languages, to delete one of them. */
+    private void deleteLanguages(){
+        List<String[]> packs=Languages.installed(this);if(packs.isEmpty())return;
+        String[] names=new String[packs.size()];for(int i=0;i<names.length;i++)names[i]=packs.get(i)[1];
+        dialog().setTitle(R.string.language_delete).setItems(names,(d,which)->confirmDelete(packs.get(which)[0],packs.get(which)[1])).setNegativeButton(R.string.cancel,null).show();
+    }
+    private void confirmDelete(String tag,String name){
+        dialog().setTitle(name).setMessage(getString(R.string.language_delete_ask,name)).setPositiveButton(R.string.language_remove,(d,which)->removeLanguage(tag)).setNegativeButton(R.string.cancel,null).show();
     }
     /** The packs published on GitHub: an installed one is marked ✓, one with a newer version on GitHub ↻. */
     private boolean languagesAsked;
@@ -1872,7 +1920,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         boolean current=Languages.isInstalled(this,pack.tag)&&pack.sha256.equalsIgnoreCase(Languages.installedSha(this,pack.tag));
         if(!current){installLanguage(pack);return;}
         String[] items={getString(R.string.language_use),getString(R.string.language_remove)};
-        dialog().setTitle(pack.name).setItems(items,(d,which)->{if(which==0)setLanguage(pack.tag);else removeLanguage(pack.tag);}).setNegativeButton(R.string.cancel,null).show();
+        dialog().setTitle(pack.name).setItems(items,(d,which)->{if(which==0)setLanguage(pack.tag);else confirmDelete(pack.tag,pack.name);}).setNegativeButton(R.string.cancel,null).show();
     }
     private void installLanguage(Languages.Pack pack){
         Toast.makeText(this,getString(R.string.language_installing,pack.name),Toast.LENGTH_SHORT).show();
@@ -2097,7 +2145,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 JSONObject current=now;Exception failed=trouble;
                 main.post(()->{
                     busy[0]=false;if(!alive||!shown.isShowing())return;
-                    if(failed!=null){title.setText(desktopTrouble(failed));artist.setText("");return;}
+                    // Trouble is told in a sentence or two, smaller and on as many lines as it takes; a song's name is cut at two.
+                    if(failed!=null){title.setTextSize(14);title.setMaxLines(8);title.setText(desktopTrouble(failed));artist.setText("");return;}
+                    title.setTextSize(16);title.setMaxLines(2);
                     Track song=current==null?null:DesktopLink.shown(current);
                     if(song==null){title.setText(R.string.desktop_idle);artist.setText("");time.setText("");bar.setProgress(0);length[0]=0;showing[0]="";cover.setImageDrawable(null);return;}
                     title.setText(song.title);artist.setText(song.artist);length[0]=song.duration/1000;
@@ -2413,7 +2463,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TextView name=text("Sonora",22,TEXT);name.setTypeface(interBold);name.setPadding(dp(16),0,0,0);brand.addView(name);rows.addView(brand);
         String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
         settingGroup(R.string.updates);
-        settingRow("Sonora "+version,getString(R.string.updates_personal),null,null);
+        settingRow("Sonora "+version,getString(R.string.update_check),valueChevron(""),()->checkUpdate(true));
+        settingRow(getString(R.string.update_auto),null,toggleSwitch(updatesAuto(),on->view().edit().putBoolean("update_auto",on).apply()),null);
         settingGroup(R.string.project);
         settingRow(getString(R.string.license),null,valueLink(getString(R.string.license_value)),()->openUrl(LICENSE_URL));
         settingRow(getString(R.string.source_code),null,valueIcon(R.drawable.up_external),()->openUrl(SOURCE_URL));
@@ -3067,13 +3118,26 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         dialog.show();startPlayer();
     }
     /** The desktop's lyrics: Spotify's own for its songs; LRCLIB, then YouTube Music's lyrics page, for the rest. */
+    private final java.util.LinkedHashMap<String,JSONObject> lyricHeld=new java.util.LinkedHashMap<>(8,0.75f,true){
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,JSONObject> eldest){return size()>8;}};
+    private final java.util.Set<String> lyricAsked=new java.util.HashSet<>();
+    /** Until when lines just drawn are put in place at once, without a glide. */
+    private long lyricSettle;
+    /** Where lyrics without times were scrolled to when the player was last taken down, as a part of their height. */
+    private String lyricLeftKey="";private float lyricLeft;
     private void loadLyrics(Track track){
         String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricSynced=false;lyricAt=-1;
+        // Lyrics already read show at once and are not asked for again: the player is built anew each time the phone
+        // is turned, and its lyrics would otherwise be fetched again every time.
+        JSONObject held=lyricHeld.get(key);if(held!=null){android.util.Log.i("Sonora","lyrics shown again, not read again");showLyricLines(held);return;}
         lyricMessage(R.string.lyrics_loading);
         // A song from a feed may not say how long it is; the player knows once it plays.
         long length=track.duration>0?track.duration:PlaybackService.current==track?PlaybackService.duration:0;
         String directory=new java.io.File(getNoBackupFilesDir(),"spotify").getAbsolutePath();
         if(track.source.equals("radio")){lyricMessage(R.string.lyrics_not_found);return;}
+        // Lyrics already on their way are not asked for twice; they show when they come.
+        if(!lyricAsked.add(key))return;
+        long asked=SystemClock.elapsedRealtime();
         io.execute(()->{
             JSONObject found=null;
             // A song from the listener's own server shows the lyrics the server keeps for it, when it keeps any.
@@ -3083,7 +3147,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length));}
             catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
             JSONObject result=found;
-            main.post(()->{if(!alive||!key.equals(lyricKey)||lyricBox==null)return;showLyricLines(result);});
+            android.util.Log.i("Sonora","lyrics read in "+(SystemClock.elapsedRealtime()-asked)+"ms");
+            main.post(()->{lyricAsked.remove(key);if(result!=null)lyricHeld.put(key,result);if(!alive||!key.equals(lyricKey)||lyricBox==null)return;showLyricLines(result);});
         });
     }
     private void lyricMessage(int message){
@@ -3095,6 +3160,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(result==null){lyricMessage(R.string.lyrics_failed);return;}
         if(lines==null||lines.length()==0){lyricMessage(R.string.lyrics_not_found);return;}
         lyricBox.removeAllViews();lyricSynced=result.optBoolean("synced");lyricStarts=new long[lines.length()];lyricAt=-1;
+        lyricSettle=SystemClock.elapsedRealtime()+900;
         for(int i=0;i<lines.length();i++){
             JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
             TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setTypeface(interBold);row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
@@ -3103,6 +3169,30 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             lyricBox.addView(row,new LinearLayout.LayoutParams(-1,-2));
         }
         followLyrics();
+        // Lyrics without times go back to where they were read to, once the lines have their places.
+        if(!lyricSynced&&lyricKey.equals(lyricLeftKey)&&lyricLeft>0){
+            float part=lyricLeft;ScrollView scroll=lyricScroll;LinearLayout box=lyricBox;
+            box.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){@Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+                if(scroll!=lyricScroll||SystemClock.elapsedRealtime()>=lyricSettle){v.removeOnLayoutChangeListener(this);return;}
+                scroll.post(()->{if(scroll==lyricScroll)scroll.scrollTo(0,Math.round(part*box.getHeight()));});
+            }});
+        }
+        lyricLeftKey="";
+    }
+    /** Puts a line in the middle. Lines just drawn, as after the phone is turned, have no place until they are laid
+     *  out, and the box's padding then moves them once more: for that moment the scroll goes to the line at once and
+     *  follows it, where otherwise it glides. */
+    private void centreLyric(TextView row){
+        ScrollView scroll=lyricScroll;if(scroll==null)return;
+        boolean settling=SystemClock.elapsedRealtime()<lyricSettle;
+        scroll.post(()->{
+            if(scroll!=lyricScroll)return;int y=Math.max(0,row.getTop()+row.getHeight()/2-scroll.getHeight()/2);
+            if(settling)scroll.scrollTo(0,y);else scroll.smoothScrollTo(0,y);
+        });
+        if(settling)row.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){@Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+            if(scroll!=lyricScroll||SystemClock.elapsedRealtime()>=lyricSettle||lyricBox==null||lyricAt<0||lyricBox.getChildAt(lyricAt)!=v){v.removeOnLayoutChangeListener(this);return;}
+            scroll.post(()->{if(scroll==lyricScroll)scroll.scrollTo(0,Math.max(0,v.getTop()+v.getHeight()/2-scroll.getHeight()/2));});
+        }});
     }
     /** Lines not being sung; sideways they fade further back, as on the desktop. */
     /** The full-screen player lies over a darkened cover whatever the theme, so what is on it is drawn light. */
@@ -3119,7 +3209,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(lyricAt>=0&&lyricAt<lyricBox.getChildCount())((TextView)lyricBox.getChildAt(lyricAt)).setTextColor(lyricDim());
         lyricAt=line;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
         TextView row=(TextView)lyricBox.getChildAt(line);row.setTextColor(wide!=null?Color.WHITE:TEXT);
-        if(wide!=null&&view().getBoolean("lyric_follow",true))lyricScroll.post(()->lyricScroll.smoothScrollTo(0,Math.max(0,row.getTop()+row.getHeight()/2-lyricScroll.getHeight()/2)));
+        if(wide!=null&&view().getBoolean("lyric_follow",true))centreLyric(row);
     }
     // ---- Turned sideways: the desktop's full screen player ---------------------------------------------
     /** Sideways, Sonora shows the desktop's full screen player: the cover and its controls on the left, the queue or
@@ -3167,7 +3257,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         buildPlayer(false);frame.addView(wide,new FrameLayout.LayoutParams(-1,-1));systemBars(false);startPlayer();
     }
     private void hideWide(){if(wide!=null)frame.removeView(wide);clearPlayer();systemBars(!landscape);root.requestApplyInsets();updatePlayer();}
-    private void clearPlayer(){main.removeCallbacks(wideIdle);wideHidden=false;wide=null;head=null;wideShrink=null;lyricBox=null;lyricScroll=null;lyricKey="";seenVideo();}
+    private void clearPlayer(){
+        // Lyrics without times are scrolled by hand: where they were read to is kept for the player built next.
+        if(lyricScroll!=null&&lyricBox!=null&&!lyricSynced&&lyricStarts.length>0&&lyricBox.getHeight()>0){lyricLeftKey=lyricKey;lyricLeft=lyricScroll.getScrollY()/(float)lyricBox.getHeight();}
+        else lyricLeftKey="";
+        main.removeCallbacks(wideIdle);wideHidden=false;wide=null;head=null;wideShrink=null;lyricBox=null;lyricScroll=null;lyricKey="";seenVideo();
+    }
+    /** A name too long for its place runs past, round and round, in place of being cut short. */
+    private void marquee(TextView view){
+        view.setSingleLine(true);view.setEllipsize(TextUtils.TruncateAt.MARQUEE);view.setMarqueeRepeatLimit(-1);
+        view.setHorizontalFadingEdgeEnabled(true);view.setFadingEdgeLength(dp(14));view.setSelected(true);
+    }
     private void startPlayer(){drawWideMode();updatePlayer();main.removeCallbacks(lyricTick);main.post(lyricTick);seenVideo();}
     /** Builds the full screen player into `wide`. Sideways the cover and controls sit left of the lyrics or queue;
      *  upright they stack, and the lyrics or queue take the cover's place under a small heading. */
@@ -3194,7 +3294,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         wideGroup=vertical();wideGroup.setGravity(Gravity.CENTER);
         wideCover=artwork(null);wideCover.setBackground(round(0x22FFFFFF,14));wideGroup.addView(wideCover,new LinearLayout.LayoutParams(cover,cover));
         LinearLayout titleRow=horizontal();titleRow.setGravity(Gravity.CENTER);titleRow.setPadding(dp(36),dp(12),0,0);
-        wideTitle=text("",upright?21:19,Color.WHITE);wideTitle.setTypeface(interBold);wideTitle.setSingleLine(true);wideTitle.setEllipsize(TextUtils.TruncateAt.END);wideTitle.setMaxWidth(upright?cover-dp(48):cover);titleRow.addView(wideTitle);
+        wideTitle=text("",upright?21:19,Color.WHITE);wideTitle.setTypeface(interBold);marquee(wideTitle);wideTitle.setMaxWidth(upright?cover-dp(48):cover);titleRow.addView(wideTitle);
         wideHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);titleRow.addView(wideHeart,new LinearLayout.LayoutParams(dp(36),dp(36)));
         wideGroup.addView(titleRow);
         wideArtist=text("",13,NIGHT_MUTED);wideArtist.setSingleLine(true);wideArtist.setEllipsize(TextUtils.TruncateAt.END);wideArtist.setGravity(Gravity.CENTER);wideArtist.setMaxWidth(cover+dp(40));wideGroup.addView(wideArtist);
@@ -3243,7 +3343,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             head=horizontal();head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(0,dp(8),0,dp(8));
             headCover=artwork(null);head.addView(headCover,new LinearLayout.LayoutParams(dp(52),dp(52)));
             LinearLayout names=vertical();names.setPadding(dp(14),0,0,0);
-            headTitle=text("",16,Color.WHITE);headTitle.setTypeface(interBold);headTitle.setSingleLine(true);headTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(headTitle);
+            headTitle=text("",16,Color.WHITE);headTitle.setTypeface(interBold);marquee(headTitle);names.addView(headTitle);
             headArtist=text("",13,NIGHT_MUTED);headArtist.setSingleLine(true);headArtist.setEllipsize(TextUtils.TruncateAt.END);headArtist.setPadding(0,dp(4),0,0);names.addView(headArtist);
             head.addView(names,new LinearLayout.LayoutParams(0,-2,1));body.addView(head);
             FrameLayout middle=new FrameLayout(this);middle.addView(wideGroup,new FrameLayout.LayoutParams(-1,-1));middle.addView(wideRight,new FrameLayout.LayoutParams(-1,-1));
@@ -3281,7 +3381,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         wideRight.setVisibility(mode.equals("cover")?View.GONE:View.VISIBLE);
         if(head!=null){head.setVisibility(mode.equals("cover")?View.GONE:View.VISIBLE);wideGroup.setVisibility(mode.equals("cover")?View.VISIBLE:View.GONE);}
         wideQueueScroll.setVisibility(mode.equals("queue")?View.VISIBLE:View.GONE);lyricScroll.setVisibility(mode.equals("lyrics")?View.VISIBLE:View.GONE);
-        if(mode.equals("lyrics")){lyricAt=-1;followLyrics();}
+        if(mode.equals("lyrics")){lyricAt=-1;lyricSettle=SystemClock.elapsedRealtime()+900;followLyrics();}
         wideWave.setPlaying(PlaybackService.playing&&mode.equals("cover")&&waveOn());
         setWideIdle(false);
     }

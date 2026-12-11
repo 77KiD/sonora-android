@@ -293,6 +293,8 @@
     <string name="avatar_failed">No se pudo usar esa imagen.</string>
     <string name="artist_followed">Suscrito</string>
     <string name="artist_library_songs">Canciones de tu biblioteca</string>
+    <string name="language_delete">Quitar un idioma descargado…</string>
+    <string name="language_delete_ask">¿Quitar %1$s? Puedes volver a descargarlo más tarde.</string>
     <string name="quality_hires">Alta resolución (solo Tidal)</string>
     <string name="quality_lossless">Sin pérdida</string>
     <string name="quality_high">Alta</string>
@@ -440,7 +442,16 @@
     <string name="theme_delete">Eliminar tema</string>
     <string name="theme_delete_detail">¿Eliminar «%1$s»? Habrá que instalarlo de nuevo desde los temas de la comunidad para usarlo.</string>
     <string name="updates">Actualizaciones</string>
-    <string name="updates_personal">Versión personal; no busca actualizaciones</string>
+    <string name="update_check">Buscar actualizaciones</string>
+    <string name="update_auto">Buscar actualizaciones automáticamente</string>
+    <string name="update_available">Sonora %1$s está disponible. Tienes la %2$s.</string>
+    <string name="update_install">Descargar e instalar</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_none">Tienes la última versión</string>
+    <string name="update_failed">No se pudo buscar actualizaciones</string>
+    <string name="update_downloading">Descargando la actualización…</string>
+    <string name="update_download_failed">No se pudo descargar la actualización</string>
+    <string name="update_install_failed">No se pudo instalar la actualización</string>
     <string name="project">Proyecto</string>
     <string name="license">Licencia</string>
     <string name="license_value">GPL-3.0 o posterior</string>
@@ -484,7 +495,7 @@
     <string name="desktop_cannot_send">Esta canción no se puede enviar al ordenador; solo las de Spotify y YouTube Music.</string>
     <string name="desktop_wrong_code">Código de emparejamiento incorrecto.</string>
     <string name="desktop_locked">Demasiados códigos incorrectos; inténtalo de nuevo en un minuto.</string>
-    <string name="desktop_unreachable">No se puede conectar con el ordenador. Comprueba que Sonora esté abierto allí y en la misma Wi-Fi que el teléfono.</string>
+    <string name="desktop_unreachable">Se ha perdido la conexión. Comprueba que Sonora esté abierto en el ordenador y que esté en la misma red que el dispositivo móvil.</string>
     <string name="desktop_version">La versión de Sonora del ordenador no es compatible.</string>
     <string name="desktop_signed_out">El ordenador no ha iniciado sesión en el servicio de esta canción.</string>
     <string name="desktop_failed">El ordenador no lo hizo.</string>

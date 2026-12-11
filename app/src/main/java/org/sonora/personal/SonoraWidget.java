@@ -54,13 +54,14 @@ public final class SonoraWidget extends AppWidgetProvider {
     }
 
     /** Whether the service a song is from is signed in; the phone's own songs always count. */
-    private static boolean signedIn(Context context,String source){
+    static boolean signedIn(Context context,String source){
         return source.equals("spotify")?SpotifyWeb.ready(context):source.equals("youtube")?YouTubeAccount.signedIn(context):!MediaServer.is(source)||MediaServer.ready(context,source);
     }
     private static int label(String source){return source.equals("spotify")?R.string.spotify:source.equals("youtube")?R.string.youtube:MediaServer.is(source)?MediaServer.label(source):R.string.local;}
-    /** The song playing, or else the last one played from a service still signed in. */
+    /** The song playing, or else the one last left, or else the last one played from a service still signed in. */
     private static Track shown(Context context,List<Track> history){
         Track track=PlaybackService.current;if(track!=null)return track;
+        Track left=PlaybackService.lastTrack(context);if(left!=null&&signedIn(context,left.source))return left;
         for(Track t:history)if(signedIn(context,t.source))return t;
         return null;
     }
@@ -98,7 +99,12 @@ public final class SonoraWidget extends AppWidgetProvider {
         List<Track> history=library.history("all");
         Track track=shown(context,history);
         boolean live=PlaybackService.current!=null,loading=live&&PlaybackService.loading,playing=live&&(PlaybackService.playing||loading);
-        long position=live?PlaybackService.position:0,duration=live?PlaybackService.duration:track==null?0:track.duration;
+        // With nothing loaded, the song last left shows how far it got.
+        Track left=live?null:PlaybackService.lastTrack(context);boolean kept=left!=null&&track!=null&&left.key().equals(track.key());
+        long keptLength=kept?PlaybackService.lastDuration(context):0;
+        long position=live?PlaybackService.position:kept?PlaybackService.lastPosition(context):0;
+        long duration=live?PlaybackService.duration:keptLength>0?keptLength:track==null?0:track.duration;
+        if(kept)android.util.Log.i("Sonora","widget: nothing loaded, shows the song last left at "+time(position)+" of "+time(duration));
         List<Track> recent=new ArrayList<>();
         for(Track t:history){if(recent.size()==RECENT.length)break;if(signedIn(context,t.source)&&(track==null||!t.key().equals(track.key())))recent.add(t);}
         Bitmap art=track==null?null:Artwork.bitmap(context,track);

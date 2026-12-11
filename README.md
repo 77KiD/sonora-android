@@ -33,6 +33,8 @@
 
 介面語言與電腦版相同，共 21 種，字詞依電腦版的語言包；在「設定 → 語言」切換，預設跟隨手機。App 只內建繁中、簡中、英、日、韓、西 6 種，其餘 15 種是語言包，原稿放在 [languages/](languages/)，發佈在公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)；在「設定 → 語言 → 更多語言…」從那裡下載需要的那一種，App 本身不會變大。
 
+App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，可在「設定 → 一般 → 更新」關掉），也可以在那裡手動檢查。有新版時會詢問，同意後下載 APK、核對 SHA-256，再交給系統的安裝程式，由系統再問一次才安裝。這個 repo 是私人的，所以新版本發佈在公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)：APK 放在那裡的 GitHub Releases，`app/latest.json` 記錄最新版本、APK 位置與雜湊。發佈方式：提交後用 `build.ps1 -Release` 建置，再執行 `python scripts/publish-release.py <公開 repo 的資料夾> --push`。
+
 「藝人」頁列出目前播放來源的所有藝人；來源是所有音樂或 YouTube Music 時，也包含帳號在 YouTube Music 訂閱的藝人。各頁面往下拉可以重新讀取：媒體庫的頁面會再同步目前來源，首頁會重新讀取各服務的推薦。
 
 串流中途斷線時會自動再要一次並從中斷處接續，仍失敗才顯示錯誤。收藏與「已聽完」因網路問題沒能告知服務時會先保留，之後再補送。
