@@ -498,7 +498,6 @@
     <string name="desktop_follow_started">La sincronización está activada: lo que suena en el ordenador se muestra aquí</string>
     <string name="desktop_follow_stopped">La sincronización está desactivada</string>
     <string name="desktop_unpaired">Desemparejado.</string>
-    <string name="desktop_remote">Control del ordenador</string>
     <string name="playback_device">Dispositivo de reproducción</string>
     <string name="device_idle">No reproduce nada</string>
     <string name="desktop_take">Reproducir en el teléfono</string>

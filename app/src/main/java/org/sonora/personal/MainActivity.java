@@ -1671,6 +1671,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Opens a menu by its key: below it when it fits there, otherwise above it when there is more room above,
      *  and never taller than the room on that side, so the window's edge does not cut it off. */
     private void dropMenu(android.widget.PopupWindow window,View anchor){
+        placeMenu(window,anchor,false);
+        // A row that grows once shown, as the computer's does when it says what it plays, would push the menu past
+        // the room it was given: the menu is measured and placed again whenever its rows change height.
+        View rows=((ViewGroup)window.getContentView()).getChildAt(0);
+        rows.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot)main.post(()->{if(alive&&window.isShowing())placeMenu(window,anchor,true);});});
+    }
+    /** Puts a menu below its key when it fits there or there is more room below, else above it; a menu taller than
+     *  its room scrolls. */
+    private void placeMenu(android.widget.PopupWindow window,View anchor,boolean shown){
         View content=window.getContentView();
         content.measure(View.MeasureSpec.makeMeasureSpec(window.getWidth()>0?window.getWidth():dp(228),View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         int wanted=content.getMeasuredHeight();
@@ -1678,9 +1687,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         int[] at=new int[2];anchor.getLocationOnScreen(at);
         int gap=dp(6),edge=dp(8);
         int below=frame.bottom-(at[1]+anchor.getHeight())-gap-edge,above=at[1]-frame.top-gap-edge;
-        if(wanted<=below||below>=above){window.setHeight(Math.min(wanted,Math.max(below,dp(120))));window.showAsDropDown(anchor,0,gap,Gravity.END);return;}
-        int height=Math.min(wanted,above);window.setHeight(height);
-        window.showAsDropDown(anchor,0,-(anchor.getHeight()+height+gap),Gravity.END);
+        boolean down=wanted<=below||below>=above;
+        int height=down?Math.min(wanted,Math.max(below,dp(120))):Math.min(wanted,above);
+        int y=down?gap:-(anchor.getHeight()+height+gap);
+        window.setHeight(height);
+        if(shown)window.update(anchor,0,y,window.getWidth(),height);else window.showAsDropDown(anchor,0,y,Gravity.END);
     }
     private android.widget.PopupWindow menuWindow(LinearLayout list){
         list.setPadding(dp(5),dp(5),dp(5),dp(5));GradientDrawable card=round(CARD,12);card.setStroke(dp(1),BORDER);list.setBackground(card);
@@ -2268,77 +2279,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             });
         });
     }
-    private ImageView remoteKey(int icon,int size,Runnable action){
-        ImageView key=new ImageView(this);key.setImageDrawable(tinted(icon,TEXT,size));key.setScaleType(ImageView.ScaleType.CENTER);
-        key.setOnClickListener(v->action.run());key.setLayoutParams(new LinearLayout.LayoutParams(dp(60),dp(56)));return key;
-    }
-    /** Shows what the computer plays and steers it: it is asked again every second while the window is open. */
-    private void desktopRemote(){
-        LinearLayout box=vertical();box.setPadding(dp(22),dp(12),dp(22),dp(4));box.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(round(MUTED_BG,12));cover.setClipToOutline(true);
-        // Sideways there is no room to stack everything, so the cover stands beside the rest.
-        LinearLayout frame=box;
-        if(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE){
-            frame=horizontal();frame.setGravity(Gravity.CENTER_VERTICAL);frame.setPadding(dp(22),dp(12),dp(22),dp(4));box.setPadding(0,0,0,0);
-            frame.addView(cover,new LinearLayout.LayoutParams(dp(150),dp(150)));LinearLayout.LayoutParams rest=new LinearLayout.LayoutParams(0,-2,1);rest.leftMargin=dp(18);frame.addView(box,rest);
-        }else box.addView(cover,new LinearLayout.LayoutParams(dp(150),dp(150)));
-        TextView title=text(getString(R.string.desktop_asking),16,TEXT);title.setTypeface(interBold);title.setGravity(Gravity.CENTER);title.setMaxLines(2);
-        LinearLayout named=horizontal();named.setGravity(Gravity.CENTER);named.setPadding(0,dp(8),0,0);View even=new View(this);named.addView(even,new LinearLayout.LayoutParams(dp(40),dp(40)));named.addView(title,new LinearLayout.LayoutParams(-2,-2));box.addView(named,new LinearLayout.LayoutParams(-1,-2));
-        named.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int room=r-l-dp(80);if(room>0&&title.getMaxWidth()!=room)title.setMaxWidth(room);});
-        TextView artist=text("",13,MUTED);artist.setGravity(Gravity.CENTER);artist.setMaxLines(1);box.addView(artist,new LinearLayout.LayoutParams(-1,-2));
-        SeekBar bar=new SeekBar(this);bar.setMax(1000);LinearLayout.LayoutParams wide=new LinearLayout.LayoutParams(-1,-2);wide.topMargin=dp(10);box.addView(bar,wide);
-        TextView time=text("",12,MUTED);time.setGravity(Gravity.CENTER);box.addView(time,new LinearLayout.LayoutParams(-1,-2));
-        long[] length={0};boolean[] held={false},busy={false};String[] showing={""};
-        Runnable[] ask={null};
-        java.util.function.Consumer<String> tell=command->io.execute(()->{try{DesktopLink.playback(this,command);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);});
-        LinearLayout keys=horizontal();keys.setGravity(Gravity.CENTER);
-        ImageView toggle=remoteKey(R.drawable.up_play,28,()->tell.accept("toggle"));
-        ImageView heart=remoteKey(R.drawable.up_heart,20,()->io.execute(()->{try{DesktopLink.like(this);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);}));
-        String[] loop={"off"};
-        ImageView mix=remoteKey(R.drawable.up_shuffle,20,()->io.execute(()->{try{DesktopLink.shuffle(this);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);}));
-        ImageView again=remoteKey(R.drawable.up_repeat,20,()->{String to=loop[0].equals("off")?"all":loop[0].equals("all")?"one":"off";io.execute(()->{try{DesktopLink.repeat(this,to);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);});});
-        mix.setContentDescription(getString(R.string.shuffle));again.setContentDescription(getString(R.string.repeat));mix.setImageDrawable(tinted(R.drawable.up_shuffle,MUTED,20));again.setImageDrawable(tinted(R.drawable.up_repeat,MUTED,20));
-        mix.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(56)));again.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(56)));
-        keys.addView(mix);keys.addView(remoteKey(R.drawable.up_previous,22,()->tell.accept("previous")));keys.addView(toggle);keys.addView(remoteKey(R.drawable.up_next,22,()->tell.accept("next")));keys.addView(again);heart.setLayoutParams(new LinearLayout.LayoutParams(dp(40),dp(40)));named.addView(heart);
-        LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.topMargin=dp(4);box.addView(keys,row);
-        android.app.AlertDialog shown=dialog().setTitle(DesktopLink.name(this)).setView(frame).setNegativeButton(R.string.close,null).setPositiveButton(R.string.desktop_take,(d,w)->takeFromDesktop()).show();
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            @Override public void onProgressChanged(SeekBar b,int progress,boolean user){if(user&&length[0]>0)time.setText(clock(progress*length[0])+" / "+clock(length[0]*1000));}
-            @Override public void onStartTrackingTouch(SeekBar b){held[0]=true;}
-            @Override public void onStopTrackingTouch(SeekBar b){held[0]=false;long to=b.getProgress()*length[0]/1000;io.execute(()->{try{DesktopLink.seek(MainActivity.this,to);}catch(Exception e){later(desktopTrouble(e));}main.post(ask[0]);});}
-        });
-        ask[0]=()->{
-            if(!alive||!shown.isShowing()||busy[0])return;busy[0]=true;
-            io.execute(()->{
-                JSONObject now=null;Exception trouble=null;try{now=DesktopLink.current(this);}catch(Exception e){trouble=e;}
-                JSONObject current=now;Exception failed=trouble;
-                main.post(()->{
-                    busy[0]=false;if(!alive||!shown.isShowing())return;
-                    // Trouble is told in a sentence or two, smaller and on as many lines as it takes; a song's name is cut at two.
-                    if(failed!=null){title.setTextSize(14);title.setMaxLines(8);title.setText(desktopTrouble(failed));artist.setText("");return;}
-                    title.setTextSize(16);title.setMaxLines(2);
-                    Track song=current==null?null:DesktopLink.shown(current);
-                    if(song==null){title.setText(R.string.desktop_idle);artist.setText("");time.setText("");bar.setProgress(0);length[0]=0;showing[0]="";cover.setImageDrawable(null);return;}
-                    title.setText(song.title);artist.setText(song.artist);length[0]=song.duration/1000;
-                    if(!song.key().equals(showing[0])){showing[0]=song.key();cover.setImageDrawable(null);Artwork.load(this,cover,song,io);}
-                    boolean playing="playing".equals(current.optString("state"))||"loading".equals(current.optString("state"));
-                    toggle.setImageDrawable(tinted(playing?R.drawable.up_pause:R.drawable.up_play,TEXT,28));
-                    heart.setImageDrawable(tinted(current.optBoolean("liked")?R.drawable.up_heart_filled:R.drawable.up_heart,TEXT,20));
-                    loop[0]=current.optString("repeat","off").toLowerCase(Locale.ROOT);
-                    mix.setImageDrawable(tinted(R.drawable.up_shuffle,current.optBoolean("shuffle")?TEXT:MUTED,20));
-                    again.setImageDrawable(tinted(loop[0].equals("one")?R.drawable.up_repeat_one:R.drawable.up_repeat,loop[0].equals("off")?MUTED:TEXT,20));
-                    long at=current.optLong("position");
-                    if(!held[0]){bar.setProgress(length[0]>0?(int)Math.min(1000,at*1000/length[0]):0);time.setText(clock(at*1000)+" / "+clock(length[0]*1000));}
-                });
-            });
-        };
-        Runnable[] tick={null};
-        tick[0]=()->{if(!alive||!shown.isShowing())return;ask[0].run();main.postDelayed(tick[0],1000);};
-        tick[0].run();
-    }
     /** Where the music plays, as the computer's device button offers it: this phone or the paired computer, each
      *  with what it plays and ticked while it sounds. Picking the other one moves the song there from where it is;
-     *  the computer, while it plays, opens its remote. The remote, casting and the link's own actions follow. */
+     *  the player itself shows and steers the computer while it plays. Casting and the link's own actions follow. */
     private void deviceMenu(View anchor){
         if(!DesktopLink.paired(this)){pairDesktop();return;}
         LinearLayout list=vertical();android.widget.PopupWindow window=menuWindow(list);window.setWidth(dp(272));
@@ -2348,10 +2291,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         list.addView(deviceRow(R.drawable.up_smartphone,getString(R.string.desktop_take),here==null?getString(R.string.device_idle):here.title+(here.artist.isEmpty()?"":" · "+here.artist),sounding,
             ()->{window.dismiss();if(sounding)return;if(computerSounds[0]||here==null)takeFromDesktop();else PlaybackService.command(this,"toggle");}));
         LinearLayout computer=deviceRow(R.drawable.up_monitor,getString(R.string.desktop_send),getString(R.string.desktop_asking),false,
-            ()->{window.dismiss();if(computerSounds[0]||here==null)desktopRemote();else sendToDesktop();});
+            ()->{window.dismiss();if(!computerSounds[0]&&here!=null)sendToDesktop();});
         list.addView(computer);
         list.addView(menuRule());
-        list.addView(menuRow(R.drawable.up_monitor,MUTED,getString(R.string.desktop_remote),false,()->{window.dismiss();desktopRemote();}));
         if(here!=null&&Casting.can(this,here))list.addView(menuRow(R.drawable.up_external,MUTED,getString(R.string.cast_to),false,()->{window.dismiss();cast(here);}));
         list.addView(menuRow(R.drawable.up_settings,MUTED,getString(R.string.desktop_link),false,()->{window.dismiss();desktopActions();}));
         dropMenu(window,anchor);

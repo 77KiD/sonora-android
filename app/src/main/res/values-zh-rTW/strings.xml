@@ -498,7 +498,6 @@
     <string name="desktop_follow_started">播放同步已開啟：電腦播放的歌會顯示在這裡</string>
     <string name="desktop_follow_stopped">播放同步已關閉</string>
     <string name="desktop_unpaired">已取消配對。</string>
-    <string name="desktop_remote">遙控電腦</string>
     <string name="playback_device">播放裝置</string>
     <string name="device_idle">沒有在播放</string>
     <string name="desktop_take">手機播放</string>
