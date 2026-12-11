@@ -1,7 +1,9 @@
-//! Android bindings for Sonora's YouTube Music library and lyrics. No audio passes through here: the app plays
+//! Android bindings for Sonora's YouTube Music library, lyrics and scrobbling. No audio passes through here: the app plays
 //! through Android's own players, and Spotify is reached from Java alone.
 mod lyrics;
 mod romanize;
+mod scrobble;
+mod scrobbling;
 mod sources;
 mod upstream;
 use std::sync::OnceLock;
@@ -38,6 +40,9 @@ fn dispatch(command: &str, data: Value) -> Result<Value> {
     }
     if command.starts_with("yt_") {
         return runtime().block_on(upstream::read(command, &data)).with_context(||match command{"yt_playlists"=>"sync_stage_playlists","yt_liked"=>"sync_stage_collection","yt_open"=>"sync_stage_session","yt_playlist"=>"sync_stage_playlist_items",_=>"sync_stage_request"});
+    }
+    if command.starts_with("scrobble_") {
+        return runtime().block_on(scrobbling::read(command, &data));
     }
     bail!("unknown command")
 }
@@ -83,6 +88,13 @@ pub extern "system" fn Java_org_sonora_personal_NativeBridge_nativeCall(
 /// Exposes only fixed failure categories; upstream error strings may contain private data.
 fn safe_failure(error: &anyhow::Error) -> &'static str {
     for cause in error.chain(){match cause.to_string().as_str(){"yt_auth_rejected"=>return "yt_auth_rejected",_=>{}}}
+    // A scrobbling service's two lasting refusals, which the app treats apart from a passing failure.
+    if scrobble::KeyRefused::in_error(error) {
+        return "scrobble_key_refused";
+    }
+    if scrobble::Rejected::in_error(error) {
+        return "scrobble_rejected";
+    }
     if error.is::<tokio::time::error::Elapsed>() {
         return "sync_timeout";
     }
