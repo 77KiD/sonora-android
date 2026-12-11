@@ -302,10 +302,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         switch(page){
             case "home"->{
                 // Each service's own home page is asked for again the next time the page is drawn, which is now.
-                homeAgain.addAll(Arrays.asList("youtube","spotify","applemusic"));
+                homeAgain.addAll(Arrays.asList("youtube","spotify","applemusic","deezer"));
                 homeFailed.clear();homeFailedAt.clear();showRows();
             }
-            case "songs","albums","artists","playlists","favorites","history"->{if(page.equals("artists"))subscribedAsked=false;syncShown();showRows();}
+            case "songs","albums","artists","playlists","favorites","history"->{if(page.equals("artists")){subscribedAsked=false;deezerFollowedAsked=false;}syncShown();showRows();}
             case "detail"->{if(shownList!=null){detailReplace=true;loadPlaylist(shownList);}}
             case "search"->{if(results.isEmpty())showRows();else search();}
             case "radio"->{radioAsked=false;showRows();}
@@ -535,7 +535,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Draws the service's home page; false when there is none to draw and the library's own page shows. */
     private boolean providerHome(String provider){
         if(provider.equals("spotify")&&!account.ready)return false;
-        if(provider.equals("applemusic")&&!WebAccount.signedIn(this,provider))return false;
+        if(WebAccount.is(provider)&&!WebAccount.signedIn(this,provider))return false;
         JSONObject feed=homeFeed(provider);
         if(feed==null&&homeFailed.contains(provider)&&!homeLoading.contains(provider))return false;
         // Every home page opens with the same Quick picks card: the service's own picks when it sends them, else
@@ -566,12 +566,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         JSONObject feed=homeFeeds.get(provider);Long read=homeRead.get(provider);
         boolean old=homeAgain.remove(provider)||read==null||System.currentTimeMillis()-read>30*60*1000L;
         // A page read before the YouTube account was back is a guest's page: it is read again as the account's.
-        boolean apple=provider.equals("applemusic"),signed=spotify||apple||youtube.ready;if(!spotify&&feed!=null&&signed&&homeGuest.contains(provider))old=true;
+        boolean apple=WebAccount.is(provider),signed=spotify||apple||youtube.ready;if(!spotify&&feed!=null&&signed&&homeGuest.contains(provider))old=true;
         Long failed=homeFailedAt.get(provider);boolean wait=failed!=null&&System.currentTimeMillis()-failed<60_000;
         if((feed==null||old)&&!wait&&homeLoading.add(provider)){
             io.execute(()->{
                 JSONObject got=null;
-                try{got=spotify?SpotifyLibrary.home(this):apple?WebMusic.home(this):youtube.home();}catch(Exception e){android.util.Log.w("Sonora","home "+provider+" "+SyncDiagnostics.code(e));}
+                try{got=spotify?SpotifyLibrary.home(this):apple?WebMusic.home(this,provider):youtube.home();}catch(Exception e){android.util.Log.w("Sonora","home "+provider+" "+SyncDiagnostics.code(e));}
                 JSONObject found=got;
                 if(got!=null&&got.optJSONArray("sections")!=null&&got.optJSONArray("sections").length()>0)try{
                     java.nio.file.Files.write(homeFile(provider).toPath(),new JSONObject().put("at",System.currentTimeMillis()).put("guest",!signed).put("feed",got).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -645,7 +645,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void homePage(){
         // A service picked by itself shows that service's own home page, as the desktop does.
-        if((source.equals("youtube")||source.equals("spotify")||source.equals("applemusic"))&&providerHome(source))return;
+        if((source.equals("youtube")||source.equals("spotify")||WebAccount.is(source))&&providerHome(source))return;
         List<Track> recent=filtered(library.history("all")),all=filtered(library.all());
         List<Track> picks=new ArrayList<>(all);Collections.shuffle(picks,new Random(System.currentTimeMillis()/3_600_000));
         // Every service's music together: the library first, then the shelves of each service's own home page in
@@ -811,12 +811,16 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         TreeMap<String,JSONObject> followed=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         if(follows&&subscribed!=null)for(int i=0;i<subscribed.length();i++){JSONObject o=subscribed.optJSONObject(i);if(o!=null&&!o.optString("name").trim().isEmpty())followed.putIfAbsent(o.optString("name").trim(),o);}
         if(follows)askSubscribed();
+        // The artists a Deezer account follows are shown the same way, and open on their own Deezer page.
+        boolean deezer=MediaServer.ready(this,"deezer")&&(source.equals("all")||source.equals("deezer"));
+        if(deezer&&deezerFollowed!=null)for(int i=0;i<deezerFollowed.length();i++){JSONObject o=deezerFollowed.optJSONObject(i);if(o!=null)followed.putIfAbsent(o.optString("name"),o);}
+        if(deezer)askDeezerFollowed();
         // One card for each name: {name, the songs kept of them or null, how YouTube Music describes them or null}.
         List<Object[]> entries=new ArrayList<>();
         for(var group:groups.entrySet())entries.add(new Object[]{group.getKey(),group.getValue(),followed.remove(group.getKey())});
         for(var only:followed.entrySet())entries.add(new Object[]{only.getKey(),null,only.getValue()});
         entries.sort((a,b)->String.CASE_INSENSITIVE_ORDER.compare((String)a[0],(String)b[0]));
-        if(entries.isEmpty()){if(follows&&subscribed==null&&!subscribedFailed)pageNote(R.string.loading);else empty(R.string.artists_empty);return;}
+        if(entries.isEmpty()){if((follows&&subscribed==null&&!subscribedFailed)||(deezer&&deezerFollowed==null&&!deezerFollowedFailed))pageNote(R.string.loading);else empty(R.string.artists_empty);return;}
         grid(entries.size(),i->{
             Object[] entry=entries.get(i);String name=(String)entry[0];List<Track> tracks=(List<Track>)entry[1];JSONObject follow=(JSONObject)entry[2];
             String address=follow==null?"":follow.optString("artwork"),count=tracks==null?"":getString(R.string.song_count,tracks.size());
@@ -824,7 +828,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(follow==null)art=artwork(tracks.get(0));else{art=placeholder("artist");if(!address.isEmpty())Artwork.url(this,art,address,io);}
             String detail=follow==null?count:tracks!=null?count+" · "+getString(R.string.artist_followed):follow.optString("detail").isEmpty()?getString(R.string.artist_followed):follow.optString("detail");
             Runnable songs=tracks==null?null:()->openDetail(getString(R.string.artist_label),name,"",tracks.get(0),"",tracks);
-            View c=card(art,name,detail,true,follow==null?songs:()->openArtist(follow.optString("id"),follow.optString("name"),address));
+            View c=card(art,name,detail,true,follow==null?songs:follow.optString("source").equals("deezer")?()->openCatalogArtist("deezer",follow.optString("id"),follow.optString("name")):()->openArtist(follow.optString("id"),follow.optString("name"),address));
             // Only an artist with songs kept can be pinned, since a pin opens on those songs.
             if(tracks!=null){JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{if(follow!=null)artistMenu(v,pin,songs);else pinMenu(v,pin);return true;});}
             return c;},columns(3,115));
@@ -873,7 +877,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private String accountsReturn="home";
     private void open(String next){
         if(next.equals("radio"))radioAsked=false;
-        if(next.equals("artists")||next.equals("subscriptions"))subscribedAsked=false;
+        if(next.equals("artists")||next.equals("subscriptions")){subscribedAsked=false;deezerFollowedAsked=false;}
         if(next.equals("accounts")&&!page.equals("accounts"))accountsReturn=page.equals("detail")?returnPage:page;
         if(REMEMBERED.contains(next))getSharedPreferences("view",0).edit().putString("last_page",next).apply();
         if(!next.equals("detail"))detailStack.clear();detailReplace=false;
@@ -1025,6 +1029,37 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private JSONObject genres;private boolean genresAsked,genresFailed;
     private String genreTitle="";private JSONArray genreShelves;private boolean genreFailed;private int genreAsked;
     private void pageNote(int message){TextView t=text(getString(message),13,MUTED);t.setLineSpacing(0,1.2f);t.setPadding(dp(2),dp(18),dp(2),dp(18));rows.addView(t);}
+    private JSONArray deezerFollowed;private boolean deezerFollowedAsked,deezerFollowedFailed;
+    /** Asks Deezer whom the account follows, once each time the artists are opened. */
+    private void askDeezerFollowed(){
+        if(deezerFollowedAsked)return;
+        deezerFollowedAsked=true;
+        io.execute(()->{
+            JSONArray found=null;try{found=WebMusic.deezerFollowed(this);}catch(Exception e){android.util.Log.w("Sonora","deezer artists "+why(e));}
+            JSONArray got=found;
+            main.post(()->{
+                if(!alive)return;
+                boolean same=got!=null&&deezerFollowed!=null&&deezerFollowed.toString().equals(got.toString());
+                if(got!=null)deezerFollowed=got;deezerFollowedFailed=got==null;
+                if(page.equals("artists")&&!same){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
+            });
+        });
+    }
+    /** An artist's own page on a service that lists one, opened by the artist's id there. */
+    private void openCatalogArtist(String kind,String id,String name){
+        openDetail(getString(R.string.artist_label),name,getString(sourceLabel(kind)),null,"",new ArrayList<>());
+        int token=request;notice(getString(R.string.loading));
+        io.execute(()->{
+            Catalog.Page found=null;
+            try{Catalog.Ref ref=new Catalog.Ref();ref.artist=id;ref.artistName=name;found=Catalog.artist(this,kind,ref);}catch(Exception e){android.util.Log.w("Sonora","artist page "+why(e));}
+            Catalog.Page got=found;
+            main.post(()->{
+                if(!alive||token!=request||!page.equals("detail"))return;
+                if(got==null||(got.songs.isEmpty()&&got.albums.length()==0)){searchNotice=getString(R.string.catalog_none);drawActions();return;}
+                if(!got.name.isEmpty())detailTitle=got.name;detailArtwork=got.artwork;detailAlbums=got.albums;results=new ArrayList<>(got.songs);drawActions();showRows();
+            });
+        });
+    }
     /** Asks YouTube Music whom the account follows, once each time the artists are opened, so someone followed since shows up. */
     private void askSubscribed(){
         if(subscribedAsked)return;
@@ -2215,7 +2250,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         labels.add(R.string.server_logout);actions.add(
             ()->confirmSignOut(R.string.server_logout,()->{
                 if(PlaybackService.current!=null&&PlaybackService.current.source.equals(kind))PlaybackService.command(this,"stop");
-                MediaServer.forget(this,kind);Offline.drop(this,kind);if(kind.equals("deezer"))getSharedPreferences("deezer",0).edit().clear().apply();library.synced(kind,Collections.emptyList());getSharedPreferences(kind+"_library",0).edit().clear().apply();loadPlaylists();
+                MediaServer.forget(this,kind);Offline.drop(this,kind);if(WebAccount.is(kind))forgetHome(kind);if(kind.equals("deezer"))getSharedPreferences("deezer",0).edit().clear().apply();library.synced(kind,Collections.emptyList());getSharedPreferences(kind+"_library",0).edit().clear().apply();loadPlaylists();
                 if(source.equals(kind))source="all";drawTabs();showRows();}));
         choose(MediaServer.label(kind),labels,actions);
     }
@@ -2242,7 +2277,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                             if(!alive)return;notice("");
                             if(!done){toast(R.string.deezer_profile_failed);return;}
                             library.synced("deezer",Collections.emptyList());getSharedPreferences("deezer_library",0).edit().clear().apply();loadPlaylists();
-                            toast(R.string.deezer_profile_switched);showRows();syncServer("deezer");
+                            forgetHome("deezer");deezerFollowed=null;deezerFollowedAsked=false;toast(R.string.deezer_profile_switched);showRows();syncServer("deezer");
                         });
                     });
                 }).setNegativeButton(R.string.cancel,null).show();
@@ -3594,7 +3629,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
         if(code==992){if(result==RESULT_OK){getSharedPreferences("youtube_library",0).edit().remove("synced_at").apply();restoreYouTube();}return;}
         if(code==993){
-            forgetHome("applemusic");
+            forgetHome("applemusic");forgetHome("deezer");
             String kind=result==RESULT_OK&&data!=null?data.getStringExtra(WebLoginActivity.KIND):null;
             if(kind!=null&&WebAccount.is(kind)){showRows();syncServer(kind);}
             return;

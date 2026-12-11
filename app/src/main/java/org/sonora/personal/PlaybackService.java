@@ -822,6 +822,9 @@ public final class PlaybackService extends Service {
             // An Apple Music song with no YouTube station to follow it is followed by Apple's own station for it.
             if(found.isEmpty()&&round==null&&from!=null&&from.source.equals("applemusic")&&WebAccount.signedIn(this,"applemusic"))
                 try{found=WebMusic.station(this,from.id,"radio"+token);}catch(Exception e){android.util.Log.w("Sonora","apple station "+SyncDiagnostics.code(e));}
+            // A Deezer song is followed by Deezer's own mix for it, as on the desktop.
+            if(found.isEmpty()&&round==null&&from!=null&&from.source.equals("deezer")&&WebAccount.signedIn(this,"deezer"))
+                try{found=WebMusic.deezerRadio(this,from.id);}catch(Exception e){android.util.Log.w("Sonora","deezer mix "+SyncDiagnostics.code(e));}
             // A song from the listener's Jellyfin is followed by the server's own Instant Mix for it.
             if(found.isEmpty()&&round==null&&from!=null&&from.source.equals("jellyfin")&&MediaServer.ready(this,"jellyfin"))
                 try{found=MediaServer.mix(this,from);}catch(Exception e){android.util.Log.w("Sonora","jellyfin mix "+SyncDiagnostics.code(e));}

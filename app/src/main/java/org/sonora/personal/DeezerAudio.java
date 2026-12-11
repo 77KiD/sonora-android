@@ -44,7 +44,7 @@ final class DeezerAudio extends MediaDataSource {
     }
     /** Opens the song for Sonora's player. Blocks while Deezer is asked where it is, so it is called off the main thread. */
     static YouTubeAudio.Song open(Context context,String id)throws Exception{
-        WebMusic.DeezerStream found=WebMusic.deezerStream(context,id,YouTubeAudio.quality(context));
+        WebMusic.DeezerStream found=WebMusic.deezerStream(context,id,MediaServer.hiRes(context)?"hires":YouTubeAudio.quality(context));
         sweep(context);
         HttpURLConnection connection=(HttpURLConnection)URI.create(found.url).toURL().openConnection();
         connection.setConnectTimeout(12000);connection.setReadTimeout(30000);connection.setRequestProperty("User-Agent",WebMusic.FIREFOX);
@@ -52,7 +52,7 @@ final class DeezerAudio extends MediaDataSource {
         try{
             int code=connection.getResponseCode();if(code!=200)throw new IOException("HTTP "+code);
             long length=connection.getContentLengthLong();
-            DeezerAudio audio=new DeezerAudio(File.createTempFile("song",".bin",vault(context)),connection,length,found.key);
+            DeezerAudio audio=new DeezerAudio(File.createTempFile("song",".bin",vault(context)),connection,length,found.key,found.url);
             kept=true;
             int bitrate=found.format.equals("MP3_128")?128_000:found.format.equals("MP3_320")?320_000:0;
             android.util.Log.i("Sonora","deezer streams as "+found.format);
@@ -60,47 +60,85 @@ final class DeezerAudio extends MediaDataSource {
         }finally{if(!kept)connection.disconnect();}
     }
 
+    /** How far past what has arrived a read may be before a second download is started near it. */
+    private static final long LEAP=384*1024;
     private final File file;private final RandomAccessFile store;private final HttpURLConnection connection;
-    private final long length;private final Object lock=new Object();
+    private final long length;private final Object lock=new Object();private final byte[] secret;private final String url;
     private volatile long arrived;private volatile boolean done,closed;private volatile IOException failure;
-    private DeezerAudio(File file,HttpURLConnection connection,long length,byte[] key)throws IOException{
-        this.file=file;this.connection=connection;this.length=length;store=new RandomAccessFile(file,"rw");OPEN.add(this);
-        Thread reader=new Thread(()->read(key),"deezer-stream");reader.setDaemon(true);reader.start();
+    /** A second stretch of the song, fetched from where the listener went to: where it starts and how far it has come. */
+    private long leapFrom=-1,leapTo=-1;private int leap;private HttpURLConnection leaping;private volatile boolean leapRefused;
+    private DeezerAudio(File file,HttpURLConnection connection,long length,byte[] key,String url)throws IOException{
+        this.file=file;this.connection=connection;this.length=length;this.secret=key;this.url=url;store=new RandomAccessFile(file,"rw");OPEN.add(this);
+        Thread reader=new Thread(()->{
+            try(InputStream in=connection.getInputStream()){
+                pour(in,0,-1);
+                if(!closed&&length>0&&arrived<length)throw new IOException("cut short");
+            }catch(Exception e){if(!closed)failure=e instanceof IOException io?io:new IOException("deezer_read");}
+            finally{done=true;connection.disconnect();synchronized(lock){lock.notifyAll();}}
+        },"deezer-stream");reader.setDaemon(true);reader.start();
     }
-    /** Reads the song from first byte to last, undoing each whole block before it is written where the player reads. */
-    private void read(byte[] secret){
-        try(InputStream in=connection.getInputStream()){
-            Cipher cipher=Cipher.getInstance("Blowfish/CBC/NoPadding");SecretKeySpec key=new SecretKeySpec(secret,"Blowfish");
-            byte[] buffer=new byte[BLOCK*32];int held=0;long blocks=0;
-            while(!closed){
-                int n=in.read(buffer,held,buffer.length-held);
-                if(n<0)break;
-                held+=n;int whole=held-held%BLOCK;
-                for(int at=0;at<whole;at+=BLOCK)decipher(cipher,key,buffer,at,BLOCK,blocks++);
-                if(whole>0){write(buffer,whole);System.arraycopy(buffer,whole,buffer,0,held-whole);held-=whole;}
-            }
-            // What is left is a part of a block, and that is never enciphered.
-            if(!closed&&held>0)write(buffer,held);
-            if(!closed&&length>0&&arrived<length)throw new IOException("cut short");
-        }catch(Exception e){if(!closed)failure=e instanceof IOException io?io:new IOException("deezer_read");}
-        finally{done=true;connection.disconnect();synchronized(lock){lock.notifyAll();}}
+    /**
+     * Reads a stretch of the song that starts at `start`, a block's edge, undoing each whole block before it is
+     * written where the player reads. `turn` is -1 for the song read from its first byte, else the second
+     * stretch's number, which stops being written once the listener has gone elsewhere again.
+     */
+    private void pour(InputStream in,long start,int turn)throws Exception{
+        Cipher cipher=Cipher.getInstance("Blowfish/CBC/NoPadding");SecretKeySpec key=new SecretKeySpec(secret,"Blowfish");
+        byte[] buffer=new byte[BLOCK*32];int held=0;long blocks=start/BLOCK,at=start;
+        while(!closed){
+            int n=in.read(buffer,held,buffer.length-held);
+            if(n<0)break;
+            held+=n;int whole=held-held%BLOCK;
+            for(int i=0;i<whole;i+=BLOCK)decipher(cipher,key,buffer,i,BLOCK,blocks++);
+            if(whole>0){if(!write(buffer,whole,at,turn))return;at+=whole;System.arraycopy(buffer,whole,buffer,0,held-whole);held-=whole;}
+        }
+        // What is left is a part of a block, the song's last, and that is never enciphered.
+        if(!closed&&held>0)write(buffer,held,at,turn);
     }
-    private void write(byte[] buffer,int count)throws IOException{
-        synchronized(lock){if(closed)return;store.seek(arrived);store.write(buffer,0,count);arrived+=count;lock.notifyAll();}
+    private boolean write(byte[] buffer,int count,long at,int turn)throws IOException{
+        synchronized(lock){
+            if(closed||(turn>=0&&turn!=leap))return false;
+            store.seek(at);store.write(buffer,0,count);
+            if(turn<0)arrived=at+count;else leapTo=at+count;
+            lock.notifyAll();return true;
+        }
+    }
+    /** Starts the second stretch at the block `position` is in, in place of the one fetched before, if any. */
+    private void leapTo(long position){
+        long start=position-position%BLOCK;int turn=++leap;leapFrom=start;leapTo=start;
+        HttpURLConnection old=leaping;leaping=null;if(old!=null)old.disconnect();
+        Thread reader=new Thread(()->{
+            HttpURLConnection second=null;
+            try{
+                second=(HttpURLConnection)URI.create(url).toURL().openConnection();
+                second.setConnectTimeout(12000);second.setReadTimeout(30000);second.setRequestProperty("User-Agent",WebMusic.FIREFOX);second.setRequestProperty("Range","bytes="+start+"-");
+                synchronized(lock){if(closed||turn!=leap)return;leaping=second;}
+                // A server that answers the whole song instead is left alone: the first download gets there.
+                if(second.getResponseCode()!=206){leapRefused=true;return;}
+                try(InputStream in=second.getInputStream()){pour(in,start,turn);}
+            }catch(Exception e){if(!closed&&turn==leap){leapRefused=true;android.util.Log.w("Sonora","deezer second stretch stopped");}}
+            finally{if(second!=null)second.disconnect();synchronized(lock){if(turn==leap&&leapTo<=leapFrom){leapFrom=-1;leapTo=-1;}lock.notifyAll();}}
+        },"deezer-leap");reader.setDaemon(true);reader.start();
     }
     @Override public int readAt(long position,byte[] buffer,int offset,int size)throws IOException{
         if(size==0)return 0;
+        if(length>0&&position>=length)return -1;
         synchronized(lock){
-            // A place the song has not reached yet is waited for: it comes in order, from its start.
-            while(!closed&&position>=arrived&&!done&&failure==null){try{lock.wait(1000);}catch(InterruptedException e){throw new IOException("interrupted");}}
-            if(closed)throw new IOException("closed");
-            if(position>=arrived){if(failure!=null)throw failure;return -1;}
-            int count=(int)Math.min(size,arrived-position);store.seek(position);store.readFully(buffer,offset,count);return count;
+            while(true){
+                if(closed)throw new IOException("closed");
+                long end=position<arrived?arrived:leapFrom>=0&&position>=leapFrom&&position<leapTo?leapTo:-1;
+                if(end>position){int count=(int)Math.min(size,end-position);store.seek(position);store.readFully(buffer,offset,count);return count;}
+                if(done){if(failure!=null)throw failure;if(position>=arrived)return -1;}
+                // A place far ahead of what has arrived is not waited for: the song is asked for again from there.
+                boolean inLeap=leapFrom>=0&&position>=leapFrom&&position<leapTo+LEAP;
+                if(!done&&!leapRefused&&length>0&&position>arrived+LEAP&&!inLeap)leapTo(position);
+                try{lock.wait(1000);}catch(InterruptedException e){throw new IOException("interrupted");}
+            }
         }
     }
     @Override public long getSize(){return length>0?length:-1;}
     @Override public void close(){
         synchronized(lock){if(closed)return;closed=true;lock.notifyAll();try{store.close();}catch(IOException ignored){}}
-        connection.disconnect();OPEN.remove(this);file.delete();
+        connection.disconnect();HttpURLConnection second=leaping;if(second!=null)second.disconnect();OPEN.remove(this);file.delete();
     }
 }
