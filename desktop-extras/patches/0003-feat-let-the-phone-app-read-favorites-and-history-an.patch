@@ -1,0 +1,189 @@
+From 0284a7ef9c2e9fec842a8c476b319a9b98c49816 Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 17:10:28 +0800
+Subject: [PATCH 3/5] feat: let the phone app read favorites and history and
+ like a song by link
+
+Three commands for the phone app: the liked songs of the current
+provider, what played lately on it, and liking the song a link points
+at. The lists are capped so a large library never makes an unbounded
+reply, and a link of another provider is refused as it is for the queue.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ crates/cli/src/commands.rs  | 14 ++++++++++++++
+ crates/cli/src/run.rs       |  2 ++
+ crates/cli/src/wire.rs      | 10 ++++++++++
+ crates/state/src/control.rs | 34 +++++++++++++++++++++++++++++++++-
+ crates/state/src/library.rs |  9 +++++++++
+ 5 files changed, 68 insertions(+), 1 deletion(-)
+
+diff --git a/crates/cli/src/commands.rs b/crates/cli/src/commands.rs
+index 6bbdfde3..92a5f0ea 100644
+--- a/crates/cli/src/commands.rs
++++ b/crates/cli/src/commands.rs
+@@ -55,6 +55,20 @@ pub enum Request {
+     Lyrics,
+     /// Reads or changes whether the current track is a favorite. Stands for `sonora like`
+     Like(Option<Switch>),
++    /// What the phone app asks to keep its favorites and history in step with this Sonora
++    Phone(PhoneCommand),
++}
++
++/// Commands the phone app sends to keep in step with this Sonora
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "kebab-case")]
++pub enum PhoneCommand {
++    /// The liked songs of the current provider, as the library holds them
++    Favorites,
++    /// What played lately on the current provider, newest first
++    History,
++    /// Likes the song a link of the current provider points at
++    Like(String),
+ }
+ 
+ impl Request {
+diff --git a/crates/cli/src/run.rs b/crates/cli/src/run.rs
+index 44bb9114..347a0633 100644
+--- a/crates/cli/src/run.rs
++++ b/crates/cli/src/run.rs
+@@ -148,6 +148,7 @@ fn show(value: &Value) -> String {
+             }),
+         ),
+         Value::Queue(queue) => show_queue(queue),
++        Value::Tracks(listed) => serde_json::to_string(listed).unwrap_or_default(),
+         Value::Playlists(playlists) if playlists.is_empty() => String::new(),
+         Value::Playlists(playlists) => table(
+             PLAYLISTS,
+@@ -278,6 +279,7 @@ fn json(value: &Value) -> String {
+         Value::Lyrics(lyrics) => serde_json::to_string(lyrics),
+         Value::Liked(liked) => serde_json::to_string(liked),
+         Value::Playlists(playlists) => serde_json::to_string(playlists),
++        Value::Tracks(listed) => serde_json::to_string(listed),
+     };
+     printed.unwrap_or_default()
+ }
+diff --git a/crates/cli/src/wire.rs b/crates/cli/src/wire.rs
+index 7b99cdc3..a47af216 100644
+--- a/crates/cli/src/wire.rs
++++ b/crates/cli/src/wire.rs
+@@ -55,6 +55,16 @@ pub enum Value {
+     Liked(bool),
+     /// The listener's playlists, as `sonora playlist list` prints them.
+     Playlists(Vec<PlaylistSummary>),
++    /// A list of songs the phone app asked for.
++    Tracks(Tracks),
++}
++
++/// Songs of one provider, for the phone app to take into its own lists.
++#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++pub struct Tracks {
++    /// The slug of the provider they are from, `None` while none is signed in.
++    pub provider: Option<String>,
++    pub tracks: Vec<Track>,
+ }
+ 
+ /// One playlist in `sonora playlist list`.
+diff --git a/crates/state/src/control.rs b/crates/state/src/control.rs
+index a0fe37b2..6e77502b 100644
+--- a/crates/state/src/control.rs
++++ b/crates/state/src/control.rs
+@@ -4,7 +4,8 @@ use std::sync::Arc;
+ use std::time::Duration;
+ 
+ use cli::commands::{
+-    self, Item, Kind, Level, PlaybackCommand, PlaylistCommand, ProviderCommand, QueueCommand,
++    self, Item, Kind, Level, PhoneCommand, PlaybackCommand, PlaylistCommand, ProviderCommand,
++    QueueCommand,
+     Request, SearchQuery, SessionCommand, Switch, Time, Watch,
+ };
+ use cli::wire::{
+@@ -28,6 +29,11 @@ use crate::{
+     join, noted,
+ };
+ 
++/// How many songs the phone app is given at most, so a large library never makes an unbounded
++/// reply.
++const PHONE_FAVORITES: usize = 2000;
++const PHONE_HISTORY: usize = 200;
++
+ /// What `sonora current` calls the provider of a local file, the slug `sonora providers` gives it.
+ const LOCAL: &str = "local";
+ 
+@@ -77,6 +83,8 @@ struct Switching {
+ enum Place {
+     Now,
+     Queue(QueuePlacement),
++    /// Not played at all: liked, as the phone app asks for a song liked there.
++    Like,
+ }
+ 
+ /// An item to queue, checked on the main thread and fetched on tokio.
+@@ -208,6 +216,24 @@ impl Control {
+             Request::Session(command) => session(command, cx),
+             Request::Lyrics => return lyrics(self.playback.read(cx), reply, cx),
+             Request::Like(switch) => return self.like(switch, reply, cx),
++            Request::Phone(PhoneCommand::Like(link)) => {
++                return self.enqueue(vec![Item::Link(link)], Place::Like, reply, cx);
++            }
++            Request::Phone(listed) => {
++                let tracks: Vec<wire::Track> = match listed {
++                    PhoneCommand::History => {
++                        let history = Sonora::global(cx).history.clone();
++                        let history = history.read(cx);
++                        history.tracks().iter().take(PHONE_HISTORY).map(wire_track).collect()
++                    }
++                    _ => {
++                        let liked = self.library.read(cx).liked_tracks();
++                        liked.iter().take(PHONE_FAVORITES).map(wire_track).collect()
++                    }
++                };
++                let provider = self.session.read(cx).provider_slug().map(str::to_owned);
++                Reply::Value(Value::Tracks(wire::Tracks { provider, tracks }))
++            }
+             // a watch is answered as a stream, by `watch`, and never reaches here
+             Request::Watch(_) => Reply::Failed(Failure::Malformed),
+         };
+@@ -859,6 +885,11 @@ impl Control {
+         if tracks.is_empty() {
+             return;
+         }
++        if matches!(placement, Place::Like) {
++            self.library
++                .update(cx, |library, cx| library.save_tracks(tracks, true, cx));
++            return;
++        }
+         // with nothing playing the tracks start by themselves, so only a queue that already
+         // plays is skipped forward into them
+         let playing = self.playback.read(cx).steered(cx).is_some()
+@@ -871,6 +902,7 @@ impl Control {
+                 }
+             }
+             Place::Queue(placement) => playback.enqueue_tracks(tracks, origin, placement, cx),
++            Place::Like => {}
+         });
+     }
+ }
+diff --git a/crates/state/src/library.rs b/crates/state/src/library.rs
+index 3f10eea5..278c8083 100644
+--- a/crates/state/src/library.rs
++++ b/crates/state/src/library.rs
+@@ -2649,6 +2649,15 @@ impl Library {
+ 
+     /// Favorites every track not yet a favorite, or takes every favorite out. Taking them out
+     /// is reported in one toast with an Undo.
++    /// The liked songs of the streaming provider, in the order the library holds them. Empty
++    /// while they are not read in.
++    pub fn liked_tracks(&self) -> Arc<Vec<Track>> {
++        self.held(Shelf::Streaming)
++            .favorites()
++            .map(|favorites| favorites.tracks.share())
++            .unwrap_or_default()
++    }
++
+     pub fn save_tracks(&mut self, tracks: Vec<Track>, saved: bool, cx: &mut Context<Self>) {
+         // read everything first, so the row index is built once
+         let mut seen: HashSet<TrackId> = HashSet::new();
+-- 
+2.47.1.windows.2
+
