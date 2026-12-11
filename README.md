@@ -7,22 +7,26 @@
 ## 畫面
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="230" alt="首頁：服務自己的推薦">
-  <img src="docs/screenshots/now-playing.png" width="230" alt="正在播放">
-  <img src="docs/screenshots/lyrics.png" width="230" alt="同步歌詞">
+  <img src="docs/screenshots/home.jpg" width="230" alt="首頁：服務自己的推薦">
+  <img src="docs/screenshots/now-playing.jpg" width="230" alt="正在播放">
+  <img src="docs/screenshots/lyrics.jpg" width="230" alt="同步歌詞">
 </p>
 <p align="center">
-  <img src="docs/screenshots/library.png" width="230" alt="媒體庫">
-  <img src="docs/screenshots/search.png" width="230" alt="跨服務搜尋">
-  <img src="docs/screenshots/accounts.png" width="230" alt="管理帳號">
+  <img src="docs/screenshots/queue.jpg" width="230" alt="播放佇列與歷史">
+  <img src="docs/screenshots/library.jpg" width="230" alt="媒體庫">
+  <img src="docs/screenshots/search.jpg" width="230" alt="搜尋結果">
 </p>
 <p align="center">
-  <img src="docs/screenshots/equalizer.png" width="230" alt="10 段等化器">
-  <img src="docs/screenshots/themes.png" width="230" alt="主題">
-  <img src="docs/screenshots/widget.png" width="230" alt="桌面小工具與通知">
+  <img src="docs/screenshots/browse.jpg" width="230" alt="搜尋頁的瀏覽與分類">
+  <img src="docs/screenshots/accounts.jpg" width="230" alt="管理帳號">
+  <img src="docs/screenshots/home-light.jpg" width="230" alt="淺色主題">
 </p>
 <p align="center">
-  <img src="docs/screenshots/wide.png" width="700" alt="橫向或平板的寬版畫面">
+  <img src="docs/screenshots/drawer.jpg" width="230" alt="側邊選單">
+  <img src="docs/screenshots/settings.jpg" width="230" alt="設定">
+</p>
+<p align="center">
+  <img src="docs/screenshots/widget.jpg" width="460" alt="桌面小工具">
 </p>
 
 ## 特色
