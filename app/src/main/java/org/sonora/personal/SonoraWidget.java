@@ -32,6 +32,7 @@ public final class SonoraWidget extends AppWidgetProvider {
     /** Redraws when what the widget shows has changed. Time passing alone, in five-second steps, moves only the
      *  progress: nothing else is sent to the launcher then, and no picture. */
     static void update(Context context){
+        if(!placed(context))return;
         Track track=PlaybackService.current;
         String state=track==null?"none":track.key()+"|"+PlaybackService.playing+"|"+PlaybackService.loading+"|"+PlaybackService.duration+"|"+new Library(context).favorite(track);
         state+="|"+PlaybackService.shuffle+"|"+PlaybackService.repeat;
@@ -41,8 +42,19 @@ public final class SonoraWidget extends AppWidgetProvider {
         else if(now!=step){step=now;worker.execute(()->progress(app));}
     }
     static void refresh(Context context){drawn="";update(context);}
+    /** Whether any widget is on a home screen, asked of the system once and then kept: the player calls here twice
+     *  a second while a song plays, and with no widget placed there is nothing to work out or to send. */
+    private static volatile Boolean placed;
+    private static boolean placed(Context context){
+        Boolean known=placed;
+        if(known==null){try{known=AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context,SonoraWidget.class)).length>0;}catch(Exception e){known=true;}placed=known;}
+        return known;
+    }
 
-    @Override public void onUpdate(Context context,AppWidgetManager manager,int[] ids){refresh(context);}
+    @Override public void onUpdate(Context context,AppWidgetManager manager,int[] ids){placed=null;refresh(context);}
+    @Override public void onDeleted(Context context,int[] ids){placed=null;}
+    @Override public void onEnabled(Context context){placed=null;}
+    @Override public void onDisabled(Context context){placed=null;}
     @Override public void onAppWidgetOptionsChanged(Context context,AppWidgetManager manager,int id,Bundle options){refresh(context);}
     @Override public void onReceive(Context context,Intent intent){
         if(FAVORITE.equals(intent.getAction())){

@@ -348,9 +348,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Reads the library behind while the window is being built, so the first page finds it read instead of
      *  parsing every service's songs in front before anything shows. */
     private void warmLibrary(){
-        Thread warm=new Thread(()->{library.all();library.history("all");for(String provider:new String[]{"spotify","youtube","applemusic","tidal","deezer","jellyfin","plex","subsonic","local"})getSharedPreferences(provider+"_library",0).contains("playlists");},"library-warm");
+        Thread warm=new Thread(()->{
+            // The home pages kept on the phone first: they are small, and the first page drawn is usually home.
+            for(String provider:new String[]{"youtube","spotify"})try{homeWarm.put(provider,new JSONObject(new String(java.nio.file.Files.readAllBytes(homeFile(provider).toPath()),java.nio.charset.StandardCharsets.UTF_8)));}catch(Exception none){}
+            library.all();library.history("all");for(String provider:new String[]{"spotify","youtube","applemusic","tidal","deezer","jellyfin","plex","subsonic","local"})getSharedPreferences(provider+"_library",0).contains("playlists");},"library-warm");
         warm.setDaemon(true);warm.start();
     }
+    private final Map<String,JSONObject> homeWarm=new java.util.concurrent.ConcurrentHashMap<>();
     private long missingAt;
     /** Looks for songs whose files are gone, which opens every one of the phone's own songs in the queue, the
      *  history and the favorites: once in ten minutes is enough, not each time the window comes to the front. */
@@ -594,7 +598,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(spotify&&!account.ready)return null;
         // Sonora opens on the page as it was last read, kept on the phone, and reads it again behind when it is old.
         if(!homeFeeds.containsKey(provider)&&homeKept.add(provider))try{
-            JSONObject kept=new JSONObject(new String(java.nio.file.Files.readAllBytes(homeFile(provider).toPath()),java.nio.charset.StandardCharsets.UTF_8)),was=kept.optJSONObject("feed");
+            JSONObject warmed=homeWarm.remove(provider);
+            JSONObject kept=warmed!=null?warmed:new JSONObject(new String(java.nio.file.Files.readAllBytes(homeFile(provider).toPath()),java.nio.charset.StandardCharsets.UTF_8)),was=kept.optJSONObject("feed");
             if(was!=null&&was.optJSONArray("sections")!=null){homeFeeds.put(provider,was);homeRead.put(provider,kept.optLong("at"));if(kept.optBoolean("guest"))homeGuest.add(provider);}
         }catch(Exception none){}
         JSONObject feed=homeFeeds.get(provider);Long read=homeRead.get(provider);
