@@ -1741,9 +1741,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** Runs what was picked from a short list, each item with its action. */
     // ---- Language ---------------------------------------------------------------------------------
-    /** The languages Sonora is written in, by tag, each named in itself. The first is the phone's own. */
-    private static final String[] LANGUAGE_TAGS={"","zh-TW","zh-CN","en","ja","ko","es"};
-    private static final String[] LANGUAGE_NAMES={null,"繁體中文","简体中文","English","日本語","한국어","Español"};
+    /** The languages Sonora is written in, by tag, each named in itself. The first is the phone's own. After the six
+     *  it began with come the rest of the desktop's, in the order of its own list; their words follow its language packs. */
+    private static final String[] LANGUAGE_TAGS={"","zh-TW","zh-CN","en","ja","ko","es",
+            "de","ca","fr","it","id","ru","uk","pl","cs","pt-BR","pt-PT","tr","sq","vi","fa"};
+    private static final String[] LANGUAGE_NAMES={null,"繁體中文","简体中文","English","日本語","한국어","Español",
+            "Deutsch","Català","Français","Italiano","Bahasa Indonesia","Русский","Українська","Polski","Čeština",
+            "Português (Brasil)","Português (Portugal)","Türkçe","Shqip","Tiếng Việt","فارسی"};
     /** The tag of the language chosen for Sonora; empty while it follows the phone. */
     private String language(){
         if(Build.VERSION.SDK_INT>=33){LocaleList chosen=getSystemService(LocaleManager.class).getApplicationLocales();return chosen.isEmpty()?"":chosen.get(0).toLanguageTag();}
@@ -1751,8 +1755,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private String languageName(String tag){
         for(int i=1;i<LANGUAGE_TAGS.length;i++)if(LANGUAGE_TAGS[i].equalsIgnoreCase(tag))return LANGUAGE_NAMES[i];
-        // a tag the system settings gave in another spelling, such as zh-Hant-TW
-        if(!tag.isEmpty()){Locale l=Locale.forLanguageTag(tag);for(int i=1;i<LANGUAGE_TAGS.length;i++){Locale known=Locale.forLanguageTag(LANGUAGE_TAGS[i]);if(known.getLanguage().equals(l.getLanguage())&&(!l.getLanguage().equals("zh")||("Hant".equals(l.getScript())||"TW".equals(l.getCountry())||"HK".equals(l.getCountry()))==LANGUAGE_TAGS[i].equals("zh-TW")))return LANGUAGE_NAMES[i];}}
+        // a tag the system settings gave in another spelling, such as zh-Hant-TW or pt-AO
+        if(!tag.isEmpty()){
+            Locale l=Locale.forLanguageTag(tag);String language=l.getLanguage();
+            boolean traditional="Hant".equals(l.getScript())||(l.getScript().isEmpty()&&("TW".equals(l.getCountry())||"HK".equals(l.getCountry())||"MO".equals(l.getCountry())));
+            for(int i=1;i<LANGUAGE_TAGS.length;i++){
+                if(!Locale.forLanguageTag(LANGUAGE_TAGS[i]).getLanguage().equals(language))continue;
+                // the two kinds of Chinese part by script, and Portuguese is Portugal's everywhere but Brazil, as the phone itself picks the words
+                if(language.equals("zh")&&traditional!=LANGUAGE_TAGS[i].equals("zh-TW"))continue;
+                if(language.equals("pt")&&("BR".equals(l.getCountry())||l.getCountry().isEmpty())!=LANGUAGE_TAGS[i].equals("pt-BR"))continue;
+                return LANGUAGE_NAMES[i];
+            }
+        }
         return getString(R.string.language_system);
     }
     private void languageActions(){

@@ -23,7 +23,8 @@ android {
         versionName "${versionText}-personal"
     }
     // Only the languages the app is written in: the libraries bring their own words in some ninety more.
-    androidResources { localeFilters += ['en', 'zh-rTW', 'zh-rCN', 'ja', 'ko', 'es'] }
+    androidResources { localeFilters += ['en', 'zh-rTW', 'zh-rCN', 'ja', 'ko', 'es', 'de', 'ca', 'fr', 'it', 'in', 'ru', 'uk', 'pl', 'cs',
+                                         'pt-rBR', 'pt-rPT', 'tr', 'sq', 'vi', 'fa'] }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     // build.ps1 -Release: unused code and resources are dropped and the app is not debuggable. It signs the result itself.
     buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
