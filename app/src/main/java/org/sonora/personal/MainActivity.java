@@ -69,7 +69,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private String lyricKey="";private long[] lyricStarts=new long[0];private boolean lyricSynced;private int lyricAt=-1;
     private long lastPosition=-1,lastPositionAt;
     private final Runnable lyricTick=new Runnable(){@Override public void run(){
-        if(wide==null)return;followLyrics();main.postDelayed(this,250);
+        if(wide==null)return;followLyrics();boolean rolling=rollLyrics();
+        // A line that fills as its words are sung is drawn often enough to run smoothly, and so are lyrics that roll
+        // with the song; any other only when the line changes.
+        boolean filling=lyricWords!=null&&lyricAt>=0&&lyricAt<lyricWords.length&&lyricWords[lyricAt]!=null&&nowPlays();
+        main.postDelayed(this,filling||rolling?33:250);
     }};
     private SeekBar progress;
     private Glyph toggle,shuffle,repeat;
@@ -241,7 +245,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void drawTabs(){
         providerLabel.setText(getString(sourceLabel(source))+"  ▾");
-        back.setVisibility(page.equals("detail")||page.equals("accounts")?View.VISIBLE:View.GONE);
+        back.setVisibility(page.equals("detail")||page.equals("accounts")||page.equals("scrobbling")?View.VISIBLE:View.GONE);
     }
     /** The status line under the title bar: sync progress and search notices, hidden when idle. */
     private void drawActions(){notice(searchNotice);}
@@ -350,7 +354,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;exploreHolder=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         // Settings and the accounts have nothing to read again, and their sliders are dragged up and down.
-        if(refresh!=null)refresh.setEnabled(!page.equals("settings")&&!page.equals("accounts"));
+        if(refresh!=null)refresh.setEnabled(!page.equals("settings")&&!page.equals("accounts")&&!page.equals("scrobbling"));
         switch(page){
             case "home"->homePage();
             case "search","explore"->{page="search";pageTitle(R.string.search);rows.addView(searchBox);if(results.isEmpty()){browse();exploreShelves();}else table(filtered(results));}
@@ -366,6 +370,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "subscriptions"->{page="artists";artistsPage();}
             case "genre"->genrePage();
             case "accounts"->accountsPage();
+            case "scrobbling"->scrobblingPage();
             case "detail"->{List<Track> t=filtered(results);collectionHeader(detailCover,detailArtwork,detailKind,detailTitle,results.isEmpty()&&!detailMeta.isEmpty()?detailMeta:meta(t,detailMeta),t,"music");if(detailAlbums.length()>0)albumStrip();if(!t.isEmpty())table(t);}
             default->{page="home";homePage();}
         }
@@ -904,7 +909,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             detailKind=(String)was[0];detailTitle=(String)was[1];detailMeta=(String)was[2];detailCover=(Track)was[3];detailArtwork=(String)was[4];results=(List<Track>)was[5];shownList=(JSONObject)was[6];detailAlbums=(JSONArray)was[7];
             int y=(Integer)was[8];searchNotice="";drawTabs();drawActions();showRows();scroll.post(()->scroll.scrollTo(0,y));return;
         }
-        if(page.equals("detail"))open(returnPage);else if(page.equals("accounts"))open(accountsReturn);
+        if(page.equals("detail"))open(returnPage);else if(page.equals("accounts"))open(accountsReturn);else if(page.equals("scrobbling"))open("settings");
     }
     private final java.util.ArrayDeque<Object[]> detailStack=new java.util.ArrayDeque<>();
     /** Set when the detail page is about to be read again in place, which is not a page to go back to. */
@@ -1800,6 +1805,89 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         View rule=new View(this);rule.setBackgroundColor(BORDER);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,Math.max(1,dp(0.7f)));lp.setMargins(dp(4),dp(5),dp(4),dp(5));rule.setLayoutParams(lp);return rule;
     }
     /** The desktop's streaming services page: who is signed in, then a card for each service Sonora plays from. */
+    // ---- Scrobbling: the services a play is reported to, linked the way the desktop links them ------
+    private static final int SCROBBLE=994;
+    private static final String[] SCROBBLE_NAMES={"Last.fm","Libre.fm","ListenBrainz","Maloja","teal.fm"};
+    private static String scrobbleName(String service){return SCROBBLE_NAMES[Math.max(0,Arrays.asList(Scrobbler.SERVICES).indexOf(service))];}
+    private String scrobbleDetail(String service){
+        return switch(service){case "lastfm"->getString(R.string.scrobble_lastfm_detail);case "listenbrainz"->getString(R.string.scrobble_listenbrainz_detail);case "maloja"->getString(R.string.scrobble_maloja_detail);case "tealfm"->getString(R.string.scrobble_tealfm_detail);default->null;};
+    }
+    private void scrobblingPage(){
+        TextView crumb=text("‹  "+getString(R.string.settings),12,MUTED);crumb.setPadding(dp(2),dp(14),0,0);crumb.setOnClickListener(v->open("settings"));rows.addView(crumb);
+        pageTitle(R.string.scrobbling);
+        for(String service:Scrobbler.SERVICES){
+            if(!Scrobbler.linked(this,service)){settingRow(scrobbleName(service),scrobbleDetail(service),valueChevron(getString(R.string.scrobble_connect)),()->scrobbleConnect(service));continue;}
+            String who=Scrobbler.name(this,service);
+            String detail=Scrobbler.keyRefused(this,service)?getString(R.string.scrobble_key_refused):who.isEmpty()?getString(R.string.scrobble_on):getString(R.string.scrobble_as,who);
+            // The switch pauses the service; a tap on the row offers to unlink it.
+            settingRow(scrobbleName(service),detail,toggleSwitch(Scrobbler.enabled(this,service),on->Scrobbler.setEnabled(this,service,on)),
+                ()->dialog().setTitle(scrobbleName(service)).setMessage(detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.scrobble_disconnect,(d,w)->{Scrobbler.forget(this,service);showRows();}).show());
+        }
+        // A service that already reports its own plays is switched off here, so no listen counts twice.
+        List<String> sources=new ArrayList<>();if(youtube.ready)sources.add("youtube");if(account.ready)sources.add("spotify");for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))sources.add(kind);
+        if(sources.isEmpty())return;
+        settingGroup(R.string.streaming_services);
+        for(String from:sources){String label=getString(sourceLabel(from));
+            settingRow(getString(R.string.scrobble_source,label),getString(R.string.scrobble_source_detail,label),toggleSwitch(Scrobbler.scrobbles(this,from),on->Scrobbler.setScrobbles(this,from,on)),null);}
+    }
+    /** What was typed for the service being approved on its own page, held until that page comes back. */
+    private JSONObject scrobbleTyped;private String scrobbleFor;
+    /** The form a service asks for. What is typed goes to the service once, for the account it makes, and is not kept. */
+    private void scrobbleConnect(String service){
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
+        int plain=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,hidden=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,address=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI;
+        // Each field by the name the native side reads it under; a field of the last kind may be left empty.
+        String[] names;int[] hints,kinds;int needed;int asks=0;String signup=null;
+        switch(service){
+            case "lastfm"->{names=new String[]{"key","secret"};hints=new int[]{R.string.scrobble_api_key,R.string.scrobble_secret};kinds=new int[]{plain,hidden};needed=2;asks=R.string.scrobble_request;signup="https://www.last.fm/api/account/create";}
+            case "listenbrainz"->{names=new String[]{"token","server"};hints=new int[]{R.string.scrobble_token,R.string.scrobble_server_optional};kinds=new int[]{hidden,address};needed=1;asks=R.string.scrobble_token_request;signup="https://listenbrainz.org/settings/";}
+            case "maloja"->{names=new String[]{"server","key"};hints=new int[]{R.string.scrobble_server_address,R.string.scrobble_api_key};kinds=new int[]{address,hidden};needed=2;}
+            case "tealfm"->{names=new String[]{"identifier","password"};hints=new int[]{R.string.scrobble_handle,R.string.scrobble_app_password};kinds=new int[]{plain,hidden};needed=2;asks=R.string.scrobble_password_request;signup="https://bsky.app/settings/app-passwords";}
+            default->{names=new String[0];hints=new int[0];kinds=new int[0];needed=0;}
+        }
+        EditText[] boxes=new EditText[names.length];
+        for(int i=0;i<names.length;i++){boxes[i]=field(hints[i],kinds[i]);form.addView(boxes[i]);}
+        String detail=scrobbleDetail(service);
+        if(detail!=null){TextView note=text(detail,12,MUTED);note.setLineSpacing(0,1.2f);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);}
+        AlertDialog.Builder asking=dialog().setTitle(getString(R.string.scrobble_title,scrobbleName(service))).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.scrobble_connect,null);
+        if(signup!=null)asking.setNeutralButton(asks,null);
+        android.app.AlertDialog shown=asking.show();
+        // The page that makes a key opens beside the form, which stays to take the key.
+        String where=signup;if(where!=null)shown.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->openUrl(where));
+        android.widget.Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+        go.setOnClickListener(v->{
+            JSONObject typed=new JSONObject();
+            try{for(int i=0;i<names.length;i++){String value=boxes[i].getText().toString().trim();if(value.isEmpty()&&i<needed){boxes[i].requestFocus();return;}typed.put(names[i],value);}}catch(JSONException e){return;}
+            go.setEnabled(false);go.setText(R.string.server_connecting);
+            boolean approved=service.equals("lastfm")||service.equals("librefm");
+            io.execute(()->{
+                String failure=null;JSONObject step=null;
+                try{if(approved)step=Scrobbler.begin(service,typed);else Scrobbler.connect(this,service,typed);}
+                catch(Exception e){failure=SyncDiagnostics.code(e);android.util.Log.w("Sonora","scrobble "+service+" link failed: "+failure);}
+                String failed=failure;JSONObject next=step;
+                main.post(()->{
+                    if(!alive)return;
+                    if(failed!=null){go.setEnabled(true);go.setText(R.string.scrobble_connect);toast(failed.equals("scrobble_key_refused")?R.string.scrobble_key_refused:R.string.scrobble_failed);return;}
+                    shown.dismiss();
+                    if(next==null){showRows();return;}
+                    scrobbleTyped=typed;scrobbleFor=service;
+                    startActivityForResult(new Intent(this,ScrobbleLoginActivity.class).putExtra(ScrobbleLoginActivity.URL,next.optString("url")).putExtra(ScrobbleLoginActivity.CALLBACK,next.optString("callback"))
+                        .putExtra(ScrobbleLoginActivity.TITLE,getString(R.string.scrobble_title,scrobbleName(service))),SCROBBLE);
+                });
+            });
+        });
+    }
+    /** The approval page came back: its token is traded for the account. Without one the link was given up. */
+    private void scrobbleApproved(String token){
+        String service=scrobbleFor;JSONObject typed=scrobbleTyped;scrobbleFor=null;scrobbleTyped=null;
+        if(token==null||service==null||typed==null)return;
+        io.execute(()->{
+            String failure=null;
+            try{Scrobbler.finish(this,service,typed,token);}catch(Exception e){failure=SyncDiagnostics.code(e);android.util.Log.w("Sonora","scrobble "+service+" link failed: "+failure);}
+            String failed=failure;
+            main.post(()->{if(!alive)return;if(failed!=null)toast(failed.equals("scrobble_key_refused")?R.string.scrobble_key_refused:R.string.scrobble_failed);if(page.equals("scrobbling")||page.equals("settings"))showRows();});
+        });
+    }
     private void accountsPage(){
         TextView crumb=text("‹  "+getString(R.string.settings),12,MUTED);crumb.setPadding(dp(2),dp(14),0,0);crumb.setOnClickListener(v->open("settings"));rows.addView(crumb);
         pageTitle(R.string.streaming_services);
@@ -2250,6 +2338,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         String why=e instanceof DesktopLink.Refused refused?refused.why:"";
         return switch(why){case "refused"->R.string.desktop_wrong_code;case "locked"->R.string.desktop_locked;case "unreachable","unpaired"->R.string.desktop_unreachable;case "version"->R.string.desktop_version;case "signed-out"->R.string.desktop_signed_out;default->R.string.desktop_failed;};
     }
+    private static String desktopWhy(Exception e){return e instanceof DesktopLink.Refused refused?refused.why:e.getClass().getSimpleName();}
     private void later(int message){main.post(()->{if(alive)toast(message);});}
     /** Asks for the computer's address and the code `sonora link` printed there. The address is filled in when a
      *  Sonora answers on this network; the code is only ever typed. */
@@ -2333,13 +2422,20 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         ImageView tick=new ImageView(this);tick.setImageDrawable(tinted(R.drawable.up_check,TEXT,15));row.addView(tick,new LinearLayout.LayoutParams(dp(15),dp(15)));
         row.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{round(ROW_ACTIVE,8),selectable()}));
     }
-    /** Goes on here with the song the computer plays, from where it is there, and pauses the computer. */
+    /** Goes on here with the song the computer plays, from where it is there, in the queue it stands in there, and
+     *  pauses the computer. */
     private void takeFromDesktop(){
         io.execute(()->{
             try{
                 JSONObject now=DesktopLink.current(this);
                 if(now==null){later(R.string.desktop_idle);return;}
                 Track song=DesktopLink.track(now);long at=now.optLong("position")*1000;
+                // Its queue comes with the song: what played before it and what is to come. Without it the song is still taken.
+                List<Track> before=new ArrayList<>(),after=new ArrayList<>();
+                if(song!=null&&signedIn(song.source))try{after=DesktopLink.queued(this,song.source,before);}catch(Exception e){android.util.Log.w("Sonora","desktop queue not read: "+desktopWhy(e));}
+                JSONArray lined=new JSONArray();for(Track t:before)lined.put(t.json());if(song!=null)lined.put(song.json());for(Track t:after)lined.put(t.json());
+                int stands=before.size();
+                android.util.Log.i("Sonora","takes the computer's song with "+before.size()+" before it and "+after.size()+" to come");
                 main.post(()->{
                     if(!alive)return;
                     if(song==null||!signedIn(song.source)){toast(R.string.desktop_cannot_take);return;}
@@ -2349,7 +2445,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                         try{DesktopLink.playback(this,"pause");}catch(Exception ignored){}
                         main.postDelayed(()->{
                             if(!alive)return;
-                            startForegroundService(new Intent(this,PlaybackService.class).setAction("widget_recent").putExtra("tracks",new JSONArray().put(song.json()).toString()).putExtra("index",0).putExtra("at",at));
+                            startForegroundService(new Intent(this,PlaybackService.class).setAction("widget_recent").putExtra("tracks",lined.toString()).putExtra("index",stands).putExtra("at",at));
                             toast(R.string.desktop_taken);
                         },song.source.equals("spotify")?700:0);
                     });
@@ -2357,11 +2453,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             }catch(Exception e){later(desktopTrouble(e));}
         });
     }
-    /** Has the computer go on with the song this phone plays, from where it is here, and pauses the phone. */
+    /** Has the computer go on with the song this phone plays, from where it is here, with what the phone had lined
+     *  up after it, and pauses the phone. */
     private void sendToDesktop(){
         Track song=PlaybackService.current;if(song==null){toast(R.string.desktop_nothing);return;}
         String link=DesktopLink.link(song);if(link==null){toast(R.string.desktop_cannot_send);return;}
         long at=PlaybackService.position/1000;boolean sounding=PlaybackService.playing||PlaybackService.loading;
+        List<Track> queue=PlaybackService.queue();int stands=PlaybackService.index();
         // The phone stops first: on Spotify both are one account's players, and the computer is to be the one
         // left playing. It starts again here if the computer does not take the song.
         io.execute(()->{
@@ -2370,7 +2468,27 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 DesktopLink.onService(this,song.source);
                 if(sounding){startService(new Intent(this,PlaybackService.class).setAction("widget_pause"));stopped=true;}
                 if(song.source.equals("spotify")){if(sounding)Thread.sleep(700);PlaybackService.yielded=true;}
-                DesktopLink.play(this,link,at);
+                boolean taken=DesktopLink.play(this,link,at);
+                // The song is already there: a queue that does not follow it is no reason to bring the song back.
+                if(!taken&&stands>=0)try{
+                    // The computer keeps the songs it only suggested when its queue is cleared, and plays them after
+                    // whatever it is sent. The queue here ends with those same songs when it was taken from the
+                    // computer: that end is left to the computer and not sent as well, or it would play there
+                    // twice, and what the phone has played of it is taken out there.
+                    List<String[]> theirs=DesktopLink.suggestions(this,song.source);
+                    java.util.Set<String> suggested=new java.util.HashSet<>();for(String[] row:theirs)suggested.add(row[0]);
+                    int end=queue.size();while(end>0&&queue.size()-end<theirs.size()&&suggested.contains(queue.get(end-1).key()))end--;
+                    for(int i=end;i<=stands&&i<queue.size();i++){
+                        String key=queue.get(i).key();
+                        for(java.util.Iterator<String[]> rows=theirs.iterator();rows.hasNext();){String[] row=rows.next();if(row[0].equals(key)){DesktopLink.unline(this,row[1]);rows.remove();break;}}
+                    }
+                    List<String> next=new ArrayList<>();int more=0;
+                    for(int i=stands+1;i<queue.size();i++){
+                        Track t=queue.get(i);String l=t.source.equals(song.source)?DesktopLink.link(t):null;if(l==null)continue;
+                        more++;if(i<end&&next.size()<DesktopLink.QUEUE_LIMIT)next.add(l);
+                    }
+                    if(more>0){int went=DesktopLink.line(this,next);android.util.Log.i("Sonora","the computer lined up "+went+" of "+next.size()+" songs after it, "+Math.max(0,queue.size()-Math.max(end,stands+1))+" left to its own suggestions");}
+                }catch(Exception e){android.util.Log.w("Sonora","desktop queue not sent: "+desktopWhy(e));}
                 later(R.string.desktop_sent);
             }catch(Exception e){
                 boolean resume=stopped;PlaybackService.yielded=false;
@@ -2614,6 +2732,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.streaming_services),null,serviceMarks(),()->open("accounts"));
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         settingRow(getString(R.string.music_folder),getString(R.string.music_folder_detail),valueChevron(getString(R.string.song_count,local)),this::localActions);
+        List<String> scrobbled=new ArrayList<>();for(String service:Scrobbler.SERVICES)if(Scrobbler.linked(this,service))scrobbled.add(scrobbleName(service));
+        settingRow(getString(R.string.scrobbling),null,valueChevron(scrobbled.isEmpty()?getString(R.string.scrobble_not_connected):TextUtils.join(" · ",scrobbled)),()->open("scrobbling"));
         settingSection(R.string.settings_general);
         settingGroup(R.string.language);
         settingRow(getString(R.string.language),null,valueChevron(languageName(language())),this::languageActions);
@@ -2867,13 +2987,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingGroup(R.string.display);
         settingRow(getString(R.string.lyric_follow),null,toggleSwitch(view().getBoolean("lyric_follow",true),on->view().edit().putBoolean("lyric_follow",on).apply()),null);
         settingRow(getString(R.string.lyric_tap),null,toggleSwitch(view().getBoolean("lyric_tap",true),on->view().edit().putBoolean("lyric_tap",on).apply()),null);
+        settingRow(getString(R.string.karaoke_lyrics),getString(R.string.karaoke_lyrics_detail),toggleSwitch(karaokeOn(),on->{view().edit().putBoolean("karaoke_lyrics",on).apply();lyricsChanged();}),null);
         int scale=lyricScale();
         settingRow(getString(R.string.lyric_size),null,stepper(scale+"%",()->setLyricScale(scale-10),()->setLyricScale(scale+10)),null);
         settingRow(getString(R.string.romanized_lyrics),getString(R.string.romanized_lyrics_detail),toggleSwitch(romanizedOn(),on->{view().edit().putBoolean("romanized_lyrics",on).apply();lyricsChanged();main.post(this::showRows);}),null);
         if(romanizedOn())settingRow(getString(R.string.romanization_scripts),null,valueChevron(scriptSummary()),this::chooseScripts);
         settingRow(getString(R.string.traditional_lyrics),null,toggleSwitch(traditionalLyrics(),on->{view().edit().putBoolean("traditional_lyrics",on).apply();lyricsChanged();}),null);
         settingGroup(R.string.source_label);
-        settingRow(getString(R.string.lyric_source),getString(R.string.lyric_source_detail),valueText("Spotify · LRCLIB · Kugou · NetEase · YouTube Music"),null);
+        settingRow(getString(R.string.lyric_source),getString(R.string.lyric_source_detail),null,null);
     }
     /** The desktop's romanized lyrics: a song in one of these scripts shows each line's pronunciation in Latin letters
      *  under it, made on the phone. Japanese, Chinese and Korean are read so unless the listener says otherwise. */
@@ -2932,6 +3053,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(Tuning.available()){int shaped=Tuning.presetOf(Tuning.gains(this));
             settingRow(getString(R.string.equalizer),getString(R.string.equalizer_detail),valueChevron(getString(!Tuning.on(this)?R.string.off:shaped<0?R.string.equalizer_custom:EQ_PRESETS[shaped])),this::chooseEqualizer);}
         settingRow(getString(R.string.show_video),getString(R.string.show_video_detail),toggleSwitch(videoShown(),on->{view().edit().putBoolean("show_video",on).apply();PlaybackService.videoMode();showVideo();}),null);
+        settingRow(getString(R.string.sponsorblock),getString(R.string.sponsorblock_detail),toggleSwitch(SponsorBlock.on(this),on->view().edit().putBoolean("sponsorblock",on).apply()),null);
         settingGroup(R.string.settings_storage);
         settingRow(getString(R.string.downloads),getString(R.string.downloads_detail),valueChevron(Offline.size(Offline.bytes(this))),()->open("downloads"));
         settingRow(getString(R.string.download_wifi),getString(R.string.download_wifi_detail),toggleSwitch(view().getBoolean("download_wifi",false),on->view().edit().putBoolean("download_wifi",on).apply()),null);
@@ -3341,7 +3463,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Where lyrics without times were scrolled to when the player was last taken down, as a part of their height. */
     private String lyricLeftKey="";private float lyricLeft;
     private void loadLyrics(Track track){
-        String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricSynced=false;lyricAt=-1;
+        String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricWords=null;lyricSynced=false;lyricAt=-1;
         // Lyrics already read show at once and are not asked for again: the player is built anew each time the phone
         // is turned, and its lyrics would otherwise be fetched again every time.
         JSONObject held=lyricHeld.get(key);if(held!=null){android.util.Log.i("Sonora","lyrics shown again, not read again");showLyricLines(held);return;}
@@ -3359,7 +3481,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(MediaServer.own(track.source)&&MediaServer.ready(this,track.source))found=MediaServer.lyrics(this,track);
             // A file on the phone shows the lyrics written inside it before any are looked for elsewhere.
             if(track.source.equals("local"))found=LocalMusic.lyrics(this,track);
-            if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length));}
+            if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length).put("words",karaokeOn()));}
             catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
             if(found!=null)found=romanized(found);
             JSONObject result=found;
@@ -3368,7 +3490,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
     }
     private void lyricMessage(int message){
-        if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];
+        if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];lyricWords=null;
         TextView note=text(getString(message),16,wide!=null?NIGHT_MUTED:MUTED);note.setGravity(Gravity.CENTER);lyricBox.addView(note,new LinearLayout.LayoutParams(-1,-2));
     }
     private void showLyricLines(JSONObject result){
@@ -3376,6 +3498,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(result==null){lyricMessage(R.string.lyrics_failed);return;}
         if(lines==null||lines.length()==0){lyricMessage(R.string.lyrics_not_found);return;}
         lyricBox.removeAllViews();lyricSynced=result.optBoolean("synced");lyricStarts=new long[lines.length()];lyricAt=-1;
+        boolean karaoke=lyricSynced&&karaokeOn();lyricWords=karaoke?new long[lines.length()][]:null;lyricFilled=-1;sungSpan=null;romanSpan=null;
         lyricSettle=SystemClock.elapsedRealtime()+900;
         for(int i=0;i<lines.length();i++){
             JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
@@ -3386,9 +3509,21 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 both.setSpan(new android.text.style.RelativeSizeSpan(0.7f),from,both.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 both.setSpan(new Faded(),from,both.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);row.setText(both);
             }row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
+            // A line whose words are timed is kept as text that can be lit a letter at a time.
+            if(karaoke&&(lyricWords[i]=wordTimes(line))!=null)row.setText(row.getText(),TextView.BufferType.SPANNABLE);
             // A timed line plays from its start when tapped, as on the desktop.
             if(lyricSynced&&view().getBoolean("lyric_tap",true))row.setOnClickListener(v->{seekNow(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
             lyricBox.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
+        int worded=0;if(lyricWords!=null)for(long[] times:lyricWords)if(times!=null)worded++;
+        android.util.Log.i("Sonora","lyrics shown: "+lines.length()+" lines, "+(lyricSynced?"timed, "+worded+" word by word":"not timed, rolled with the song"));
+        // A sheet from lrc.red names it under the last line, with a link back, as its terms ask and the desktop does.
+        JSONObject credit=result.optJSONObject("credit");
+        if(credit!=null&&!credit.optString("name").isEmpty()){
+            String address=credit.optString("url");TextView named=text(credit.optString("name"),13,wide!=null?NIGHT_MUTED:MUTED);
+            named.setPaintFlags(named.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);named.setPadding(0,dp(18),0,dp(9));
+            if(address.startsWith("https://"))named.setOnClickListener(v->openUrl(address));
+            lyricBox.addView(named,new LinearLayout.LayoutParams(-2,-2));
         }
         followLyrics();
         // Lyrics without times go back to where they were read to, once the lines have their places.
@@ -3422,16 +3557,85 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private int lyricDim(){return wide!=null?0x55FFFFFF:MUTED;}
     /** Lights the line being sung and keeps it in the middle; between status updates the time runs on. */
     private void followLyrics(){
-        if(lyricBox==null||!lyricSynced||lyricStarts.length==0||lyricBox.getChildCount()!=lyricStarts.length)return;
+        if(lyricBox==null||!lyricSynced||lyricStarts.length==0||lyricBox.getChildCount()<lyricStarts.length)return;
         long now=SystemClock.elapsedRealtime(),reported=nowPosition();
         if(reported!=lastPosition){lastPosition=reported;lastPositionAt=now;}
         long at=lastPosition+(nowPlays()&&!nowLoading()?Math.min(now-lastPositionAt,3000):0);
         int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+150)line=i;else break;}
-        if(line==lyricAt)return;
-        if(lyricAt>=0&&lyricAt<lyricBox.getChildCount())((TextView)lyricBox.getChildAt(lyricAt)).setTextColor(lyricDim());
-        lyricAt=line;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
-        TextView row=(TextView)lyricBox.getChildAt(line);row.setTextColor(wide!=null?Color.WHITE:TEXT);
-        if(wide!=null&&view().getBoolean("lyric_follow",true))centreLyric(row);
+        if(line!=lyricAt){
+            if(lyricAt>=0&&lyricAt<lyricBox.getChildCount()){TextView left=(TextView)lyricBox.getChildAt(lyricAt);unsweep(left);left.setTextColor(lyricDim());}
+            lyricAt=line;lyricFilled=-1;lyricSwept=0;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
+            TextView row=(TextView)lyricBox.getChildAt(line);row.setTextColor(wide!=null?Color.WHITE:TEXT);
+            if(wide!=null&&view().getBoolean("lyric_follow",true))centreLyric(row);
+        }
+        if(line>=0)sweep(line,at);
+    }
+    /** When a hand was last on the lyrics: those that roll with the song wait a moment before they go on. */
+    private long lyricTouched;
+    private static final long ROLL_HOLD=4000;
+    /** Lyrics without times cannot follow the singing line by line, so with the song playing they roll with it: the
+     *  first line is in the middle when the singing is taken to begin, a little into the song, and the last when it
+     *  is taken to end, a little before the song does. Whether they are rolling, held by a hand or not. */
+    private boolean rollLyrics(){
+        if(wide==null||lyricBox==null||lyricScroll==null||lyricSynced||lyricStarts.length==0||!nowPlays()||nowLoading()||!view().getBoolean("lyric_follow",true))return false;
+        long now=SystemClock.elapsedRealtime(),length=nowDuration();int room=lyricBox.getHeight()-lyricScroll.getHeight();
+        if(length<=0||room<=0||now<lyricSettle)return false;
+        long reported=nowPosition();if(reported!=lastPosition){lastPosition=reported;lastPositionAt=now;}
+        if(now-lyricTouched<ROLL_HOLD)return true;
+        long at=lastPosition+Math.min(now-lastPositionAt,3000);
+        float part=Math.max(0f,Math.min(1f,(at-length*0.06f)/(length*0.86f)));
+        int from=lyricScroll.getScrollY(),gap=Math.round(room*part)-from;
+        // Far from its place, as after the song is moved or a hand lets go, it glides there; near, it keeps step.
+        if(Math.abs(gap)>dp(6))gap=gap>0?Math.max(1,Math.round(gap*0.12f)):Math.min(-1,Math.round(gap*0.12f));
+        if(gap!=0)lyricScroll.scrollTo(0,from+gap);
+        return true;
+    }
+    // ---- The desktop's karaoke: the line being sung fills with light as its words are sung ---------------
+    private boolean karaokeOn(){return view().getBoolean("karaoke_lyrics",true);}
+    /** For each line whose words are timed: every word's start, its end, and where in the line's text it ends. */
+    private long[][] lyricWords;
+    /** How many letters of the line being sung are lit (-1 before it is first drawn), and the time they were lit for. */
+    private int lyricFilled=-1;private long lyricSwept;
+    private android.text.style.ForegroundColorSpan sungSpan,romanSpan;
+    /** A line's word times, or null when it has none or its words do not spell the text shown: a line put into
+     *  Traditional characters keeps its words only while each still stands where it stood. */
+    private static long[] wordTimes(JSONObject line){
+        JSONArray words=line.optJSONArray("words");if(words==null||words.length()==0)return null;
+        long[] times=new long[words.length()*3];int at=0;
+        for(int i=0;i<words.length();i++){
+            JSONObject word=words.optJSONObject(i);if(word==null)return null;
+            at+=word.optString("text").length();times[i*3]=word.optLong("start");times[i*3+1]=word.optLong("end");times[i*3+2]=at;
+        }
+        return at==line.optString("text").length()?times:null;
+    }
+    /** Lights the line being sung up to where the song is: whole words that were sung, and as much of the one
+     *  being sung as its time has run. */
+    private void sweep(int line,long at){
+        long[] words=lyricWords==null||line>=lyricWords.length?null:lyricWords[line];if(words==null)return;
+        TextView row=(TextView)lyricBox.getChildAt(line);if(!(row.getText() instanceof Spannable shown))return;
+        // The time runs on between the player's reports and is put right by each: a small step back is not drawn.
+        if(at<lyricSwept&&lyricSwept-at<600)at=lyricSwept;lyricSwept=at;
+        int filled=0,from=0,length=(int)words[words.length-1];
+        for(int i=0;i<words.length;i+=3){
+            int to=(int)words[i+2];
+            if(at>=words[i+1]){filled=to;from=to;continue;}
+            filled=at>words[i]?from+Math.round((to-from)*(float)(at-words[i])/Math.max(1,words[i+1]-words[i])):from;break;
+        }
+        // A letter written as a pair is lit whole.
+        if(filled>0&&filled<length&&Character.isHighSurrogate(shown.charAt(filled-1)))filled++;
+        if(filled==lyricFilled||length>shown.length())return;
+        int lit=wide!=null?Color.WHITE:TEXT;
+        if(lyricFilled<0){
+            // The line's own colour becomes that of the letters still to come; its pronunciation stays lit, a shade lighter.
+            row.setTextColor(wide!=null?0x80FFFFFF:MUTED);sungSpan=new android.text.style.ForegroundColorSpan(lit);
+            if(shown.length()>length+1){romanSpan=new android.text.style.ForegroundColorSpan((lit&0xFFFFFF)|(Math.round(Color.alpha(lit)*0.7f)<<24));shown.setSpan(romanSpan,length+1,shown.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}
+        }
+        lyricFilled=filled;
+        if(filled==0)shown.removeSpan(sungSpan);else shown.setSpan(sungSpan,0,filled,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    private void unsweep(TextView row){
+        if(row.getText() instanceof Spannable shown){if(sungSpan!=null)shown.removeSpan(sungSpan);if(romanSpan!=null)shown.removeSpan(romanSpan);}
+        sungSpan=null;romanSpan=null;
     }
     // ---- Turned sideways: the desktop's full screen player ---------------------------------------------
     /** Sideways, Sonora shows the desktop's full screen player: the cover and its controls on the left, the queue or
@@ -3480,7 +3684,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void hideWide(){if(wide!=null)frame.removeView(wide);clearPlayer();systemBars(!landscape);root.requestApplyInsets();updatePlayer();}
     private void clearPlayer(){
-        // Lyrics without times are scrolled by hand: where they were read to is kept for the player built next.
+        // Lyrics without times roll with the song or are scrolled by hand: where they were read to is kept for the
+        // player built next.
         if(lyricScroll!=null&&lyricBox!=null&&!lyricSynced&&lyricStarts.length>0&&lyricBox.getHeight()>0){lyricLeftKey=lyricKey;lyricLeft=lyricScroll.getScrollY()/(float)lyricBox.getHeight();}
         else lyricLeftKey="";
         main.removeCallbacks(wideIdle);wideHidden=false;wide=null;head=null;wideShrink=null;lyricBox=null;lyricScroll=null;lyricKey="";seenVideo();
@@ -3545,7 +3750,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         wideRight=new FrameLayout(this);
         wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(56));wideQueueScroll.addView(wideQueue);
         wideRight.addView(wideQueueScroll,new FrameLayout.LayoutParams(-1,-1));
-        lyricScroll=new ScrollView(this);lyricScroll.setVerticalScrollBarEnabled(false);lyricBox=vertical();lyricScroll.addView(lyricBox);
+        lyricScroll=new ScrollView(this){@Override public boolean dispatchTouchEvent(MotionEvent touch){lyricTouched=SystemClock.elapsedRealtime();return super.dispatchTouchEvent(touch);}};
+        lyricScroll.setVerticalScrollBarEnabled(false);lyricBox=vertical();lyricScroll.addView(lyricBox);
         // The line being sung sits in the middle, so the lyrics pad half their own height above and below.
         lyricScroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int h=b-t;if(h!=ob-ot&&lyricBox!=null)lyricBox.setPadding(dp(4),h/2-dp(20),dp(12),h/2);});
         wideRight.addView(lyricScroll,new FrameLayout.LayoutParams(-1,-1));
@@ -3849,6 +4055,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
+        if(code==SCROBBLE){scrobbleApproved(result==RESULT_OK&&data!=null?data.getStringExtra(ScrobbleLoginActivity.TOKEN):null);return;}
         if(code==AVATAR){if(result==RESULT_OK&&data!=null&&data.getData()!=null)avatarPicked(data.getData());return;}
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
         if(code==992){if(result==RESULT_OK){getSharedPreferences("youtube_library",0).edit().remove("synced_at").apply();restoreYouTube();}return;}
@@ -4000,7 +4207,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);awaitDesktop();askLocalMusic();io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);Scrobbler.retry(this);awaitDesktop();askLocalMusic();io.execute(()->{if(library.clearMissing())main.post(()->{if(alive)showRows();});});if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){
@@ -4014,7 +4221,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=TRIM_MEMORY_UI_HIDDEN)Artwork.trim();}
     @Override protected void onPause(){foreground=false;leaveDesktop();PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
-    @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")){goBack();return;}if(page.equals("genre")){open("search");return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")||page.equals("scrobbling")){goBack();return;}if(page.equals("genre")){open("search");return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
     @Override protected void onDestroy(){Offline.changed=null;PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
     private void toast(int message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}

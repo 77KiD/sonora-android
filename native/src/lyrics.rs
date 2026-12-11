@@ -100,8 +100,14 @@ pub(crate) struct Sheet {
 }
 
 impl Sheet {
-    fn answer(self) -> Value {
-        json!({"lines":self.lines,"synced":self.synced,"source":self.source})
+    /// The sheet as the app reads it. One from lrc.red names it with a link back, as its terms ask of an app
+    /// that shows its sheets.
+    pub(crate) fn answer(self) -> Value {
+        let mut answer = json!({"lines":self.lines,"synced":self.synced,"source":self.source});
+        if self.source == crate::sources::APPLE {
+            answer["credit"] = json!({"name":"lrc.red","url":"https://lrc.red"});
+        }
+        answer
     }
 }
 
@@ -228,39 +234,62 @@ pub async fn read(data: &Value) -> Result<Value> {
     let artist = data["artist"].as_str().unwrap_or_default();
     let seconds = data["duration"].as_f64().filter(|length| *length > 0.0).map(|length| length / 1000.0);
     let video = (data["source"].as_str() == Some("youtube")).then(|| data["id"].as_str()).flatten();
-    let library = tokio::time::timeout(Duration::from_secs(30), lrclib(title, artist, seconds)).await;
-    let library = match library {
-        Ok(Ok(sheet)) => sheet,
-        Ok(Err(error)) => {
-            log::warn!("lyrics: lrclib failed: {error:#}");
-            None
+    // Lyrics that light up word by word are looked for wherever they may be, as the desktop puts word-timed
+    // sheets first: the three catalogues that time words are asked beside LRCLIB, which times lines.
+    let karaoke = data["words"].as_bool().unwrap_or(false);
+    let catalogues = |wait: Duration| async move {
+        let (apple, kugou, netease) = tokio::join!(
+            tokio::time::timeout(wait, crate::sources::lrcred(title, artist, seconds)),
+            tokio::time::timeout(wait, crate::sources::kugou(title, artist, seconds)),
+            tokio::time::timeout(wait, crate::sources::netease(title, artist, seconds))
+        );
+        let mut timed: Option<crate::sources::Found> = None;
+        // in the desktop's order of trust: lrc.red, then Kugou, then NetEase
+        for (name, found) in [("lrc.red", apple), ("kugou", kugou), ("netease", netease)] {
+            match found {
+                Ok(Ok(Some(found))) => {
+                    // a sheet that times its words is taken before one that does not when words are to light up.
+                    // Of two of one kind the source asked first keeps its place, as on the desktop: a sheet a
+                    // little closer in length may be another cut of the song, timed for a different start
+                    let better = timed.as_ref().is_none_or(|best| karaoke && found.worded() && !best.worded());
+                    if better {
+                        timed = Some(found);
+                    }
+                }
+                Ok(Ok(None)) => {}
+                Ok(Err(error)) => log::warn!("lyrics: {name} failed: {error:#}"),
+                Err(_) => log::warn!("lyrics: {name} took too long"),
+            }
         }
-        Err(_) => None,
+        timed
     };
+    let library = async {
+        match tokio::time::timeout(Duration::from_secs(30), lrclib(title, artist, seconds)).await {
+            Ok(Ok(sheet)) => sheet,
+            Ok(Err(error)) => {
+                log::warn!("lyrics: lrclib failed: {error:#}");
+                None
+            }
+            Err(_) => None,
+        }
+    };
+    // With words to light up the three are asked at once, and the catalogues are not waited on for long.
+    let (library, early) = if karaoke { tokio::join!(library, async { Some(catalogues(Duration::from_secs(12)).await) }) } else { (library.await, None) };
+    if early.as_ref().and_then(|found| found.as_ref()).is_some_and(|found| found.worded()) {
+        let found = early.flatten().expect("a word-timed sheet");
+        log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): timed word by word by {}, {} lines", found.sheet.source, found.sheet.lines.len());
+        return Ok(found.sheet.answer());
+    }
     if let Some(sheet) = library.as_ref().filter(|sheet| sheet.synced) {
         log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): timed, {} lines", sheet.lines.len());
         return Ok(json!({"lines":sheet.lines,"synced":true,"source":sheet.source}));
     }
-    // No timed sheet there: the desktop's other two sources are asked together, and the one whose recording is
-    // closest in length to the song is shown.
-    let wait = Duration::from_secs(25);
-    let (kugou, netease) = tokio::join!(
-        tokio::time::timeout(wait, crate::sources::kugou(title, artist, seconds)),
-        tokio::time::timeout(wait, crate::sources::netease(title, artist, seconds))
-    );
-    let mut timed: Option<crate::sources::Found> = None;
-    for (name, found) in [("kugou", kugou), ("netease", netease)] {
-        match found {
-            Ok(Ok(Some(found))) => {
-                if timed.as_ref().is_none_or(|best| found.gap < best.gap) {
-                    timed = Some(found);
-                }
-            }
-            Ok(Ok(None)) => {}
-            Ok(Err(error)) => log::warn!("lyrics: {name} failed: {error:#}"),
-            Err(_) => log::warn!("lyrics: {name} took too long"),
-        }
-    }
+    // No timed sheet there: the desktop's other sources are asked together, and the first of them in its order of
+    // trust that has a sheet is shown.
+    let timed = match early {
+        Some(asked) => asked,
+        None => catalogues(Duration::from_secs(25)).await,
+    };
     if let Some(found) = timed {
         log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): timed by {}, {} lines", found.sheet.source, found.sheet.lines.len());
         return Ok(found.sheet.answer());

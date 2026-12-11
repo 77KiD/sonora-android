@@ -130,7 +130,6 @@ final class DesktopLink {
     static void repeat(Context context,String mode)throws IOException{ask(context,of("playback",of("repeat",mode)));}
     static void seek(Context context,long seconds)throws IOException{ask(context,of("playback",of("seek-time",of("to",seconds))));}
     static void like(Context context)throws IOException{ask(context,of("like","toggle"));}
-    /** Has the computer play a song from a link, from `seconds` into it. */
     /** The service the computer is on, as the phone names its sources; empty when it has none. */
     static String provider(Context context)throws IOException{
         JSONObject value=ask(context,of("provider",of("current",JSONObject.NULL)));return value==null?"":value.optString("provider");
@@ -146,17 +145,71 @@ final class DesktopLink {
             Thread.sleep(3000);
         }catch(InterruptedException e){throw new IOException(e);}
     }
-    static void play(Context context,String link,long seconds)throws IOException{
+    /** Has the computer play a song from a link, from `seconds` into it. True when it took the song over as one
+     *  playing elsewhere on the account, which brings that player's queue with it. */
+    static boolean play(Context context,String link,long seconds)throws IOException{
         // A Spotify song this phone just played is one the computer follows as playing elsewhere: it takes that
         // over itself, place and queue included. Asked for by link instead, it would steer the phone.
         boolean taken=false;
         try{ask(context,of("playback","here"));taken=true;}catch(Refused notElsewhere){if(notElsewhere.why.equals("unreachable")||notElsewhere.why.equals("refused")||notElsewhere.why.equals("locked"))throw notElsewhere;}
         // It starts the song itself, also one this phone had already stopped.
-        if(taken)return;
+        if(taken)return true;
         ask(context,of("queue",of("play",new JSONArray().put(of("link",link)))));
         if(seconds>3)seek(context,seconds);
         // A song the computer already holds paused is not started by being asked for again.
         playback(context,"play");
+        return false;
+    }
+    /** How many songs of a queue go across with a song; the computer shows no more of its own either. */
+    static final int QUEUE_LIMIT=100;
+    /** What the computer has lined up around its song, as songs of the phone's own from `provider`: those played
+     *  before it are put in `before`, those to come are returned. A song the phone could not play is left out. */
+    static java.util.List<Track> queued(Context context,String provider,java.util.List<Track> before)throws IOException{
+        java.util.List<Track> after=new java.util.ArrayList<>();
+        JSONObject value=ask(context,of("queue","snapshot"));JSONObject queue=value==null?null:value.optJSONObject("queue");
+        if(queue==null)return after;
+        songs(queue.optJSONArray("previous"),provider,before);songs(queue.optJSONArray("upcoming"),provider,after);
+        return after;
+    }
+    private static void songs(JSONArray entries,String provider,java.util.List<Track> into){
+        for(int i=0;entries!=null&&i<entries.length();i++){
+            JSONObject entry=entries.optJSONObject(i);Track song=entry==null?null:song(entry.optJSONObject("track"),provider);
+            if(song!=null)into.add(song);
+        }
+    }
+    /** The songs the computer has only suggested after its queue, in its order, as songs of the phone's own from
+     *  `provider`: each one's key and the `uid` of its row there. The computer keeps these when its queue is cleared
+     *  and plays them after whatever it is sent, so sent to it as queued songs as well they would play there twice. */
+    static java.util.List<String[]> suggestions(Context context,String provider)throws IOException{
+        java.util.List<String[]> rows=new java.util.ArrayList<>();
+        JSONObject value=ask(context,of("queue","snapshot"));JSONObject queue=value==null?null:value.optJSONObject("queue");
+        JSONArray entries=queue==null?null:queue.optJSONArray("upcoming");
+        for(int i=0;entries!=null&&i<entries.length();i++){
+            JSONObject entry=entries.optJSONObject(i);if(entry==null||!entry.optString("kind").equals("suggested"))continue;
+            Track song=song(entry.optJSONObject("track"),provider);String uid=entry.optString("uid");
+            if(song!=null&&!uid.isEmpty())rows.add(new String[]{song.key(),uid});
+        }
+        return rows;
+    }
+    /** Takes the row `uid` out of what the computer has lined up. A row it no longer holds is no trouble. */
+    static void unline(Context context,String uid)throws IOException{
+        try{ask(context,of("queue",of("remove",of("uid",uid))));}
+        catch(Refused e){if(e.why.equals("unreachable")||e.why.equals("refused")||e.why.equals("locked"))throw e;}
+    }
+    /** Has the computer line these songs up after the one it plays, in place of what it had there. The computer
+     *  takes a group of links whole or not at all, so they go a few at a time: one it cannot read costs its group
+     *  and not the queue. With no songs its queue is only cleared: the songs it suggests itself stay. Returns how
+     *  many it took. */
+    static int line(Context context,java.util.List<String> links)throws IOException{
+        ask(context,of("queue","clear-upcoming"));
+        int taken=0;
+        for(int from=0;from<links.size();from+=20){
+            JSONArray items=new JSONArray();int to=Math.min(links.size(),from+20);
+            for(int i=from;i<to;i++)items.put(of("link",links.get(i)));
+            try{ask(context,of("queue",of("add",items)));taken+=to-from;}
+            catch(Refused e){if(e.why.equals("unreachable")||e.why.equals("refused")||e.why.equals("locked"))throw e;android.util.Log.w("Sonora","desktop queue: "+(to-from)+" songs not taken ("+e.why+")");}
+        }
+        return taken;
     }
 
     /** The computer's liked songs (`favorites`) or what played there lately (`history`), as songs of this phone's
@@ -187,13 +240,14 @@ final class DesktopLink {
     }
     /** The song the computer plays as one of the phone's own, or null when it comes from a service the phone
      *  does not share with it. */
-    static Track track(JSONObject current){
-        JSONObject song=current.optJSONObject("track");String provider=current.optString("provider");
+    static Track track(JSONObject current){return song(current.optJSONObject("track"),current.optString("provider"));}
+    /** One of the computer's songs as the phone's own, when its id is one the phone's service would know. */
+    private static Track song(JSONObject song,String provider){
         if(song==null||song.isNull("id"))return null;
         String id=song.optString("id");StringBuilder artists=new StringBuilder();JSONArray names=song.optJSONArray("artists");
         for(int i=0;names!=null&&i<names.length();i++){if(i>0)artists.append(", ");artists.append(names.optString(i));}
         String source=provider.equals("spotify")?"spotify":provider.equals("youtube")?"youtube":null;
-        if(source==null||id.isEmpty())return null;
+        if(source==null||!id.matches(source.equals("spotify")?"[A-Za-z0-9]{22}":"[A-Za-z0-9_-]{11}"))return null;
         return new Track(source.equals("spotify")?"spotify:track:"+id:id,song.optString("title"),artists.toString(),song.optString("album"),source,song.optLong("duration")*1000,song.isNull("cover")?"":song.optString("cover"));
     }
     /** The same song as something to show, whichever service it is from. */

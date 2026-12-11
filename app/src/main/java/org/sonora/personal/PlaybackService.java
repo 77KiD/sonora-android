@@ -233,6 +233,8 @@ public final class PlaybackService extends Service {
         service.main.post(()->{service.main.removeCallbacks(service.sleeper);sleepAt=minutes>0?SystemClock.elapsedRealtime()+minutes*60000L:0;if(minutes>0)service.main.postDelayed(service.sleeper,minutes*60000L);});
     }
     static List<Track> queue(){return active==null?new ArrayList<>():new ArrayList<>(active.queue);}
+    /** Where the song playing stands in the queue, or -1 with nothing loaded. */
+    static int index(){return active==null||current==null?-1:active.index;}
     /** Where in the queue the songs played before this one are, earliest first: the queue's history. */
     static List<Integer> played(){
         PlaybackService service=active;List<Integer> out=new ArrayList<>();if(service==null)return out;
@@ -594,7 +596,7 @@ public final class PlaybackService extends Service {
             media.setOnCompletionListener(p->{if(token==generation&&!join())ended();});
             media.setOnErrorListener((p,what,extra)->{if(token==generation)fail("media_error:"+what+"/"+extra);return true;});
         }else listen(media,token);
-        playing=true;loading=false;new Library(this).record(current);WriteBack.started(this,current);
+        playing=true;loading=false;new Library(this).record(current);WriteBack.started(this,current);Scrobbler.began(this,current,0);
         android.util.Log.i("Sonora",song==null?"joined local song":"joined youtube audio "+current.id+", gain "+gain);
         updateMetadata();publish(0);return true;
     }
@@ -628,7 +630,7 @@ public final class PlaybackService extends Service {
         // A YouTube song after another plays in the same player.
         if(!pagePlays){video("close");if(player!=null)player.retire();}
         ensureForeground();
-        new Library(this).record(current);WriteBack.started(this,current);
+        new Library(this).record(current);WriteBack.started(this,current);Scrobbler.began(this,current,from);
         if(pagePlays){
             releaseWake();audio.abandonAudioFocusRequest(focus);updateMetadata();loading=false;video("load");publish(0);return;
         }
@@ -737,7 +739,7 @@ public final class PlaybackService extends Service {
     private void acquireWake(){if(!wake.isHeld())wake.acquire(10*60*1000L);}
     private void releaseWake(){if(wake.isHeld())wake.release();}
     private void ended(){
-        WriteBack.finished(this,current,duration);
+        WriteBack.finished(this,current,duration);Scrobbler.ended(this);
         if(repeat==2){playCurrent();return;}
         if(!atEnd()){remember();index=upcoming();playCurrent();return;}
         // The queue is played through before its similar songs were found: they are waited for.
@@ -760,7 +762,7 @@ public final class PlaybackService extends Service {
     private final Runnable settle=()->{playCurrent();if(skippedOn){skippedOn=false;refreshRadio();}};
     private void skip(int direction){android.util.Log.i("Sonora","skip "+direction);
         if(queue.isEmpty())return;
-        if(direction<0&&position>3000&&!skipping){seekTo(0);return;}
+        if(direction<0&&position>leadIn()+3000&&!skipping){seekTo(0);return;}
         if(!skipping)silence();
         skipping=true;generation++;
         // Next on the queue's last song goes on to the similar songs found for it, as the song's end does.
@@ -955,7 +957,7 @@ public final class PlaybackService extends Service {
     private void advanced(){
         remember();index=queuedNext;queuedNext=-1;upcoming=-1;generation++;
         current=queue.get(index);position=0;duration=current.duration;playing=true;loading=false;
-        new Library(this).record(current);WriteBack.started(this,current);
+        new Library(this).record(current);WriteBack.started(this,current);Scrobbler.began(this,current,0);
         updateMetadata();publish(0);
         // The status pull that started before this change belongs to the old generation; ask again.
         statusPending=false;
@@ -976,7 +978,7 @@ public final class PlaybackService extends Service {
         if(!to.source.equals("youtube"))return;
         remember();
         int token=++generation;index=next;current=to;position=0;duration=to.duration;upcoming=-1;readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+5000;
-        new Library(this).record(current);WriteBack.started(this,current);
+        new Library(this).record(current);WriteBack.started(this,current);Scrobbler.began(this,current,0);
         playing=true;loading=false;audio.abandonAudioFocusRequest(focus);
         video("crossfade",FADE);
         updateMetadata();publish(0);
@@ -1034,7 +1036,7 @@ public final class PlaybackService extends Service {
     private void seekTo(long value){
         if(current==null||loading)return;
         long p=Math.max(0,value);
-        if(duration>0)p=Math.min(duration,p);position=p;
+        if(duration>0)p=Math.min(duration,p);position=p;Scrobbler.moved(this,p);
         if(pagePlays){if(parked>=0)parked=p;else video("seek");publish(0);return;}
         if(current.source.equals("spotify")){if(viaRemote&&SpotifyRemote.seek(p)){remotePosition=p;remoteAt=SystemClock.elapsedRealtime();}}
         else if(streamed!=null)streamed.seek(p);
@@ -1057,6 +1059,8 @@ public final class PlaybackService extends Service {
         long tickNow=SystemClock.elapsedRealtime();
         if((playing||loading)&&tickNow-savedAt>10000)savePlace();
         if(viaRemote&&playing&&current!=null&&current.source.equals("spotify"))position=Math.min(duration>0?duration:Long.MAX_VALUE,remotePosition+tickNow-remoteAt);
+        Scrobbler.tick(PlaybackService.this,current,playing&&!loading&&!skipping,position,duration);
+        skipSections();
         maybeQueue();
         maybeFade();
         maybeAhead();
@@ -1070,6 +1074,42 @@ public final class PlaybackService extends Service {
         main.postDelayed(this,playing||loading||skipping?500:3000);
     }};
     private long statusAsked,sessionAt;
+    // ---- SponsorBlock ----------------------------------------------------------------------------
+    /** The YouTube song whose marked sections are known or asked for, and those sections once they are known. */
+    private String skipFor;private List<SponsorBlock.Section> skipSections;
+    /** The section last skipped and when: a skip is tried once, until playback has left the section. */
+    private int skipped=-1;private long skippedAt;
+    /** Seeks over the sections SponsorBlock marks in a YouTube song. The lookup never holds playback up. */
+    private void skipSections(){
+        if(current==null||!current.source.equals("youtube")||!SponsorBlock.on(this)){skipFor=null;skipSections=null;skipped=-1;return;}
+        if(!current.id.equals(skipFor)){
+            String video=current.id;skipFor=video;skipSections=null;skipped=-1;
+            SponsorBlock.find(video,(id,found)->main.post(()->{if(id.equals(skipFor)){skipSections=found;if(!found.isEmpty())android.util.Log.i("Sonora","sponsorblock marks "+found.size()+" in "+id);}}));
+        }
+        if(skipSections==null||!playing||loading||skipping||duration<=0)return;
+        int at=-1;
+        for(int i=0;i<skipSections.size();i++){SponsorBlock.Section s=skipSections.get(i);if(s.fits(duration)&&position>=s.start&&position<s.end){at=i;break;}}
+        if(at<0){skipped=-1;return;}
+        long now=SystemClock.elapsedRealtime();
+        if(at==skipped&&now-skippedAt<5000)return;
+        // Sections that touch are passed in one go, but only those marked on this recording.
+        long end=skipSections.get(at).end;
+        for(int i=at+1;i<skipSections.size();i++){SponsorBlock.Section s=skipSections.get(i);if(s.start>end)break;if(s.fits(duration))end=Math.max(end,s.end);}
+        end=Math.min(end,duration);
+        if(end<=position)return;
+        skipped=at;skippedAt=now;
+        android.util.Log.i("Sonora","sponsorblock skips "+position+" to "+end+" of "+duration);
+        // A section that runs to the end of the song ends it, as the song's own end does.
+        if(end>=duration-1000){if(!join())ended();}else seekTo(end);
+    }
+    /** Where the music starts when a skipped section opens the song, so that previous goes back a song right after
+     *  that skip and does not start the song over for ever. */
+    private long leadIn(){
+        if(skipSections==null||current==null||!current.id.equals(skipFor)||duration<=0)return 0;
+        long end=-1;
+        for(SponsorBlock.Section s:skipSections){if(!s.fits(duration))continue;if(s.start>(end<0?SponsorBlock.OPENING:end))break;end=Math.max(end,s.end);}
+        return end<0?0:Math.min(end,duration);
+    }
     // ---- A paused YouTube song lets the sound go -------------------------------------------------
     /** Where a stopped YouTube song was, or -1. A paused video keeps the phone's audio output running (and the
      *  battery with it), and other apps' sound cannot be told apart from it, so a while into a pause it stops. */
@@ -1176,7 +1216,7 @@ public final class PlaybackService extends Service {
     }
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
-        savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
+        Scrobbler.ended(this);savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
