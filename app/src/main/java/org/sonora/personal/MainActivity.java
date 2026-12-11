@@ -1671,6 +1671,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Opens a menu by its key: below it when it fits there, otherwise above it when there is more room above,
      *  and never taller than the room on that side, so the window's edge does not cut it off. */
     private void dropMenu(android.widget.PopupWindow window,View anchor){
+        placeMenu(window,anchor,false);
+        // A row that grows once shown, as the computer's does when it says what it plays, would push the menu past
+        // the room it was given: the menu is measured and placed again whenever its rows change height.
+        View rows=((ViewGroup)window.getContentView()).getChildAt(0);
+        rows.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot)main.post(()->{if(alive&&window.isShowing())placeMenu(window,anchor,true);});});
+    }
+    /** Puts a menu below its key when it fits there or there is more room below, else above it; a menu taller than
+     *  its room scrolls. */
+    private void placeMenu(android.widget.PopupWindow window,View anchor,boolean shown){
         View content=window.getContentView();
         content.measure(View.MeasureSpec.makeMeasureSpec(window.getWidth()>0?window.getWidth():dp(228),View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         int wanted=content.getMeasuredHeight();
@@ -1678,9 +1687,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         int[] at=new int[2];anchor.getLocationOnScreen(at);
         int gap=dp(6),edge=dp(8);
         int below=frame.bottom-(at[1]+anchor.getHeight())-gap-edge,above=at[1]-frame.top-gap-edge;
-        if(wanted<=below||below>=above){window.setHeight(Math.min(wanted,Math.max(below,dp(120))));window.showAsDropDown(anchor,0,gap,Gravity.END);return;}
-        int height=Math.min(wanted,above);window.setHeight(height);
-        window.showAsDropDown(anchor,0,-(anchor.getHeight()+height+gap),Gravity.END);
+        boolean down=wanted<=below||below>=above;
+        int height=down?Math.min(wanted,Math.max(below,dp(120))):Math.min(wanted,above);
+        int y=down?gap:-(anchor.getHeight()+height+gap);
+        window.setHeight(height);
+        if(shown)window.update(anchor,0,y,window.getWidth(),height);else window.showAsDropDown(anchor,0,y,Gravity.END);
     }
     private android.widget.PopupWindow menuWindow(LinearLayout list){
         list.setPadding(dp(5),dp(5),dp(5),dp(5));GradientDrawable card=round(CARD,12);card.setStroke(dp(1),BORDER);list.setBackground(card);
