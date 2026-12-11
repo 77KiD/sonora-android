@@ -502,11 +502,10 @@
   "language_install_failed": "Não foi possível transferir este idioma",
   "language_use": "Usar",
   "language_remove": "Remover idioma",
-  "preview_only": "Apenas amostras de 30 segundos",
   "web_login_detail": "Inicie sessão no site oficial do %1$s abaixo. O Sonora regressa sozinho assim que a sessão estiver iniciada.",
   "web_login_waiting": "Ainda não foi detetado nenhum início de sessão. Conclua primeiro o início de sessão no site.",
   "web_login_done": "Sessão iniciada no %1$s. A sincronizar a biblioteca…",
   "web_login_expired": "O início de sessão expirou. Inicie sessão novamente.",
-  "preview_only_detail": "O Deezer toca apenas a amostra de 30 segundos que disponibiliza; os streams completos são protegidos e não são abertos. O Apple Music toca músicas inteiras através do DRM do próprio telemóvel quando a subscrição o permite e, caso contrário, a amostra."
+  "preview_only_detail": "Deezer e Apple Music reproduzem as músicas completas quando a subscrição o permite; caso contrário, a pré-visualização de 30 segundos que o serviço oferece."
  }
 }

@@ -58,8 +58,8 @@ final class YouTubeAudio extends MediaDataSource {
         Song song=open(context,id);
         try{
             File from=song.file;
-            if(song.stream!=null){
-                YouTubeAudio stream=song.stream;stream.eager=true;
+            if(song.stream instanceof YouTubeAudio stream){
+                stream.eager=true;
                 while(!stream.done){
                     if(stream.failure!=null)throw stream.failure;
                     if(cancelled.getAsBoolean())throw new IOException("cancelled");
@@ -77,9 +77,9 @@ final class YouTubeAudio extends MediaDataSource {
 
     /** What plays: a kept file, or a stream arriving. */
     static final class Song {
-        final File file;final YouTubeAudio stream;final float gain;final int bitrate;
-        Song(File file,YouTubeAudio stream,float gain,int bitrate){this.file=file;this.stream=stream;this.gain=gain;this.bitrate=bitrate;}
-        void close(){if(stream!=null)stream.close();}
+        final File file;final MediaDataSource stream;final float gain;final int bitrate;
+        Song(File file,MediaDataSource stream,float gain,int bitrate){this.file=file;this.stream=stream;this.gain=gain;this.bitrate=bitrate;}
+        void close(){if(stream!=null)try{stream.close();}catch(IOException ignored){}}
     }
 
     private static File vault(Context context){File dir=new File(context.getCacheDir(),"youtube-audio");dir.mkdirs();return dir;}

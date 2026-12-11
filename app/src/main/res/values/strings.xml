@@ -508,10 +508,9 @@
     <string name="language_install_failed">Couldn\'t download this language</string>
     <string name="language_use">Use</string>
     <string name="language_remove">Remove language</string>
-    <string name="preview_only">30-second previews only</string>
     <string name="web_login_detail">Sign in on the official %1$s website below. Sonora comes back by itself once you are signed in.</string>
     <string name="web_login_waiting">No sign-in found yet. Finish signing in on the website first.</string>
     <string name="web_login_done">Signed in to %1$s. Syncing the library…</string>
     <string name="web_login_expired">The sign-in has expired. Please sign in again.</string>
-    <string name="preview_only_detail">Deezer plays only the 30-second preview it offers; its full-length streams are protected and are not opened. Apple Music plays whole songs through the phone\'s own DRM when the subscription allows it, and the preview otherwise.</string>
+    <string name="preview_only_detail">Deezer and Apple Music play whole songs when the subscription allows it, and the 30-second preview the service offers otherwise.</string>
 </resources>

@@ -502,11 +502,10 @@
   "language_install_failed": "Không thể tải xuống ngôn ngữ này",
   "language_use": "Dùng",
   "language_remove": "Gỡ ngôn ngữ",
-  "preview_only": "Chỉ nghe thử 30 giây",
   "web_login_detail": "Đăng nhập trên trang web chính thức của %1$s bên dưới. Sonora sẽ tự quay lại khi bạn đăng nhập xong.",
   "web_login_waiting": "Chưa phát hiện đăng nhập. Hãy hoàn tất đăng nhập trên trang web trước.",
   "web_login_done": "Đã đăng nhập vào %1$s. Đang đồng bộ thư viện…",
   "web_login_expired": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
-  "preview_only_detail": "Deezer chỉ phát đoạn nghe thử 30 giây do dịch vụ cung cấp; luồng phát đầy đủ được bảo vệ nên không được mở. Apple Music phát trọn bài hát qua DRM có sẵn của điện thoại khi gói đăng ký cho phép, nếu không sẽ phát đoạn nghe thử."
+  "preview_only_detail": "Deezer và Apple Music phát trọn bài khi gói đăng ký cho phép, nếu không thì phát đoạn nghe thử 30 giây do dịch vụ cung cấp."
  }
 }

@@ -502,11 +502,10 @@
   "language_install_failed": "Tento jazyk se nepodařilo stáhnout",
   "language_use": "Použít",
   "language_remove": "Odebrat jazyk",
-  "preview_only": "Jen 30sekundové ukázky",
   "web_login_detail": "Přihlas se níže na oficiálním webu %1$s. Po přihlášení se Sonora vrátí sama.",
   "web_login_waiting": "Přihlášení zatím nenalezeno. Nejdřív dokonči přihlášení na webu.",
   "web_login_done": "Přihlášeno k %1$s. Synchronizuje se knihovna…",
   "web_login_expired": "Platnost přihlášení vypršela. Přihlas se znovu.",
-  "preview_only_detail": "Deezer přehrává jen 30sekundovou ukázku, kterou sám nabízí; jeho streamy v plné délce jsou chráněné a neotevírají se. Apple Music přehrává celé skladby přes vlastní DRM telefonu, pokud to předplatné umožňuje, jinak jen ukázku."
+  "preview_only_detail": "Deezer a Apple Music přehrávají celé skladby, pokud to předplatné dovoluje, jinak 30sekundovou ukázku, kterou služba nabízí."
  }
 }

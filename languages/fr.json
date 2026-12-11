@@ -502,11 +502,10 @@
   "language_install_failed": "Impossible de télécharger cette langue",
   "language_use": "Utiliser",
   "language_remove": "Supprimer la langue",
-  "preview_only": "Extraits de 30 secondes uniquement",
   "web_login_detail": "Connectez-vous sur le site officiel %1$s ci-dessous. Sonora revient d'elle-même une fois la connexion établie.",
   "web_login_waiting": "Aucune connexion détectée pour l'instant. Terminez d'abord la connexion sur le site.",
   "web_login_done": "Connecté à %1$s. Synchronisation de la bibliothèque…",
   "web_login_expired": "La connexion a expiré. Reconnectez-vous.",
-  "preview_only_detail": "Deezer ne lit que l'extrait de 30 secondes qu'il propose ; ses flux complets sont protégés et ne sont pas ouverts. Apple Music lit les titres entiers via le DRM intégré au téléphone quand l'abonnement le permet, et l'extrait sinon."
+  "preview_only_detail": "Deezer et Apple Music lisent les titres en entier lorsque l'abonnement le permet, sinon l'extrait de 30 secondes proposé par le service."
  }
 }

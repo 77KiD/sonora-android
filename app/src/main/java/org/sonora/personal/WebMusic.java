@@ -27,15 +27,15 @@ import java.util.regex.Pattern;
 
 /**
  * Deezer and Apple Music as the desktop reads them: the account's songs and playlists, the catalog search, the
- * covers. Deezer plays the 30-second preview it publishes in the clear: its full-length streams are encrypted,
- * and nothing here decrypts one (search this file for NOT IMPLEMENTED). Apple Music plays whole through the
+ * covers. Deezer plays whole as it does on the desktop: this class finds where the song is and its key, and
+ * {@link DeezerAudio} reads it; the 30-second preview Deezer publishes plays when that cannot be had. Apple Music plays whole through the
  * phone's own Widevine, which {@link StreamPlayer} drives; what is here is where the song is and the license
  * exchange. Tokens and answers are never logged.
  */
 final class WebMusic {
     private WebMusic(){}
     private static final int MOST=30000;
-    private static final String FIREFOX="Mozilla/5.0 (X11; Linux x86_64; rv:142.0) Gecko/20100101 Firefox/142.0";
+    static final String FIREFOX="Mozilla/5.0 (X11; Linux x86_64; rv:142.0) Gecko/20100101 Firefox/142.0";
     static final String SAFARI="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
 
     private static final class Answer{int code;String text;Map<String,List<String>> headers;}
@@ -110,7 +110,7 @@ final class WebMusic {
     private static final String GATEWAY="https://www.deezer.com/ajax/gw-light.php",DEEZER_API="https://api.deezer.com";
     private static final Object DEEZER=new Object();
     private static final Map<String,String> JAR=new LinkedHashMap<>();
-    private static String arl,sid="",form="",user="",loved="",userName="";
+    private static String arl,sid="",form="",user="",loved="",userName="",license="";
     private static boolean family;
 
     /** One gateway round trip. The gateway answers 200 to almost everything, so its `error` field decides. */
@@ -156,9 +156,8 @@ final class WebMusic {
         user=id;form=results.optString("checkForm");loved=list.equals("0")?"":list;
         // A family plan has other profiles the session can go on as.
         JSONObject multi=who.optJSONObject("MULTI_ACCOUNT");family=multi!=null&&truthy(multi.opt("ENABLED"));userName=plain(first(who,"BLOG_NAME"));
-        // NOT IMPLEMENTED (Deezer full-length playback), 1 of 3: this same answer carries the account's stream
-        // license under USER.OPTIONS (`license_token`), and what the plan may stream. The desktop keeps both in
-        // `refresh` of crates/deezer/src/client.rs. They are not read here, because nothing here uses them.
+        // The same answer carries the account's stream license, which Deezer asks for with every song's address.
+        JSONObject options=who.optJSONObject("OPTIONS");license=options==null?"":options.optString("license_token");
     }
     /** Opens the session: the ping answers the session id the form token is bound to. */
     private static void open(Context context)throws Exception{
@@ -329,16 +328,92 @@ final class WebMusic {
         }
         return out;
     }
-    // NOT IMPLEMENTED (Deezer full-length playback), 2 of 3: this is where a whole song would be opened, and it
-    // is not. What is missing, with where the desktop does each part:
-    //   a. the song's own stream token, which `song.getData` answers next to the fields read below
-    //      (`track_data` and `playable` in crates/deezer/src/client.rs);
-    //   b. the signed address of the file, asked of media.deezer.com with that token and the account's license
-    //      (`stream_url`, `media_url` and `open_stream` in crates/deezer/src/client.rs);
-    //   c. reading that file, which Deezer serves encrypted. The desktop undoes it in
-    //      crates/deezer/src/decrypt.rs and crates/deezer/src/playback.rs. That step is left out of this app on
-    //      purpose, and a. and b. with it, since they are of no use without it.
-    // So what follows asks only for the 30-second preview, which Deezer serves to everyone unencrypted.
+    // ---- Deezer: a whole song, as crates/deezer/src/client.rs and decrypt.rs open one -----------------
+    /** Where a whole song is, the key its enciphered blocks are undone with, and what it is served as. */
+    static final class DeezerStream{String url,format;byte[] key;double gain=Double.NaN;}
+    private static final String DEEZER_MEDIA="https://media.deezer.com/v1/get_url";
+    /** The formats Deezer serves, best first. The plan decides which of them the account's license covers. */
+    private static final String[] DEEZER_FORMATS={"FLAC","MP3_320","MP3_128"};
+    /** The one format a song the listener uploaded is served as. */
+    private static final String DEEZER_UPLOAD="MP3_MISC";
+    /** A page of Deezer's web player; the script it names carries the secret every song's key is made from. */
+    private static final String DEEZER_PLAYER="https://www.deezer.com/en/channels/explore/";
+    /** What a rightly put together secret hashes to, and the last one that did, for when the script changes. */
+    private static final String DEEZER_SECRET_MD5="7ebf40da848f4a0fb3cc56ddbe6c2d09";
+    private static final byte[] DEEZER_SECRET_KNOWN="g4el58wc0zvf9na1".getBytes(StandardCharsets.US_ASCII);
+    private static volatile byte[] deezerSecret;
+    private static String hex(byte[] bytes){StringBuilder out=new StringBuilder();for(byte b:bytes)out.append(String.format(Locale.ROOT,"%02x",b&0xff));return out.toString();}
+    private static byte[] md5(byte[] bytes)throws Exception{return java.security.MessageDigest.getInstance("MD5").digest(bytes);}
+    /** One half of the secret: eight bytes written `0xNN%2C…` from `first` to `last`, read back to front. */
+    static byte[] deezerHalf(String source,int first,int last){
+        String needle=String.format(Locale.ROOT,"0x%02x%%2C",first),end=String.format(Locale.ROOT,"0x%02x",last);
+        for(int at=source.indexOf(needle);at>=0;at=source.indexOf(needle,at+needle.length())){
+            int stop=source.indexOf(end,at);if(stop<0)return null;stop+=end.length();
+            if(stop-at>8*7)continue;
+            String[] parts=source.substring(at,stop).split("%2C");if(parts.length!=8)continue;
+            byte[] half=new byte[8];boolean read=true;
+            for(int i=0;i<8&&read;i++){if(!parts[i].matches("0x[0-9a-fA-F]{1,2}"))read=false;else half[7-i]=(byte)Integer.parseInt(parts[i].substring(2),16);}
+            if(read)return half;
+        }
+        return null;
+    }
+    /** The secret, read once from the web player's script. A script it cannot be read from leaves the last known one. */
+    private static byte[] deezerSecret(){
+        byte[] known=deezerSecret;if(known!=null)return known;
+        try{
+            String page=call(DEEZER_PLAYER,null,Map.of("User-Agent",FIREFOX)).text,script=null;
+            Matcher named=Pattern.compile("https://[^\"'\\s]*app-web[^\"'\\s]*\\.js").matcher(page);if(named.find())script=named.group();
+            if(script==null||!from(script,"dzcdn.net","deezer.com"))throw new IOException("no script");
+            String source=call(script,null,Map.of("User-Agent",FIREFOX)).text;
+            byte[] one=deezerHalf(source,0x61,0x67),two=deezerHalf(source,0x31,0x34);if(one==null||two==null)throw new IOException("no halves");
+            byte[] secret=new byte[16];for(int i=0;i<8;i++){secret[i*2]=one[i];secret[i*2+1]=two[i];}
+            if(!hex(md5(secret)).equals(DEEZER_SECRET_MD5))throw new IOException("not the secret");
+            return deezerSecret=secret;
+        }catch(Exception e){android.util.Log.w("Sonora","deezer stream secret not read, the last known one is used");return deezerSecret=DEEZER_SECRET_KNOWN;}
+    }
+    /** One song's key: the two halves of its id's MD5 in hex, each against the other and against the secret. */
+    static byte[] deezerKey(String id,byte[] secret)throws Exception{
+        byte[] hash=hex(md5(id.getBytes(StandardCharsets.UTF_8))).getBytes(StandardCharsets.US_ASCII),key=new byte[16];
+        for(int i=0;i<16;i++)key[i]=(byte)(hash[i]^hash[i+16]^secret[i]);
+        return key;
+    }
+    /** One ask for the song's address in one format. Null when the account's license does not cover that format. */
+    private static String deezerAddress(String token,String format)throws Exception{
+        String held;synchronized(DEEZER){held=license;}
+        JSONObject ask=new JSONObject().put("license_token",held)
+            .put("media",new JSONArray().put(new JSONObject().put("type","FULL").put("formats",new JSONArray().put(new JSONObject().put("cipher","BF_CBC_STRIPE").put("format",format)))))
+            .put("track_tokens",new JSONArray().put(token));
+        Answer got=call(DEEZER_MEDIA,ask.toString(),Map.of("User-Agent",FIREFOX,"Content-Type","application/json","Accept","application/json"));
+        JSONArray data=new JSONObject(got.text).optJSONArray("data");JSONObject entry=data==null?null:data.optJSONObject(0);if(entry==null)return null;
+        JSONArray errors=entry.optJSONArray("errors");if(errors!=null&&errors.length()>0)return null;
+        JSONArray media=entry.optJSONArray("media");JSONObject first=media==null?null:media.optJSONObject(0);
+        JSONArray sources=first==null?null:first.optJSONArray("sources");JSONObject source=sources==null?null:sources.optJSONObject(0);
+        String url=source==null?"":source.optString("url");
+        return url.startsWith("https://")&&from(url,"dzcdn.net","deezer.com")?url:null;
+    }
+    /**
+     * Where the whole song is, at the quality asked for or the best below it the account may have. Throws
+     * "no_stream" when Deezer gives the account none, as for a plan or a country the song is not offered to.
+     */
+    static DeezerStream deezerStream(Context context,String id,String quality)throws Exception{
+        if(!id.matches("-?\\d+"))throw new IOException("no_stream");
+        JSONObject data=gateway(context,"song.getData",new JSONObject().put("SNG_ID",id));
+        // A song this country may not hear comes with another release of it that it may, and that one plays.
+        JSONObject other=data.optJSONObject("FALLBACK");if(other!=null&&other.length()>0)data=other;
+        String effective=first(data,"SNG_ID"),token=data.optString("TRACK_TOKEN");
+        if(effective.isEmpty()||token.isEmpty())throw new IOException("no_stream");
+        synchronized(DEEZER){if(license.isEmpty())refresh(context);}
+        int from=quality.equals("high")?1:quality.equals("normal")||quality.equals("low")?2:0;
+        String[] formats=effective.startsWith("-")?new String[]{DEEZER_UPLOAD}:java.util.Arrays.copyOfRange(DEEZER_FORMATS,from,DEEZER_FORMATS.length);
+        for(String format:formats){
+            String url=deezerAddress(token,format);if(url==null)continue;
+            DeezerStream found=new DeezerStream();found.url=url;found.format=format;found.key=deezerKey(effective,deezerSecret());
+            try{found.gain=Double.parseDouble(first(data,"GAIN"));}catch(NumberFormatException unmeasured){}
+            return found;
+        }
+        throw new IOException("no_stream");
+    }
+    /** The 30-second preview Deezer serves to everyone, which plays when the whole song cannot be had. */
     private static String deezerPreview(Context context,String id)throws Exception{
         // A song the listener uploaded has a negative id and no preview.
         if(!id.matches("\\d+"))return null;

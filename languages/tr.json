@@ -502,11 +502,10 @@
   "language_install_failed": "Bu dil indirilemedi",
   "language_use": "Kullan",
   "language_remove": "Dili kaldır",
-  "preview_only": "Yalnızca 30 saniyelik ön dinleme",
   "web_login_detail": "Aşağıdaki resmî %1$s web sitesinde oturum aç. Oturum açtığında Sonora kendiliğinden geri döner.",
   "web_login_waiting": "Henüz oturum açıldığı algılanmadı. Önce web sitesinde oturum açmayı bitir.",
   "web_login_done": "%1$s oturumu açıldı. Kitaplık eşzamanlanıyor…",
   "web_login_expired": "Oturumun süresi doldu. Yeniden oturum aç.",
-  "preview_only_detail": "Deezer yalnızca kendi sunduğu 30 saniyelik ön dinlemeyi çalar; tam uzunluktaki yayınları korumalıdır ve açılmaz. Apple Music, abonelik izin veriyorsa şarkıların tamamını telefonun kendi DRM'i üzerinden, aksi hâlde ön dinlemeyi çalar."
+  "preview_only_detail": "Deezer ve Apple Music, abonelik izin verdiğinde şarkıların tamamını, aksi halde hizmetin sunduğu 30 saniyelik önizlemeyi çalar."
  }
 }

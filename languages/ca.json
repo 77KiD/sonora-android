@@ -502,11 +502,10 @@
   "language_install_failed": "No s'ha pogut baixar aquest idioma",
   "language_use": "Utilitza",
   "language_remove": "Elimina l'idioma",
-  "preview_only": "Només fragments de 30 segons",
   "web_login_detail": "Inicia la sessió al lloc web oficial de %1$s, a sota. Sonora torna automàticament quan hagis iniciat la sessió.",
   "web_login_waiting": "Encara no s'ha detectat cap inici de sessió. Primer, acaba d'iniciar la sessió al lloc web.",
   "web_login_done": "Has iniciat la sessió a %1$s. S'està sincronitzant la biblioteca…",
   "web_login_expired": "La sessió ha caducat. Torna a iniciar la sessió.",
-  "preview_only_detail": "Deezer només reprodueix el fragment de 30 segons que ofereix; les seves reproduccions completes estan protegides i no s'obren. Apple Music reprodueix les cançons senceres amb el DRM del mateix telèfon quan la subscripció ho permet i, si no, el fragment de mostra."
+  "preview_only_detail": "Deezer i Apple Music reprodueixen les cançons senceres quan la subscripció ho permet; si no, la previsualització de 30 segons que ofereix el servei."
  }
 }

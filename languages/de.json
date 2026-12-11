@@ -502,11 +502,10 @@
   "language_install_failed": "Diese Sprache konnte nicht heruntergeladen werden",
   "language_use": "Verwenden",
   "language_remove": "Sprache entfernen",
-  "preview_only": "Nur 30-Sekunden-Hörproben",
   "web_login_detail": "Melde dich unten auf der offiziellen Website von %1$s an. Sonora kehrt von selbst zurück, sobald du angemeldet bist.",
   "web_login_waiting": "Noch keine Anmeldung gefunden. Schließe zuerst die Anmeldung auf der Website ab.",
   "web_login_done": "Bei %1$s angemeldet. Bibliothek wird synchronisiert…",
   "web_login_expired": "Die Anmeldung ist abgelaufen. Melde dich erneut an.",
-  "preview_only_detail": "Deezer spielt nur die 30-Sekunden-Hörprobe ab, die der Dienst anbietet; seine Streams in voller Länge sind geschützt und werden nicht geöffnet. Apple Music spielt ganze Songs über das DRM des Handys ab, wenn das Abo es erlaubt, und sonst die Hörprobe."
+  "preview_only_detail": "Deezer und Apple Music spielen ganze Titel, wenn das Abo es erlaubt, sonst die 30-Sekunden-Vorschau des Dienstes."
  }
 }

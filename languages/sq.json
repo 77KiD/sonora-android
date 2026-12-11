@@ -502,11 +502,10 @@
   "language_install_failed": "Kjo gjuhë nuk u shkarkua",
   "language_use": "Përdor",
   "language_remove": "Hiq gjuhën",
-  "preview_only": "Vetëm paradëgjime 30-sekondëshe",
   "web_login_detail": "Hyr në faqen zyrtare të %1$s më poshtë. Sonora kthehet vetë sapo të kesh hyrë.",
   "web_login_waiting": "Ende nuk u gjet asnjë hyrje. Përfundo së pari hyrjen në faqe.",
   "web_login_done": "I lidhur me %1$s. Duke sinkronizuar bibliotekën…",
   "web_login_expired": "Hyrja ka skaduar. Hyr përsëri.",
-  "preview_only_detail": "Deezer luan vetëm paradëgjimin 30-sekondësh që ofron; transmetimet e tij të plota janë të mbrojtura dhe nuk hapen. Apple Music luan këngë të plota përmes DRM-së së vetë telefonit kur abonimi e lejon, përndryshe paradëgjimin."
+  "preview_only_detail": "Deezer dhe Apple Music i luajnë këngët të plota kur abonimi e lejon, përndryshe pamjen paraprake 30-sekondëshe që ofron shërbimi."
  }
 }
