@@ -29,14 +29,14 @@
 
 - **多來源、一個媒體庫**：八類來源的歌曲、專輯、藝人與播放清單放在一起，也可以只看其中一個服務。
 - **服務自己的首頁**：YouTube Music、Spotify、Apple Music 與 Deezer 各有自己的推薦頁，Deezer 另有 Flow 與每日精選。
-- **不中斷的播放**：下一首預先備好、無縫接續；串流中斷會從斷點接回；歌曲播完自動接上相似的歌。
+- **不中斷的播放**：下一首預先備好、無縫接續（Spotify 由官方 App 自己接歌）；串流中斷會從斷點接回；歌曲播完自動接上相似的歌。
 - **聽得更好**：10 段等化器、音量正規化、交叉淡化，音質可選到無損與 Hi-Res（依服務與方案）。
 - **跟著你走**：背景播放、通知與鎖定畫面控制、桌面小工具、Android Auto、Google Cast，並能和電腦版 Sonora 連結、接續播放。
 - **看起來是你的**：深色、淺色與電腦版的主題檔，可從社群主題安裝；介面有 21 種語言。
 
 ## 技術
 
-畫面與播放以 Java 撰寫。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，Spotify 的登入與音訊沿用原專案的 `spotifyapis`，兩者編成同一個原生庫，經 JNI 呼叫。
+畫面與播放以 Java 撰寫。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，編成原生庫經 JNI 呼叫。Spotify 走公開的 Web API，歌曲由官方 Spotify App 播放。
 
 版本號由 `app/build.gradle` 決定：以 `versionBase` 為起點，每 10 次提交末位加一。
 
@@ -67,7 +67,7 @@
 
 ## 其他功能
 
-背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora 連結並接續播放。YouTube 只以 SABR 提供的歌曲也能以純音訊播放。
+背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora 連結並接續播放。
 
 外觀可選跟隨系統、深色或淺色，也能使用電腦版的主題檔：App 內建幾款，其餘可從 [sonorahq.org/themes](https://sonorahq.org/themes) 的安裝連結加入。
 
@@ -87,7 +87,7 @@ App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，�
 
 ## 儲存
 
-各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。Spotify 的授權檔由 `spotifyapis` 管理，同樣放在 `noBackupFilesDir`。APK 不含任何人的登入資料；Spotify 登入用的是官方桌面用戶端公開的 Client ID（與電腦版相同），沒有 client secret。
+各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。APK 不含任何人的登入資料，Spotify 的 Client ID 也不在原始碼內。
 
 ## 建置
 
