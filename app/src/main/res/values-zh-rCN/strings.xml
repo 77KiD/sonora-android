@@ -249,9 +249,6 @@
     <string name="cache_clear">清除音频缓存</string>
     <string name="cache_clear_detail">移除播放过的歌曲留下的音频。已下载的歌曲不受影响。</string>
     <string name="cache_cleared">缓存已清除。</string>
-    <string name="subscriptions">订阅的艺人</string>
-    <string name="subscriptions_sign_in">登录 YouTube Music 后，这里会列出你订阅的艺人。</string>
-    <string name="subscriptions_empty">你在 YouTube Music 还没有订阅任何艺人。</string>
     <string name="explore_moods">心情与时刻</string>
     <string name="explore_genres">流派</string>
     <string name="comments">评论</string>
@@ -294,6 +291,8 @@
     <string name="avatar_file">从文件选择</string>
     <string name="avatar_remove">移除头像</string>
     <string name="avatar_failed">无法使用这张图片。</string>
+    <string name="artist_followed">已订阅</string>
+    <string name="artist_library_songs">音乐库中的歌曲</string>
     <string name="quality_hires">Hi-Res 高解析（仅 Tidal）</string>
     <string name="quality_lossless">无损</string>
     <string name="quality_high">高</string>

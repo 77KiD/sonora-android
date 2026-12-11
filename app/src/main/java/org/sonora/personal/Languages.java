@@ -30,9 +30,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The languages Sonora does not carry itself. The app is written in six languages; every other one is a pack in the
- * repository's languages/ folder, listed in languages/index.json, which a listener downloads from GitHub only when
- * they pick it. A pack is a file of the app's strings by name, so the app stays the size of six languages.
+ * The languages Sonora does not carry itself. The app is written in six languages; every other one is a pack,
+ * written in the repository's languages/ folder and listed in its index.json, which a listener downloads from
+ * GitHub only when they pick it. A pack is a file of the app's strings by name, so the app stays the size of six
+ * languages.
  *
  * An installed pack whose language is the one the app runs in stands in for the English strings: every screen and
  * service hands out {@link PackResources} in place of its own, and a string the pack leaves out stays English.
@@ -40,8 +41,12 @@ import java.util.Map;
 final class Languages {
     private Languages(){}
 
-    /** Where the packs are published: the repository's own languages/ folder, as GitHub serves it. */
-    static final String SOURCE="https://raw.githubusercontent.com/77KiD/sonora-android/main/languages/";
+    /**
+     * Where the packs are published: a repository of their own that anyone can read, as GitHub serves it. The app's
+     * repository is private, and GitHub hands a private repository's files to nobody who is not signed in to it, so
+     * the packs in languages/ are copied there with `scripts/language-packs.py publish`.
+     */
+    static final String SOURCE="https://raw.githubusercontent.com/77KiD/sonora-android-languages/main/";
     /** The languages the app carries itself, which no pack replaces. */
     private static final String[] BUILT_IN={"en","zh","ja","ko","es"};
     /** A pack bigger than this is refused. */
@@ -138,6 +143,23 @@ final class Languages {
 
     // ---- Using a pack ------------------------------------------------------------------------------
 
+    /**
+     * The languages the listener asked for, in their order. A screen's own configuration cannot say: where it lists
+     * more than one, Android moves the first one the app carries resources for to the front, so a pack's language,
+     * which the app carries nothing for, falls behind the phone's next language and its pack would never be used.
+     */
+    static LocaleList wanted(Context context,Configuration now){
+        try{
+            if(android.os.Build.VERSION.SDK_INT>=33){
+                android.app.LocaleManager manager=context.getSystemService(android.app.LocaleManager.class);
+                if(manager!=null){LocaleList chosen=manager.getApplicationLocales();return chosen.isEmpty()?manager.getSystemLocales():chosen;}
+            }else{
+                String tag=context.getSharedPreferences("view",0).getString("language","");
+                if(!tag.isEmpty())return LocaleList.forLanguageTags(tag);
+            }
+        }catch(Exception e){Log.w("Sonora","languages asked for unknown: "+e);}
+        return now.getLocales();
+    }
     /** The installed pack for the first of `locales` Sonora can show, or null when that is one of its own languages. */
     static String tagFor(Context context,LocaleList locales){
         List<String[]> installed=installed(context);
@@ -184,7 +206,7 @@ final class Languages {
             if(made!=null&&source==base&&madeAt==generation&&now.equals(seen))return made;
             source=base;seen=new Configuration(now);madeAt=generation;made=base;
             try{
-                String tag=tagFor(context,now.getLocales());
+                String tag=tagFor(context,wanted(context,now));
                 if(tag!=null){Map<String,String> words=load(context,tag);if(!words.isEmpty())made=new PackResources(base,words);}
             }catch(Exception e){Log.w("Sonora","language pack not applied: "+e);}
             return made;

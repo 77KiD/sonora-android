@@ -249,9 +249,6 @@
     <string name="cache_clear">清除音訊快取</string>
     <string name="cache_clear_detail">移除播放過的歌曲留下的音訊。已下載的歌曲不受影響。</string>
     <string name="cache_cleared">快取已清除。</string>
-    <string name="subscriptions">訂閱的藝人</string>
-    <string name="subscriptions_sign_in">登入 YouTube Music 後，這裡會列出你訂閱的藝人。</string>
-    <string name="subscriptions_empty">你在 YouTube Music 還沒有訂閱任何藝人。</string>
     <string name="explore_moods">心情與時刻</string>
     <string name="explore_genres">類型</string>
     <string name="comments">留言</string>
@@ -294,6 +291,8 @@
     <string name="avatar_file">從檔案選擇</string>
     <string name="avatar_remove">移除頭像</string>
     <string name="avatar_failed">無法使用這張圖片。</string>
+    <string name="artist_followed">已訂閱</string>
+    <string name="artist_library_songs">音樂資料庫中的歌曲</string>
     <string name="quality_hires">Hi-Res 高解析（僅 Tidal）</string>
     <string name="quality_lossless">無損</string>
     <string name="quality_high">高</string>

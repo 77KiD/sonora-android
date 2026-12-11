@@ -5,6 +5,7 @@ in languages/ that the app lists from GitHub and downloads only when a listener 
 
     python scripts/language-packs.py check     # every pack against the English strings
     python scripts/language-packs.py index     # write languages/index.json after a pack changed
+    python scripts/language-packs.py publish ../sonora-android-languages   # copy the packs to the public repository
     python scripts/language-packs.py from-xml values-de de Deutsch   # turn an Android strings.xml into a pack
 
 A pack is {"tag", "name", "strings": {key: text}}. The keys are the names in app/src/main/res/values/strings.xml
@@ -138,6 +139,24 @@ def main(args):
         if not check():
             return 1
         index()
+        return 0
+    if args[:1] == ["publish"] and len(args) == 2:
+        # The app reads the packs from a public repository of their own, since this one is private. The packs and
+        # the index go to a checkout of it as they are, byte for byte, so the checksums in the index still hold.
+        target = Path(args[1]).resolve()
+        if not (target / ".git").exists():
+            print(f"{target} is not a checkout of the public repository")
+            return 1
+        if not check():
+            return 1
+        index()
+        names = sorted(path.name for path in PACKS.glob("*.json"))
+        for name in names:
+            (target / name).write_bytes((PACKS / name).read_bytes())
+        for stale in sorted(path.name for path in target.glob("*.json") if path.name not in names):
+            (target / stale).unlink()
+            print(f"removed {stale}")
+        print(f"{len(names)} files copied to {target}: commit and push there")
         return 0
     if args[:1] == ["from-xml"] and len(args) == 4:
         PACKS.mkdir(exist_ok=True)

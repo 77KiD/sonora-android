@@ -626,9 +626,108 @@ final class MediaServer {
         String machine=plex(c,"/","").optString("machineIdentifier");if(machine.isEmpty())throw new java.io.IOException("no_machine");
         return "server://"+machine+"/com.plexapp.plugins.library/library/metadata/"+plexKey(track);
     }
+    // ---- Tidal's playlists --------------------------------------------------------------------------
+    /**
+     * One call about a playlist on Tidal, answered with what it said and the ETag it named. A write carries the
+     * ETag the playlist was last read with, which Tidal wants back before it changes anything; a playlist that
+     * changed since answers 412, which is told apart here as "stale".
+     */
+    private static String[] tidalCall(Context context,String method,String url,String form,String document,String etag)throws Exception{
+        String refusedToken=null;
+        while(true){
+            JSONObject c=need(context,"tidal");String token=tidalToken(context,refusedToken);
+            HttpURLConnection connection=(HttpURLConnection)URI.create(url+(url.indexOf('?')<0?"?":"&")+"countryCode="+enc(c.optString("country","US"))).toURL().openConnection();
+            connection.setConnectTimeout(12000);connection.setReadTimeout(30000);
+            try{
+                connection.setRequestMethod(method);
+                connection.setRequestProperty("Authorization","Bearer "+token);connection.setRequestProperty("x-tidal-client-version",TIDAL_VERSION);
+                if(document==null)connection.setRequestProperty("Accept","application/json");
+                if(etag!=null)connection.setRequestProperty("If-None-Match",etag);
+                String body=form!=null?form:document;
+                if(body!=null||method.equals("POST")){
+                    connection.setDoOutput(true);connection.setRequestProperty("Content-Type",document!=null?"application/vnd.api+json":"application/x-www-form-urlencoded");
+                    byte[] bytes=(body==null?"":body).getBytes(StandardCharsets.UTF_8);connection.setFixedLengthStreamingMode(bytes.length);
+                    try(var out=connection.getOutputStream()){out.write(bytes);}
+                }
+                int code=connection.getResponseCode();String tag=connection.getHeaderField("ETag");ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                try(InputStream stream=code>=400?connection.getErrorStream():connection.getInputStream()){
+                    byte[] buffer=new byte[16384];int n;
+                    while(stream!=null&&(n=stream.read(buffer))!=-1){if(bytes.size()+n>8*1024*1024)throw new java.io.IOException("response too large");bytes.write(buffer,0,n);}
+                }
+                if(code<400)return new String[]{bytes.toString("UTF-8"),tag==null?"":tag};
+                // A refusal renews the token once, as a read does.
+                if(code==401&&refusedToken==null){refusedToken=token;continue;}
+                if(code==412)throw new java.io.IOException("stale");
+                throw new java.io.IOException(code==401||code==403?"rejected":"HTTP "+code);
+            }finally{connection.disconnect();}
+        }
+    }
+    private interface TidalWrite{void run()throws Exception;}
+    /**
+     * Runs one write to a playlist, again after a growing wait while Tidal finds the playlist stale: changed in
+     * between, made a moment ago, or written to a moment ago, since for a little while after a change Tidal's
+     * reads all answer from before it. Each run reads the playlist afresh. The last run's failure is the edit's.
+     */
+    private static void tidalEdit(TidalWrite write)throws Exception{
+        for(int attempt=1;;attempt++){
+            try{write.run();return;}
+            catch(java.io.IOException e){if(attempt>=3||!"stale".equals(e.getMessage()))throw e;Thread.sleep(1000L*attempt);}
+        }
+    }
+    /** The playlist as it stands, with the ETag every write to it has to carry. A playlist made a moment ago can be missing for a moment, so a failed read counts as stale; only a refused sign-in is told as it is. */
+    private static String[] tidalPlaylist(Context context,String id)throws Exception{
+        String[] answer;
+        try{answer=tidalCall(context,"GET",TIDAL_API+"/playlists/"+enc(id),null,null,null);}
+        catch(java.io.IOException e){if("rejected".equals(e.getMessage()))throw e;throw new java.io.IOException("stale");}
+        if(answer[1].isEmpty())throw new java.io.IOException("no_etag");
+        return answer;
+    }
+    private static String tidalCreate(Context context,String name)throws Exception{
+        String id=new JSONObject(tidalCall(context,"POST",TIDAL_API+"/users/"+enc(need(context,"tidal").getString("user_id"))+"/playlists","title="+enc(name)+"&description=",null,null)[0]).optString("uuid");
+        if(id.isEmpty())throw new java.io.IOException("not_made");
+        return id;
+    }
+    /** Puts a song in a playlist. One it already holds is left as it is, as on the other services. */
+    private static void tidalAdd(Context context,String id,String song)throws Exception{
+        String form="trackIds="+enc(song)+"&onDupes=SKIP&onArtifactNotFound=SKIP";
+        tidalEdit(()->tidalCall(context,"POST",TIDAL_API+"/playlists/"+enc(id)+"/items",form,null,tidalPlaylist(context,id)[1]));
+    }
+    /**
+     * Takes every copy of a song out of a playlist, naming each by the id of its row rather than its place, as the
+     * desktop does: Tidal applies a change a moment after answering for it, so a place read just after an edit can
+     * name whatever song has moved into it. A song the listing does not show is taken for a stale listing.
+     */
+    private static void tidalRemove(Context context,String id,String song)throws Exception{
+        tidalEdit(()->{
+            JSONArray data=new JSONArray();
+            for(int start=0;start<MOST;start+=100){
+                JSONArray items=tidal(context,"/playlists/"+enc(id)+"/items","&limit=100&offset="+start).optJSONArray("items");
+                for(int i=0;items!=null&&i<items.length();i++){
+                    JSONObject row=items.optJSONObject(i),o=row==null?null:row.optJSONObject("item");if(o==null)o=row;
+                    if(o!=null&&song.equals(String.valueOf(o.optLong("id")))&&!o.optString("itemUuid").isEmpty())
+                        data.put(new JSONObject().put("id",song).put("type","tracks").put("meta",new JSONObject().put("itemId",o.optString("itemUuid"))));
+                }
+                if(items==null||items.length()<100)break;
+            }
+            if(data.length()==0)throw new java.io.IOException("stale");
+            tidalCall(context,"DELETE","https://openapi.tidal.com/v2/playlists/"+enc(id)+"/relationships/items",null,new JSONObject().put("data",data).toString(),null);
+        });
+    }
+    /** Sends the playlist's description back beside the new title, since Tidal may clear a description an edit leaves out. */
+    private static void tidalRename(Context context,String id,String name)throws Exception{
+        tidalEdit(()->{
+            String[] now=tidalPlaylist(context,id);JSONObject o=new JSONObject(now[0]);String about=o.isNull("description")?"":o.optString("description");
+            tidalCall(context,"POST",TIDAL_API+"/playlists/"+enc(id),"title="+enc(name)+"&description="+enc(about),null,now[1]);
+        });
+    }
+    private static void tidalDelete(Context context,String id)throws Exception{
+        tidalEdit(()->tidalCall(context,"DELETE",TIDAL_API+"/playlists/"+enc(id),null,null,tidalPlaylist(context,id)[1]));
+    }
     static JSONObject createPlaylist(Context context,String kind,String name,Track first)throws Exception{
+        if(WebAccount.is(kind))return WebMusic.createPlaylist(context,kind,name,first);
         JSONObject c=need(context,kind);String id="";
         switch(kind){
+            case "tidal":{id=tidalCreate(context,name);if(first!=null)tidalAdd(context,id,first.id);break;}
             case "subsonic":{
                 JSONObject made=subsonic(c,"createPlaylist","&name="+enc(name)+(first==null?"":"&songId="+enc(first.id))).optJSONObject("playlist");id=made==null?"":made.optString("id");
                 // An older server makes the playlist and says nothing of it: it is looked for by its name.
@@ -653,8 +752,10 @@ final class MediaServer {
         return new JSONObject().put("id",id).put("title",name).put("source",kind).put("owner","").put("artwork","");
     }
     static void playlistAdd(Context context,String kind,String id,Track track)throws Exception{
+        if(WebAccount.is(kind)){WebMusic.playlistAdd(context,kind,id,track);return;}
         JSONObject c=need(context,kind);
         switch(kind){
+            case "tidal":tidalAdd(context,id,track.id);break;
             case "subsonic":subsonic(c,"updatePlaylist","&playlistId="+enc(id)+"&songIdToAdd="+enc(track.id));break;
             case "jellyfin":send("POST",c.getString("url")+"/Playlists/"+enc(id)+"/Items?Ids="+enc(track.id)+"&UserId="+c.getString("user_id"),null,jellyfinHeaders(c));break;
             case "plex":send("PUT",plexUrl(c,"/playlists/"+enc(id)+"/items?uri="+enc(plexItem(c,track))),null,plexHeaders(c));break;
@@ -663,8 +764,10 @@ final class MediaServer {
     }
     /** Takes a song out of a playlist: the first place it holds in it, found by reading the playlist as it stands now. */
     static void playlistRemove(Context context,String kind,String id,Track track)throws Exception{
+        if(WebAccount.is(kind)){WebMusic.playlistRemove(context,kind,id,track);return;}
         JSONObject c=need(context,kind);
         switch(kind){
+            case "tidal":tidalRemove(context,id,track.id);return;
             case "subsonic":{
                 JSONObject list=subsonic(c,"getPlaylist","&id="+enc(id)).optJSONObject("playlist");JSONArray rows=list==null?null:list.optJSONArray("entry");
                 for(int i=0;rows!=null&&i<rows.length();i++)if(track.id.equals(rows.optJSONObject(i).optString("id"))){subsonic(c,"updatePlaylist","&playlistId="+enc(id)+"&songIndexToRemove="+i);return;}
@@ -687,8 +790,10 @@ final class MediaServer {
         throw new java.io.IOException("not_in_playlist");
     }
     static void playlistRename(Context context,String kind,String id,String name)throws Exception{
+        if(WebAccount.is(kind)){WebMusic.playlistRename(context,kind,id,name);return;}
         JSONObject c=need(context,kind);
         switch(kind){
+            case "tidal":tidalRename(context,id,name);break;
             case "subsonic":subsonic(c,"updatePlaylist","&playlistId="+enc(id)+"&name="+enc(name));break;
             // Jellyfin 10.9 and later; an older server answers that it knows no such call.
             case "jellyfin":send("POST",c.getString("url")+"/Playlists/"+enc(id),new JSONObject().put("Name",name).toString(),jellyfinHeaders(c));break;
@@ -697,8 +802,10 @@ final class MediaServer {
         }
     }
     static void playlistDelete(Context context,String kind,String id)throws Exception{
+        if(WebAccount.is(kind)){WebMusic.playlistDelete(context,kind,id);return;}
         JSONObject c=need(context,kind);
         switch(kind){
+            case "tidal":tidalDelete(context,id);break;
             case "subsonic":subsonic(c,"deletePlaylist","&id="+enc(id));break;
             case "jellyfin":send("DELETE",c.getString("url")+"/Items/"+enc(id),null,jellyfinHeaders(c));break;
             case "plex":send("DELETE",plexUrl(c,"/playlists/"+enc(id)),null,plexHeaders(c));break;

@@ -259,9 +259,6 @@
     <string name="cache_clear">Clear audio cache</string>
     <string name="cache_clear_detail">Removes the kept audio of played songs. Downloaded songs stay.</string>
     <string name="cache_cleared">Cache cleared.</string>
-    <string name="subscriptions">Subscriptions</string>
-    <string name="subscriptions_sign_in">Sign in to YouTube Music to see the artists you follow.</string>
-    <string name="subscriptions_empty">You do not follow any artist on YouTube Music yet.</string>
     <string name="explore_moods">Moods and moments</string>
     <string name="explore_genres">Genres</string>
     <string name="comments">Comments</string>
@@ -304,6 +301,8 @@
     <string name="avatar_file">Choose a file</string>
     <string name="avatar_remove">Remove the picture</string>
     <string name="avatar_failed">That picture could not be used.</string>
+    <string name="artist_followed">Subscribed</string>
+    <string name="artist_library_songs">Songs in your library</string>
     <string name="quality_hires">Hi-Res (Tidal only)</string>
     <string name="quality_lossless">Lossless</string>
     <string name="quality_high">High</string>

@@ -8,11 +8,11 @@
 
 | 來源 | 登入方式 | 播放方式 | 收藏寫回 | 播放清單編輯 | 下載 |
 |---|---|---|---|---|---|
-| YouTube Music | App 內的 Google 網站 | 純音訊，或影片（WebView） | 可（按讚） | 否 | 可 |
+| YouTube Music | App 內的 Google 網站 | 純音訊，或影片（WebView） | 可（按讚） | 可 | 可 |
 | Spotify | 自己的 Client ID，見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md) | 手機上的 Spotify App（App Remote） | 可 | 可 | 否 |
-| TIDAL | 裝置代碼登入 | 單一 FLAC／AAC 檔，或 Hi-Res 的 DASH 分段 | 可 | 否 | 否 |
-| Apple Music | App 內的 Apple 網站 | 完整歌曲經手機本身的 Widevine；不可用時播 30 秒試聽 | 可 | 否 | 否 |
-| Deezer | App 內的 Deezer 網站 | 只有服務提供的 30 秒試聽 | 可 | 否 | 否 |
+| TIDAL | 裝置代碼登入 | 單一 FLAC／AAC 檔，或 Hi-Res 的 DASH 分段 | 可 | 可 | 否 |
+| Apple Music | App 內的 Apple 網站 | 完整歌曲經手機本身的 Widevine；不可用時播 30 秒試聽 | 可 | 可 | 否 |
+| Deezer | App 內的 Deezer 網站 | 只有服務提供的 30 秒試聽 | 可 | 可 | 否 |
 | Jellyfin／Plex／Subsonic | 自己伺服器的帳號（Plex 另可用 PIN） | 原始檔或轉碼 | 可 | 可 | 可 |
 | 本機音樂 | 無 | 檔案 | 不適用 | 可（含 M3U 匯入匯出） | 不適用 |
 | 網路電台 | 無 | 串流 | 不適用 | 不適用 | 否 |
@@ -22,6 +22,7 @@
 - **Deezer 完整歌曲**與 **Spotify 音訊**都受保護，本 App 不解密，也不保存。Deezer 因此只有試聽，Spotify 一律交給官方 App 播放。
 - 播放的若是試聽片段，播放列會標示「試聽片段」。
 - 下載只限 YouTube 與自己的伺服器。
+- 播放清單編輯是建立、改名、刪除，以及加入或移除歌曲；只有自己建立的清單能改，別人的清單會被服務拒絕。
 - Google Cast 只投放自己伺服器的歌曲與網路電台。
 - 等化器需要 Android 9 以上；App 本身最低 Android 8.0。
 - 交叉淡化與音量正規化只在部分來源有作用。
@@ -30,7 +31,9 @@
 
 背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora 連結並接續播放。
 
-介面語言與電腦版相同，共 21 種，字詞依電腦版的語言包；在「設定 → 語言」切換，預設跟隨手機。App 只內建繁中、簡中、英、日、韓、西 6 種，其餘 15 種是語言包，放在 [languages/](languages/)，在「設定 → 語言 → 更多語言…」從 GitHub 下載需要的那一種，App 本身不會變大。
+介面語言與電腦版相同，共 21 種，字詞依電腦版的語言包；在「設定 → 語言」切換，預設跟隨手機。App 只內建繁中、簡中、英、日、韓、西 6 種，其餘 15 種是語言包，原稿放在 [languages/](languages/)，發佈在公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)；在「設定 → 語言 → 更多語言…」從那裡下載需要的那一種，App 本身不會變大。
+
+「藝人」頁列出目前播放來源的所有藝人；來源是所有音樂或 YouTube Music 時，也包含帳號在 YouTube Music 訂閱的藝人。各頁面往下拉可以重新讀取：媒體庫的頁面會再同步目前來源，首頁會重新讀取各服務的推薦。
 
 串流中途斷線時會自動再要一次並從中斷處接續，仍失敗才顯示錯誤。收藏與「已聽完」因網路問題沒能告知服務時會先保留，之後再補送。
 

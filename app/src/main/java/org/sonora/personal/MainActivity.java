@@ -147,15 +147,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
         scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{View inside=scroll.getChildAt(0);if(more!=null&&inside!=null&&inside.getHeight()-y-scroll.getHeight()<scroll.getHeight()*2)more.run();if(tableWindow!=null)tableWindow.run();});
         rows=vertical();rows.setPadding(dp(16),dp(4),dp(16),dp(24));scroll.addView(rows);
+        refresh=new PullRefresh(this);refresh.setColorSchemeColors(PRIMARY);refresh.setProgressBackgroundColorSchemeColor(CARD);refresh.setOnRefreshListener(this::refreshPage);
+        refresh.addView(scroll,new ViewGroup.LayoutParams(-1,-1));
         if(!landscape){
-            root.addView(subtitle);root.addView(videoPanel);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            root.addView(subtitle);root.addView(videoPanel);root.addView(refresh,new LinearLayout.LayoutParams(-1,0,1));
             createSearchBox();createPlayer();
         }else{
             LinearLayout body=horizontal();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
             sideMenu=vertical();sideMenu.setPadding(dp(8),dp(8),dp(8),dp(12));
             sideScroll=new ScrollView(this);sideScroll.setFillViewport(true);sideScroll.setBackgroundColor(SIDEBAR);sideScroll.setVerticalScrollBarEnabled(false);sideScroll.addView(sideMenu);
             body.addView(sideScroll,new LinearLayout.LayoutParams(dp(SIDE_WIDTH),-1));
-            pageColumn=vertical();pageColumn.addView(subtitle);pageColumn.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            pageColumn=vertical();pageColumn.addView(subtitle);pageColumn.addView(refresh,new LinearLayout.LayoutParams(-1,0,1));
             body.addView(pageColumn,new LinearLayout.LayoutParams(0,-1,1));
             // The queue panel: what plays now and next, with the YouTube picture on top while a video plays.
             queuePanel=vertical();queuePanel.setBackgroundColor(BG);
@@ -304,6 +306,41 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     // ---- Pages ---------------------------------------------------------------------------------
     /** Whether each account was signed in when the page was last drawn. */
     private boolean drawnSpotify,drawnYouTube;
+    private PullRefresh refresh;
+    /** The page pulled down: what it shows is read again from where it came, and the mark turns until that is done. */
+    private void refreshPage(){
+        long began=System.currentTimeMillis();android.util.Log.i("Sonora","page "+page+" pulled down, read again");
+        switch(page){
+            case "home"->{
+                // Each service's own home page is asked for again the next time the page is drawn, which is now.
+                homeAgain.addAll(Arrays.asList("youtube","spotify","applemusic"));
+                homeFailed.clear();homeFailedAt.clear();showRows();
+            }
+            case "songs","albums","artists","playlists","favorites","history"->{if(page.equals("artists"))subscribedAsked=false;syncShown();showRows();}
+            case "detail"->{if(shownList!=null){detailReplace=true;loadPlaylist(shownList);}}
+            case "search"->{if(results.isEmpty())showRows();else search();}
+            case "radio"->{radioAsked=false;showRows();}
+            default->showRows();
+        }
+        Runnable[] watch={null};
+        watch[0]=()->{
+            if(!alive||refresh==null)return;
+            long spent=System.currentTimeMillis()-began;
+            boolean busy=youtubeBusy||spotifyBusy||!serverBusy.isEmpty()||!homeLoading.isEmpty()||subscribing;
+            if(spent<700||busy&&spent<20000)main.postDelayed(watch[0],250);
+            else{refresh.setRefreshing(false);android.util.Log.i("Sonora","read again in "+spent+"ms"+(busy?", still reading":""));}
+        };
+        main.postDelayed(watch[0],250);
+    }
+    /** Reads again the library of each service whose music is shown. The phone's own songs are looked for again only when they alone are shown. */
+    private void syncShown(){
+        boolean all=source.equals("all");
+        if(all||source.equals("youtube"))syncYouTube();
+        if(all||source.equals("spotify"))syncSpotify();
+        for(String kind:MediaServer.KINDS)if(all||source.equals(kind))syncServer(kind);
+        String permission=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE;
+        if(source.equals("local")&&checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED)scan();
+    }
     private void showRows(){
         long began=System.nanoTime();drawRows();long took=(System.nanoTime()-began)/1000000;
         // A page is drawn whole each time; one that takes long enough to be felt says so.
@@ -312,6 +349,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void drawRows(){
         if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;exploreHolder=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
+        // Settings and the accounts have nothing to read again, and their sliders are dragged up and down.
+        if(refresh!=null)refresh.setEnabled(!page.equals("settings")&&!page.equals("accounts"));
         switch(page){
             case "home"->homePage();
             case "search","explore"->{page="search";pageTitle(R.string.search);rows.addView(searchBox);if(results.isEmpty()){browse();exploreShelves();}else table(filtered(results));}
@@ -324,7 +363,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "settings"->settingsPage();
             case "radio"->radioPage();
             case "downloads"->downloadsPage();
-            case "subscriptions"->subscriptionsPage();
+            case "subscriptions"->{page="artists";artistsPage();}
             case "genre"->genrePage();
             case "accounts"->accountsPage();
             case "detail"->{List<Track> t=filtered(results);collectionHeader(detailCover,detailArtwork,detailKind,detailTitle,results.isEmpty()&&!detailMeta.isEmpty()?detailMeta:meta(t,detailMeta),t,"music");if(detailAlbums.length()>0)albumStrip();if(!t.isEmpty())table(t);}
@@ -502,6 +541,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private final Set<String> homeLoading=new HashSet<>(),homeFailed=new HashSet<>(),homeGuest=new HashSet<>();
     /** When a home page last failed to load: it is not asked for again at every redraw, only after a while. */
     private final Map<String,Long> homeFailedAt=new HashMap<>();
+    /** The services whose home page was asked to be read again, by pulling the page down, and has not been yet. */
+    private final Set<String> homeAgain=new HashSet<>();
     /** Draws the service's home page; false when there is none to draw and the library's own page shows. */
     private boolean providerHome(String provider){
         if(provider.equals("spotify")&&!account.ready)return false;
@@ -534,7 +575,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(was!=null&&was.optJSONArray("sections")!=null){homeFeeds.put(provider,was);homeRead.put(provider,kept.optLong("at"));if(kept.optBoolean("guest"))homeGuest.add(provider);}
         }catch(Exception none){}
         JSONObject feed=homeFeeds.get(provider);Long read=homeRead.get(provider);
-        boolean old=read==null||System.currentTimeMillis()-read>30*60*1000L;
+        boolean old=homeAgain.remove(provider)||read==null||System.currentTimeMillis()-read>30*60*1000L;
         // A page read before the YouTube account was back is a guest's page: it is read again as the account's.
         boolean apple=provider.equals("applemusic"),signed=spotify||apple||youtube.ready;if(!spotify&&feed!=null&&signed&&homeGuest.contains(provider))old=true;
         Long failed=homeFailedAt.get(provider);boolean wait=failed!=null&&System.currentTimeMillis()-failed<60_000;
@@ -767,15 +808,44 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             View c=card(artwork(first),first.album,firstArtist(first),false,()->openDetail(getString(R.string.album_label),first.album,firstArtist(first),first,"",tracks));
             JSONObject pin=pinFor("album",entry.getKey(),first.album,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});return c;},columns(2,150));
     }
+    /**
+     * Every artist of the music shown: the ones its songs name and, where YouTube Music is among the services
+     * shown, the ones its account follows. A followed artist opens on their own YouTube Music page, the others on
+     * the songs kept of them.
+     */
+    @SuppressWarnings("unchecked")
     private void artistsPage(){
         pageTitle(R.string.artists);
         TreeMap<String,List<Track>> groups=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for(Track t:filtered(library.all())){String a=firstArtist(t);if(!a.isEmpty())groups.computeIfAbsent(a,k->new ArrayList<>()).add(t);}
-        if(groups.isEmpty()){empty(R.string.artists_empty);return;}
-        List<Map.Entry<String,List<Track>>> entries=new ArrayList<>(groups.entrySet());
-        grid(entries.size(),i->{var entry=entries.get(i);List<Track> tracks=entry.getValue();String name=entry.getKey();
-            View c=card(artwork(tracks.get(0)),name,getString(R.string.song_count,tracks.size()),true,()->openDetail(getString(R.string.artist_label),name,"",tracks.get(0),"",tracks));
-            JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});return c;},columns(3,115));
+        boolean follows=youtube.ready&&(source.equals("all")||source.equals("youtube"));
+        TreeMap<String,JSONObject> followed=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if(follows&&subscribed!=null)for(int i=0;i<subscribed.length();i++){JSONObject o=subscribed.optJSONObject(i);if(o!=null&&!o.optString("name").trim().isEmpty())followed.putIfAbsent(o.optString("name").trim(),o);}
+        if(follows)askSubscribed();
+        // One card for each name: {name, the songs kept of them or null, how YouTube Music describes them or null}.
+        List<Object[]> entries=new ArrayList<>();
+        for(var group:groups.entrySet())entries.add(new Object[]{group.getKey(),group.getValue(),followed.remove(group.getKey())});
+        for(var only:followed.entrySet())entries.add(new Object[]{only.getKey(),null,only.getValue()});
+        entries.sort((a,b)->String.CASE_INSENSITIVE_ORDER.compare((String)a[0],(String)b[0]));
+        if(entries.isEmpty()){if(follows&&subscribed==null&&!subscribedFailed)pageNote(R.string.loading);else empty(R.string.artists_empty);return;}
+        grid(entries.size(),i->{
+            Object[] entry=entries.get(i);String name=(String)entry[0];List<Track> tracks=(List<Track>)entry[1];JSONObject follow=(JSONObject)entry[2];
+            String address=follow==null?"":follow.optString("artwork"),count=tracks==null?"":getString(R.string.song_count,tracks.size());
+            ImageView art;
+            if(follow==null)art=artwork(tracks.get(0));else{art=placeholder("artist");if(!address.isEmpty())Artwork.url(this,art,address,io);}
+            String detail=follow==null?count:tracks!=null?count+" · "+getString(R.string.artist_followed):follow.optString("detail").isEmpty()?getString(R.string.artist_followed):follow.optString("detail");
+            Runnable songs=tracks==null?null:()->openDetail(getString(R.string.artist_label),name,"",tracks.get(0),"",tracks);
+            View c=card(art,name,detail,true,follow==null?songs:()->openArtist(follow.optString("id"),follow.optString("name"),address));
+            // Only an artist with songs kept can be pinned, since a pin opens on those songs.
+            if(tracks!=null){JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{if(follow!=null)artistMenu(v,pin,songs);else pinMenu(v,pin);return true;});}
+            return c;},columns(3,115));
+    }
+    /** For an artist who is both followed and in the library: the pin, and the way to the songs kept of them, since a tap opens their own page. */
+    private void artistMenu(View anchor,JSONObject pin,Runnable songs){
+        PopupMenu popup=new PopupMenu(themed(),anchor);
+        popup.getMenu().add(0,1,0,pinned(pin.optString("kind"),pin.optString("key"))?R.string.unpin:R.string.pin);
+        popup.getMenu().add(0,2,0,R.string.artist_library_songs);
+        popup.setOnMenuItemClickListener(item->{if(item.getItemId()==2)songs.run();else togglePin(pin);return true;});popup.show();
     }
     private void playlistsPage(){
         pageTitle(R.string.playlists);
@@ -814,7 +884,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private String accountsReturn="home";
     private void open(String next){
         if(next.equals("radio"))radioAsked=false;
-        if(next.equals("subscriptions"))subscribedAsked=false;
+        if(next.equals("artists")||next.equals("subscriptions"))subscribedAsked=false;
         if(next.equals("accounts")&&!page.equals("accounts"))accountsReturn=page.equals("detail")?returnPage:page;
         if(REMEMBERED.contains(next))getSharedPreferences("view",0).edit().putString("last_page",next).apply();
         if(!next.equals("detail"))detailStack.clear();detailReplace=false;
@@ -962,29 +1032,25 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         try{startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,words),getString(R.string.share)));}catch(Exception e){toast(R.string.open_link_failed);}
     }
     // ---- YouTube: followed artists, moods and genres, comments ---------------------------------------
-    private JSONArray subscribed;private boolean subscribedAsked,subscribedFailed;
+    private JSONArray subscribed;private boolean subscribedAsked,subscribedFailed,subscribing;
     private JSONObject genres;private boolean genresAsked,genresFailed;
     private String genreTitle="";private JSONArray genreShelves;private boolean genreFailed;private int genreAsked;
     private void pageNote(int message){TextView t=text(getString(message),13,MUTED);t.setLineSpacing(0,1.2f);t.setPadding(dp(2),dp(18),dp(2),dp(18));rows.addView(t);}
-    /** The artists the YouTube Music account follows, each opening on its own page. */
-    private void subscriptionsPage(){
-        pageTitle(R.string.subscriptions);
-        if(!youtube.ready){pageNote(R.string.subscriptions_sign_in);return;}
-        JSONArray all=subscribed;
-        if(all==null)pageNote(subscribedFailed?R.string.network_error:R.string.loading);
-        else if(all.length()==0)pageNote(R.string.subscriptions_empty);
-        else grid(all.length(),i->{
-            JSONObject o=all.optJSONObject(i);ImageView art=placeholder("artist");String address=o.optString("artwork");if(!address.isEmpty())Artwork.url(this,art,address,io);
-            return card(art,o.optString("name"),o.optString("detail"),true,()->openArtist(o.optString("id"),o.optString("name"),address));},columns(3,115));
-        // Asked for once each time the page is opened, so someone followed since shows up.
-        if(!subscribedAsked){
-            subscribedAsked=true;
-            io.execute(()->{
-                JSONArray found=null;try{found=youtube.subscriptions();}catch(Exception e){android.util.Log.w("Sonora","youtube subscriptions "+why(e));}
-                JSONArray got=found;
-                main.post(()->{if(!alive)return;if(got!=null)subscribed=got;subscribedFailed=got==null;if(page.equals("subscriptions"))showRows();});
+    /** Asks YouTube Music whom the account follows, once each time the artists are opened, so someone followed since shows up. */
+    private void askSubscribed(){
+        if(subscribedAsked)return;
+        subscribedAsked=true;subscribing=true;
+        io.execute(()->{
+            JSONArray found=null;try{found=youtube.subscriptions();}catch(Exception e){android.util.Log.w("Sonora","youtube subscriptions "+why(e));}
+            JSONArray got=found;
+            main.post(()->{
+                subscribing=false;if(!alive)return;
+                // The same answer changes nothing on screen, so the page is not drawn again.
+                boolean same=got!=null&&subscribed!=null&&subscribed.toString().equals(got.toString());
+                if(got!=null)subscribed=got;subscribedFailed=got==null;
+                if(page.equals("artists")&&!same){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
             });
-        }
+        });
     }
     /** An artist's own page on YouTube Music: the best known songs, and the albums in a row above them. */
     private void openArtist(String id,String name,String artwork){
@@ -1779,13 +1845,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             .setNegativeButton(R.string.cancel,null).show();
     }
     /** The packs published on GitHub: an installed one is marked ✓, one with a newer version on GitHub ↻. */
+    private boolean languagesAsked;
     private void moreLanguages(){
+        // The list can take a few seconds to come: the page says it is on its way, and a second tap asks for nothing more.
+        if(languagesAsked)return;
+        languagesAsked=true;notice(getString(R.string.loading));
         io.execute(()->{
             List<Languages.Pack> packs;
             try{packs=Languages.available();}
-            catch(Exception e){android.util.Log.w("Sonora","language list failed: "+e);main.post(()->{if(!isDestroyed())toast(R.string.language_list_failed);});return;}
+            catch(Exception e){android.util.Log.w("Sonora","language list failed: "+e);main.post(()->{languagesAsked=false;if(!isDestroyed()){notice("");toast(R.string.language_list_failed);}});return;}
             main.post(()->{
+                languagesAsked=false;
                 if(isFinishing()||isDestroyed())return;
+                notice("");
                 String[] names=new String[packs.size()];
                 for(int i=0;i<names.length;i++){
                     Languages.Pack pack=packs.get(i);boolean have=Languages.isInstalled(this,pack.tag);
@@ -1810,14 +1882,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             main.post(()->{
                 if(isDestroyed())return;
                 // a newer copy of the language on screen shows at once; a new language is switched to
-                if(pack.tag.equalsIgnoreCase(language())||pack.tag.equalsIgnoreCase(Languages.tagFor(this,getResources().getConfiguration().getLocales())))recreate();
+                if(pack.tag.equalsIgnoreCase(language())||pack.tag.equalsIgnoreCase(Languages.tagFor(this,Languages.wanted(this,getResources().getConfiguration()))))recreate();
                 else setLanguage(pack.tag);
             });
         });
     }
     /** A pack removed while it is the language chosen sends Sonora back to the phone's own. */
     private void removeLanguage(String tag){
-        boolean showing=tag.equalsIgnoreCase(Languages.tagFor(this,getResources().getConfiguration().getLocales()));
+        boolean showing=tag.equalsIgnoreCase(Languages.tagFor(this,Languages.wanted(this,getResources().getConfiguration())));
         Languages.remove(this,tag);
         if(tag.equalsIgnoreCase(language()))setLanguage("");
         else if(showing)recreate();
@@ -2883,7 +2955,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         navItem(menu,"queue",R.string.playlists,"playlists",close);
         navItem(menu,"play",R.string.radio,"radio",close);
         navItem(menu,"download",R.string.downloads,"downloads",close);
-        navItem(menu,"artist",R.string.subscriptions,"subscriptions",close);
         navLabel(menu,R.string.pinned);
         List<JSONObject> pins=pins();
         if(pins.isEmpty()){TextView hint=text(getString(R.string.pin_hint),12,MUTED);hint.setLineSpacing(0,1.2f);hint.setPadding(dp(10),dp(2),dp(10),dp(6));menu.addView(hint);}

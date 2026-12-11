@@ -43,6 +43,11 @@ final class YouTubeAccount {
         long session=live;if(session==0)throw new java.io.IOException("unreachable");
         NativeBridge.INSTANCE.call("yt_rate",new JSONObject().put("session",session).put("id",id).put("liked",liked));
     }
+    /** A change to one of the account's own playlists: "create", "rename", "delete", "add" or "remove". */
+    static JSONObject playlistEdit(String what,JSONObject data)throws Exception{
+        long session=live;if(session==0)throw new java.io.IOException("unreachable");
+        return NativeBridge.INSTANCE.call("yt_playlist_edit",data.put("session",session).put("what",what));
+    }
     void logout(){ready=false;live=0;close(session);session=0;store.clear();kept=false;}
     String name(){return profileName;}
     static String cookie(String header,String key){for(String part:header.split(";")){String[] pair=part.trim().split("=",2);if(pair.length==2&&pair[0].equals(key))return pair[1];}return "";}

@@ -478,19 +478,21 @@ final class WebMusic {
             return new JSONObject(got.text);
         }
     }
-    /** A change to the account, sent once: a write is never repeated on its own. Neither answer has a body. */
-    private static void appleWrite(Context context,String method,String path)throws Exception{
+    private static void appleWrite(Context context,String method,String path)throws Exception{appleWrite(context,method,path,null);}
+    /** A change to the account, sent once: a write is never repeated on its own. Answers what Apple said, which for most changes is nothing. */
+    private static String appleWrite(Context context,String method,String path,String body)throws Exception{
         for(int attempt=0;;attempt++){
             String[] tokens=appleTokens(context);String token=tokens[0],account=tokens[1];
             Map<String,String> headers=new HashMap<>();headers.put("Authorization","Bearer "+token);headers.put("Music-User-Token",account);
             headers.put("Origin",APPLE_PAGE);headers.put("Referer",APPLE_PAGE+"/");headers.put("User-Agent",SAFARI);headers.put("Accept","application/json");
-            Answer got=call(method,APPLE_API+path,null,headers);
+            if(body!=null)headers.put("Content-Type","application/json");
+            Answer got=call(method,APPLE_API+path,body,headers);
             // A public token Apple has stopped taking is read off the page again, once.
             if(got.code==401&&attempt==0){synchronized(APPLE){if(token.equals(bearer))bearer=null;}continue;}
             if(got.code==401||got.code==403)throw new IOException("rejected");
             if(got.code==404)throw new IOException("missing");
             if(got.code>=400)throw new IOException("HTTP "+got.code);
-            return;
+            return got.text==null?"":got.text;
         }
     }
     /**
@@ -503,6 +505,72 @@ final class WebMusic {
         boolean own=mine(track.id);
         if(on&&!own)appleWrite(context,"POST","/me/library?"+enc("ids[songs]")+"="+enc(track.id));
         appleWrite(context,on?"POST":"DELETE","/me/favorites?"+enc(own?"ids[library-songs]":"ids[songs]")+"="+enc(track.id));
+    }
+    // ---- Playlists of the account, changed as the desktop changes them -------------------------------
+    /** A Deezer call whose results may be a bare id rather than an object. */
+    private static Object gatewayAny(Context context,String method,JSONObject body)throws Exception{
+        synchronized(DEEZER){
+            if(form.isEmpty())open(context);
+            try{return gatewayRaw(context,method,form,body);}
+            catch(IOException first){if(!"refused".equals(first.getMessage()))throw first;refresh(context);return gatewayRaw(context,method,form,body);}
+        }
+    }
+    private static JSONArray deezerRows(Track track){return new JSONArray().put(new JSONArray().put(track.id).put(0));}
+    private static JSONObject appleRef(Track track)throws Exception{return new JSONObject().put("id",track.id).put("type",mine(track.id)?"library-songs":"songs");}
+    /** A new playlist holding `first`, made in one request so nothing has to be added to a playlist a moment old. */
+    static JSONObject createPlaylist(Context context,String kind,String name,Track first)throws Exception{
+        String id="";
+        if(kind.equals("deezer")){
+            Object made=gatewayAny(context,"playlist.create",new JSONObject().put("title",name).put("status",0).put("description","").put("songs",first==null?new JSONArray():deezerRows(first)));
+            if(made instanceof JSONObject)id=first((JSONObject)made,"PLAYLIST_ID","id");else if(made instanceof String||made instanceof Number)id=String.valueOf(made);
+        }else{
+            JSONObject asked=new JSONObject().put("attributes",new JSONObject().put("name",name));
+            if(first!=null)asked.put("relationships",new JSONObject().put("tracks",new JSONObject().put("data",new JSONArray().put(appleRef(first)))));
+            Set<String> known=new HashSet<>();for(JSONObject before:Playlists.of(context,"applemusic"))known.add(before.optString("id"));
+            JSONObject row=null;try{row=appleFirst(new JSONObject(appleWrite(context,"POST","/me/library/playlists",asked.toString())));}catch(org.json.JSONException unreadable){}
+            if(row!=null)id=row.optString("id");
+            // Apple can answer a new playlist without naming it: it is then the one of that name the list did not hold before.
+            if(id.isEmpty()){
+                JSONArray now=applePlaylists(context);int matches=0;String found="";
+                for(int i=0;i<now.length();i++){JSONObject o=now.optJSONObject(i);if(o!=null&&name.equals(o.optString("title"))&&!known.contains(o.optString("id"))){found=o.optString("id");matches++;}}
+                if(matches==1)id=found;
+            }
+        }
+        if(id.isEmpty()||id.equals("0"))throw new IOException("not_made");
+        return new JSONObject().put("id",id).put("title",name).put("source",kind).put("owner","").put("artwork","");
+    }
+    static void playlistAdd(Context context,String kind,String id,Track track)throws Exception{
+        if(kind.equals("deezer")){gateway(context,"playlist.addSongs",new JSONObject().put("playlist_id",id).put("songs",deezerRows(track)));return;}
+        appleWrite(context,"POST","/me/library/playlists/"+enc(id)+"/tracks",new JSONObject().put("data",new JSONArray().put(appleRef(track))).toString());
+    }
+    /**
+     * Takes a song out of a playlist. Apple wants the playlist's own row id rather than the song's, so the playlist
+     * is read first to find which row carries the song; a row matches on its reporting id too, which is the id a
+     * song Apple delivered again is listed under.
+     */
+    static void playlistRemove(Context context,String kind,String id,Track track)throws Exception{
+        if(kind.equals("deezer")){gateway(context,"playlist.deleteSongs",new JSONObject().put("playlist_id",id).put("songs",deezerRows(track)));return;}
+        String row="";
+        for(int start=0;start<5000&&row.isEmpty();start+=100){
+            JSONObject page;
+            try{page=apple(context,"/me/library/playlists/"+enc(id)+"/tracks?limit=100&offset="+start);}catch(IOException e){if("missing".equals(e.getMessage()))break;throw e;}
+            JSONArray rows=page.optJSONArray("data");
+            for(int i=0;rows!=null&&i<rows.length()&&row.isEmpty();i++){
+                JSONObject o=rows.optJSONObject(i),a=o==null?null:o.optJSONObject("attributes"),params=a==null?null:a.optJSONObject("playParams");if(o==null)continue;
+                if(track.id.equals(o.optString("id"))||params!=null&&(track.id.equals(params.optString("catalogId"))||track.id.equals(params.optString("reportingId"))||track.id.equals(params.optString("id"))))row=o.optString("id");
+            }
+            if(rows==null||rows.length()==0||!page.has("next"))break;
+        }
+        if(row.isEmpty())throw new IOException("not_in_playlist");
+        appleWrite(context,"DELETE","/me/library/playlists/"+enc(id)+"/tracks?"+enc("ids[library-songs]")+"="+enc(row)+"&mode=all");
+    }
+    static void playlistRename(Context context,String kind,String id,String name)throws Exception{
+        if(kind.equals("deezer")){gateway(context,"playlist.update",new JSONObject().put("playlist_id",id).put("title",name));return;}
+        appleWrite(context,"PATCH","/me/library/playlists/"+enc(id),new JSONObject().put("attributes",new JSONObject().put("name",name)).toString());
+    }
+    static void playlistDelete(Context context,String kind,String id)throws Exception{
+        if(kind.equals("deezer")){gateway(context,"playlist.delete",new JSONObject().put("playlist_id",id));return;}
+        appleWrite(context,"DELETE","/me/library/playlists/"+enc(id));
     }
     private static JSONObject appleFirst(JSONObject answer){JSONArray data=answer.optJSONArray("data");return data==null?null:data.optJSONObject(0);}
     private static String storefront(Context context)throws Exception{

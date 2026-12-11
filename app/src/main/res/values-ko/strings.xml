@@ -249,9 +249,6 @@
     <string name="cache_clear">오디오 캐시 지우기</string>
     <string name="cache_clear_detail">재생한 곡의 보관된 오디오를 삭제합니다. 다운로드한 곡은 그대로 남습니다.</string>
     <string name="cache_cleared">캐시를 지웠습니다.</string>
-    <string name="subscriptions">구독한 아티스트</string>
-    <string name="subscriptions_sign_in">YouTube Music에 로그인하면 구독한 아티스트가 여기에 표시됩니다.</string>
-    <string name="subscriptions_empty">YouTube Music에서 아직 구독한 아티스트가 없습니다.</string>
     <string name="explore_moods">분위기 및 상황</string>
     <string name="explore_genres">장르</string>
     <string name="comments">댓글</string>
@@ -294,6 +291,8 @@
     <string name="avatar_file">파일에서 선택</string>
     <string name="avatar_remove">사진 제거</string>
     <string name="avatar_failed">이 사진은 사용할 수 없습니다.</string>
+    <string name="artist_followed">구독 중</string>
+    <string name="artist_library_songs">라이브러리의 노래</string>
     <string name="quality_hires">고해상도(Tidal 전용)</string>
     <string name="quality_lossless">무손실</string>
     <string name="quality_high">높음</string>

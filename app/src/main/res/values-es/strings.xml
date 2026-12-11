@@ -249,9 +249,6 @@
     <string name="cache_clear">Borrar caché de audio</string>
     <string name="cache_clear_detail">Quita el audio guardado de las canciones escuchadas. Las descargadas se conservan.</string>
     <string name="cache_cleared">Caché borrada.</string>
-    <string name="subscriptions">Suscripciones</string>
-    <string name="subscriptions_sign_in">Inicia sesión en YouTube Music para ver los artistas que sigues.</string>
-    <string name="subscriptions_empty">Aún no sigues a ningún artista en YouTube Music.</string>
     <string name="explore_moods">Estados de ánimo y momentos</string>
     <string name="explore_genres">Géneros</string>
     <string name="comments">Comentarios</string>
@@ -294,6 +291,8 @@
     <string name="avatar_file">Elegir un archivo</string>
     <string name="avatar_remove">Quitar la imagen</string>
     <string name="avatar_failed">No se pudo usar esa imagen.</string>
+    <string name="artist_followed">Suscrito</string>
+    <string name="artist_library_songs">Canciones de tu biblioteca</string>
     <string name="quality_hires">Alta resolución (solo Tidal)</string>
     <string name="quality_lossless">Sin pérdida</string>
     <string name="quality_high">Alta</string>

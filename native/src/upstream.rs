@@ -433,6 +433,48 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
         .await??;
         return Ok(json!({}));
     }
+    if command == "yt_playlist_edit" {
+        // A change to one of the account's own playlists, as the desktop sends it.
+        let api = youtube(data)?;
+        let text = |key: &str| data[key].as_str().with_context(|| format!("{key} missing"));
+        let wait = Duration::from_secs(30);
+        return match text("what")? {
+            "create" => {
+                let id = tokio::time::timeout(wait, api.create_playlist(text("title")?)).await??;
+                Ok(json!({ "id": id }))
+            }
+            "rename" => {
+                tokio::time::timeout(wait, api.rename_playlist(text("id")?, text("title")?))
+                    .await??;
+                Ok(json!({}))
+            }
+            "delete" => {
+                tokio::time::timeout(wait, api.delete_playlist(text("id")?)).await??;
+                Ok(json!({}))
+            }
+            "add" => {
+                tokio::time::timeout(wait, api.add_playlist_track(text("id")?, text("video")?))
+                    .await??;
+                Ok(json!({}))
+            }
+            "remove" => {
+                // YouTube takes a song out by the place it holds in the playlist, which only the
+                // playlist itself names: it is read as it stands now to find that place.
+                let (id, video) = (text("id")?, text("video")?);
+                let detail =
+                    tokio::time::timeout(Duration::from_secs(90), api.playlist(id)).await??;
+                let place = detail
+                    .tracks
+                    .iter()
+                    .find(|song| song.video_id.as_deref() == Some(video))
+                    .and_then(|song| song.set_video_id.clone())
+                    .context("not_in_playlist")?;
+                tokio::time::timeout(wait, api.remove_playlist_track(id, video, &place)).await??;
+                Ok(json!({}))
+            }
+            _ => bail!("unknown playlist change"),
+        };
+    }
     if command == "yt_close" {
         if let Some(id) = data["session"].as_u64() {
             sessions()

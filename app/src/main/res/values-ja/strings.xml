@@ -249,9 +249,6 @@
     <string name="cache_clear">音声キャッシュを消去</string>
     <string name="cache_clear_detail">再生した曲の保持された音声を削除します。ダウンロード済みの曲は残ります。</string>
     <string name="cache_cleared">キャッシュを消去しました。</string>
-    <string name="subscriptions">登録アーティスト</string>
-    <string name="subscriptions_sign_in">YouTube Music にログインすると、登録しているアーティストがここに表示されます。</string>
-    <string name="subscriptions_empty">YouTube Music でまだアーティストを登録していません。</string>
     <string name="explore_moods">ムードとシーン</string>
     <string name="explore_genres">ジャンル</string>
     <string name="comments">コメント</string>
@@ -294,6 +291,8 @@
     <string name="avatar_file">ファイルから選ぶ</string>
     <string name="avatar_remove">画像を削除</string>
     <string name="avatar_failed">この画像は使用できません。</string>
+    <string name="artist_followed">登録済み</string>
+    <string name="artist_library_songs">ライブラリの曲</string>
     <string name="quality_hires">ハイレゾ（Tidal のみ）</string>
     <string name="quality_lossless">ロスレス</string>
     <string name="quality_high">高</string>
