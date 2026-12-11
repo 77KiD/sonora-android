@@ -189,6 +189,7 @@ final class Library {
         boolean was=prefs.contains(key);
         forget();if(was) prefs.edit().remove(key).apply(); else prefs.edit().putString(key,track.json().toString()).apply();
         WriteBack.favorite(context,track,!was);
+        FavoriteLink.told(context,track,!was);
         SonoraWidget.refresh(context);
     }
     /** Makes every one of `tracks` a favorite that is not one yet, and says how many were new. */
@@ -197,6 +198,13 @@ final class Library {
         for(Track track:tracks){String key=track.source+":"+track.id;if(prefs.contains(key))continue;edit.putString(key,track.json().toString());added++;}
         if(added>0){forget();edit.apply();SonoraWidget.refresh(context);}
         return added;
+    }
+    /** Takes the favorites with these keys out without telling their service, and says how many there were. */
+    synchronized int dropFavorites(java.util.Collection<String> keys){
+        var prefs=context.getSharedPreferences("favorites",0);var edit=prefs.edit();int dropped=0;
+        for(String key:keys)if(prefs.contains(key)){edit.remove(key);dropped++;}
+        if(dropped>0){forget();edit.apply();SonoraWidget.refresh(context);}
+        return dropped;
     }
     /** Puts plays from elsewhere after this phone's own, which stay on top, and says how many were new. */
     synchronized int addHistory(List<Track> elsewhere){

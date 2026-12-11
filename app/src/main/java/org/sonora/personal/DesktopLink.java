@@ -101,18 +101,28 @@ final class DesktopLink {
     }
     private static JSONObject of(String key,Object value)throws IOException{try{return new JSONObject().put(key,value);}catch(org.json.JSONException e){throw new IOException(e);}}
 
+    /** Whether the computer is a Sonora that only knows the plain word to wait with. */
+    private static volatile boolean plainWait;
     /** Stays connected and runs `pushed` each time the computer asks this phone to go on with its song, until
-     *  `open` is closed from another thread. A lost connection is made again after a while. */
-    static void await(Context context,Socket[] open,Runnable pushed){
+     *  `open` is closed from another thread. `reached` runs once each time the computer is reached, and `liked`
+     *  each time its liked songs change. A lost connection is made again after a while. */
+    static void await(Context context,Socket[] open,Runnable pushed,Runnable reached,Runnable liked){
         while(open[0]!=null){
+            boolean told=false,again=false;
             String code=code(context),host=host(context);if(code==null||host.isEmpty())return;
             try(Socket socket=new Socket()){
                 synchronized(open){if(open[0]==null)return;open[0]=socket;}
                 socket.connect(new InetSocketAddress(host,PORT),3000);socket.setSoTimeout(30000);
-                socket.getOutputStream().write(("sonora-link 1 "+code+"\nwait\n").getBytes(StandardCharsets.UTF_8));socket.getOutputStream().flush();
+                socket.getOutputStream().write(("sonora-link 1 "+code+(plainWait?"\nwait\n":"\nwait favorites\n")).getBytes(StandardCharsets.UTF_8));socket.getOutputStream().flush();
                 BufferedReader lines=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8));
-                for(String line;(line=lines.readLine())!=null;){if(line.equals("push"))pushed.run();else if(!line.equals("ping"))return;}
+                for(String line;(line=lines.readLine())!=null;){
+                    if(line.equals("push"))pushed.run();else if(line.equals("favorites"))liked.run();
+                    // A Sonora from before it told of favorites answers the longer word as a command it cannot read.
+                    else if(!line.equals("ping")){if(plainWait||told||!line.startsWith("{"))return;plainWait=true;again=true;break;}
+                    if(!told){told=true;reached.run();}
+                }
             }catch(IOException lost){}
+            if(again)continue;
             if(open[0]==null)return;
             try{Thread.sleep(5000);}catch(InterruptedException stopped){return;}
         }
@@ -232,6 +242,21 @@ final class DesktopLink {
     }
     /** Has the computer like a song by its link, on the service it is signed in to. */
     static void likeThere(Context context,String link)throws IOException{ask(context,of("phone",of("like",link)));}
+    /** Tells the computer a song became a favorite here or stopped being one. The computer likes it on its service
+     *  when that is the song's own, and otherwise only keeps it in its list of favorites. A Sonora from before that
+     *  list is asked the one thing it knows, to like the song. */
+    static void favoriteThere(Context context,Track track,String link,boolean on)throws IOException{
+        try{
+            JSONObject said=new JSONObject().put("provider",track.source).put("link",link);
+            if(on){
+                JSONArray artists=new JSONArray();for(String name:track.artist.split(", "))if(!name.isEmpty())artists.put(name);
+                String id=track.id.startsWith("spotify:track:")?track.id.substring(14):track.id;
+                said.put("track",new JSONObject().put("id",id).put("title",track.title).put("artists",artists).put("album",track.album).put("cover",track.artwork.isEmpty()?JSONObject.NULL:track.artwork).put("duration",track.duration/1000));
+            }
+            try{ask(context,of("phone",of(on?"favorite":"unfavorite",said)));}
+            catch(Refused e){if(!e.why.equals("malformed"))throw e;if(on)likeThere(context,link);}
+        }catch(org.json.JSONException e){throw new IOException(e);}
+    }
     /** The link the desktop knows a song of the phone's by, or null when it cannot play it from one. */
     static String link(Track track){
         if(track.source.equals("spotify"))return track.id.startsWith("spotify:")?track.id:"spotify:track:"+track.id;

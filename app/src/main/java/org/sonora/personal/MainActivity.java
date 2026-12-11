@@ -2295,8 +2295,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         startFollowing();
         if(desktopWait!=null||!DesktopLink.paired(this))return;
         java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
-        new Thread(()->DesktopLink.await(getApplicationContext(),open,()->main.post(()->{if(alive&&foreground&&desktopWait==open)takeFromDesktop();})),"desktop-link").start();
+        new Thread(()->DesktopLink.await(getApplicationContext(),open,()->main.post(()->{if(alive&&foreground&&desktopWait==open)takeFromDesktop();}),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved)),"desktop-link").start();
     }
+    /** Favorites changed on the computer and were taken over here. */
+    private void favoritesMoved(){main.post(()->{if(!alive)return;showRows();updatePlayer();});}
     private void leaveDesktop(){
         stopFollowing();
         java.net.Socket[] open=desktopWait;desktopWait=null;if(open==null)return;
@@ -2332,7 +2334,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private void desktopActions(){
         if(!DesktopLink.paired(this)){pairDesktop();return;}
-        choose(R.string.desktop_link,Arrays.asList(followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync,R.string.desktop_unpair),Arrays.<Runnable>asList(this::switchFollowing,this::syncDesktop,()->{leaveDesktop();DesktopLink.forget(this);toast(R.string.desktop_unpaired);showDeviceKeys();showRows();}));
+        choose(R.string.desktop_link,Arrays.asList(followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync,R.string.desktop_unpair),Arrays.<Runnable>asList(this::switchFollowing,this::syncDesktop,()->{leaveDesktop();DesktopLink.forget(this);FavoriteLink.forget(this);toast(R.string.desktop_unpaired);showDeviceKeys();showRows();}));
     }
     private static int desktopTrouble(Exception e){
         String why=e instanceof DesktopLink.Refused refused?refused.why:"";
