@@ -7,6 +7,7 @@ in languages/ that the app lists from GitHub and downloads only when a listener 
     python scripts/language-packs.py index     # write languages/index.json after a pack changed
     python scripts/language-packs.py publish ../sonora-android-languages   # copy the packs to the public repository
     python scripts/language-packs.py from-xml values-de de Deutsch   # turn an Android strings.xml into a pack
+    python scripts/language-packs.py rename    # give every pack the file name file_name() asks for
 
 A pack is {"tag", "name", "strings": {key: text}}. The keys are the names in app/src/main/res/values/strings.xml
 and the text is as the app shows it, with no Android escaping. A key a pack leaves out shows in English.
@@ -21,7 +22,22 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "app" / "src" / "main" / "res"
 PACKS = ROOT / "languages"
+# Each pack's file is named after its tag and its language in English, so a list of the files says which is which.
+ENGLISH = {
+    "ca": "Catalan", "cs": "Czech", "de": "German", "fa": "Persian", "fr": "French", "id": "Indonesian",
+    "it": "Italian", "pl": "Polish", "pt-BR": "Portuguese (Brazil)", "pt-PT": "Portuguese (Portugal)",
+    "ru": "Russian", "sq": "Albanian", "tr": "Turkish", "uk": "Ukrainian", "vi": "Vietnamese",
+}
 FORMAT = re.compile(r"%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[sdfxXc%]")
+
+
+def file_name(tag: str) -> str:
+    """ca -> ca-catalan.json, pt-BR -> pt-BR-portuguese-brazil.json. Only letters, digits and hyphens, which is
+    all the app accepts as a file name in the index."""
+    english_name = ENGLISH.get(tag)
+    if not english_name:
+        return f"{tag}.json"
+    return f"{tag}-{re.sub(r'[^a-z0-9]+', '-', english_name.lower()).strip('-')}.json"
 
 
 def android_text(raw: str) -> str:
@@ -86,8 +102,10 @@ def check() -> bool:
     for path in packs():
         pack = json.loads(path.read_text("utf-8"))
         problems = []
-        if path.stem != pack.get("tag"):
-            problems.append(f"the file is named {path.stem} but its tag is {pack.get('tag')}")
+        if pack.get("tag") not in ENGLISH:
+            problems.append(f"{pack.get('tag')} has no English name in ENGLISH in this script")
+        elif path.name != file_name(pack["tag"]):
+            problems.append(f"the file should be named {file_name(pack['tag'])}")
         if not pack.get("name"):
             problems.append("no name")
         words = pack.get("strings", {})
@@ -114,6 +132,7 @@ def index():
         entries.append({
             "tag": pack["tag"],
             "name": pack["name"],
+            "english": ENGLISH[pack["tag"]],
             "file": path.name,
             "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
@@ -129,7 +148,7 @@ def write_pack(tag: str, name: str, words: dict):
     order = list(english())
     ordered = {key: words[key] for key in order if key in words}
     text = json.dumps({"tag": tag, "name": name, "strings": ordered}, ensure_ascii=False, indent=1) + "\n"
-    (PACKS / f"{tag}.json").write_text(text, "utf-8", newline="\n")
+    (PACKS / file_name(tag)).write_text(text, "utf-8", newline="\n")
 
 
 def main(args):
@@ -157,6 +176,13 @@ def main(args):
             (target / stale).unlink()
             print(f"removed {stale}")
         print(f"{len(names)} files copied to {target}: commit and push there")
+        return 0
+    if args[:1] == ["rename"]:
+        for path in packs():
+            wanted = file_name(json.loads(path.read_text("utf-8"))["tag"])
+            if path.name != wanted:
+                path.rename(PACKS / wanted)
+                print(f"{path.name} -> {wanted}")
         return 0
     if args[:1] == ["from-xml"] and len(args) == 4:
         PACKS.mkdir(exist_ok=True)

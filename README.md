@@ -16,9 +16,9 @@ An unofficial Android port of the desktop app <a href="https://github.com/sonora
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="230" alt="Home: each service's own recommendations">
-  <img src="docs/screenshots/now-playing.jpg" width="230" alt="Now playing">
-  <img src="docs/screenshots/lyrics.jpg" width="230" alt="Synced lyrics">
+  <img src="docs/screenshots/en/home.webp" width="230" alt="Home: each service's own recommendations">
+  <img src="docs/screenshots/en/now-playing.webp" width="230" alt="Now playing">
+  <img src="docs/screenshots/en/lyrics.webp" width="230" alt="Synced lyrics with their romanization">
 </p>
 
 YouTube Music, Spotify, TIDAL, Apple Music, Deezer, your own Jellyfin / Plex / Subsonic server, the files on your phone and internet radio, all in one app, with one library, queue, lyrics view and equalizer for every one of them.
@@ -40,18 +40,17 @@ YouTube Music, Spotify, TIDAL, Apple Music, Deezer, your own Jellyfin / Plex / S
 <summary>More screenshots</summary>
 
 <p align="center">
-  <img src="docs/screenshots/queue.jpg" width="230" alt="Queue and history">
-  <img src="docs/screenshots/library.jpg" width="230" alt="Library">
-  <img src="docs/screenshots/search.jpg" width="230" alt="Search results">
+  <img src="docs/screenshots/en/library.webp" width="230" alt="Library">
+  <img src="docs/screenshots/en/search.webp" width="230" alt="Search results">
+  <img src="docs/screenshots/en/browse.webp" width="230" alt="Browse and genres on the search page">
 </p>
 <p align="center">
-  <img src="docs/screenshots/browse.jpg" width="230" alt="Browse and genres on the search page">
-  <img src="docs/screenshots/accounts.jpg" width="230" alt="Manage accounts">
-  <img src="docs/screenshots/home-light.jpg" width="230" alt="Light theme">
+  <img src="docs/screenshots/en/accounts.webp" width="230" alt="Streaming services and accounts">
+  <img src="docs/screenshots/en/drawer.webp" width="230" alt="Side menu">
+  <img src="docs/screenshots/en/settings.webp" width="230" alt="Settings">
 </p>
 <p align="center">
-  <img src="docs/screenshots/drawer.jpg" width="230" alt="Side menu">
-  <img src="docs/screenshots/settings.jpg" width="230" alt="Settings">
+  <img src="docs/screenshots/en/lyrics-settings.webp" width="230" alt="Lyrics settings: romanization and writing systems">
 </p>
 <p align="center">
   <img src="docs/screenshots/widget.jpg" width="460" alt="Home screen widget">
@@ -59,7 +58,7 @@ YouTube Music, Spotify, TIDAL, Apple Music, Deezer, your own Jellyfin / Plex / S
 
 </details>
 
-The screenshots show the app in Traditional Chinese; the interface is also available in English and 19 other languages.
+These screenshots show the English interface; the [Traditional Chinese README](README.zh-TW.md) shows the Traditional Chinese one. The app comes in 21 languages.
 
 ## Technology
 
@@ -94,11 +93,7 @@ Some deliberate limits:
 
 ## Other features
 
-Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, Kugou, NetEase and YouTube Music for songs that are not Spotify's; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and linking to desktop Sonora to carry on playing. The computer needs to run Sonora with the [desktop extras](#desktop-extras).
-
-**Playback device**, the key by the heart in the player (by the lyrics in landscape), lists the phone and the paired computer together, each with what it is playing, and ticks the one that sounds. Picking the other one moves the song there and carries on from the same moment. Google Cast and the link's other actions sit below the devices.
-
-**Playback sync** keeps the two together while Sonora is open on the phone: when the computer plays and the phone is silent, the phone's player shows the computer's song, its time and its lyrics, and its keys act on the computer. When one of them starts playing the other pauses, so only one sounds. It is on once a computer is paired and can be turned off in the link's menu.
+Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, Kugou, NetEase and YouTube Music for songs that are not Spotify's; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and a [link with desktop Sonora](#computer-link).
 
 The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 
@@ -109,6 +104,33 @@ The app checks for new versions: automatically when it opens (at most once a day
 The **Artists** page lists every artist of the current source. When the source includes YouTube Music or Deezer, it also lists the artists your account subscribes to or follows there, and opening one shows their page on that service. Albums saved in your Deezer account come after its playlists. Pull down on any page to reload it: library pages sync the current source again, and the home page reloads each service's recommendations.
 
 If a stream breaks off midway, the app asks again and carries on from where it stopped, and only shows an error if that fails too. Likes and "finished listening" reports that could not reach a service because of the network are kept and sent later.
+
+## Computer link
+
+Sonora on the phone and Sonora on a computer on the same network work together: playback carries over between the two, the song the computer plays shows on the phone and its keys steer it, and the phone can read the computer's likes and recent plays. The computer needs to run Sonora with the [desktop extras](#desktop-extras).
+
+<p align="center">
+  <img src="docs/screenshots/en/desktop-lyrics.webp" width="700" alt="Sonora on the computer: lyrics with their romanization">
+</p>
+<p align="center">
+  <img src="docs/screenshots/en/devices.webp" width="230" alt="The phone following the computer, with the playback device menu open">
+  <img src="docs/screenshots/en/desktop-devices.webp" width="340" alt="The desktop app's device menu: Play on the phone">
+</p>
+
+**Pairing**
+
+1. In the desktop app, open **Settings → Playback → Phone** and note the code (press **Start pairing** first if there is none yet). If Windows Firewall asks, let Sonora use **private networks**.
+
+   <img src="docs/screenshots/en/desktop-link-settings.webp" width="420" alt="The phone link in the desktop settings: the pairing code and address (hidden here)">
+
+2. Put the phone and the computer on the same network (the same Wi-Fi, or the computer on the phone's hotspot). Sonora on the phone finds the computer when it opens and asks whether to link with it; the **Computer link** card on the streaming services page starts it too.
+3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address and the code. Five wrong codes lock pairing for a minute.
+
+**Playback device**, the key by the heart in the player (in the row of keys at the bottom of the full-screen player), lists the phone and the paired computer together, each with what it is playing, and ticks the one that sounds. Picking the other one moves the song there and carries on from the same moment (the desktop app's device menu has **Play on the phone** too); a Spotify song playing on the phone moves to the computer the same way. Google Cast and the **Computer link** menu sit below the devices.
+
+**Playback sync** keeps the two together while Sonora is open on the phone: when the computer plays and the phone is silent, the phone's player shows the computer's song, its time and its lyrics (with their romanization), and play, previous, next, the seek bar, like, shuffle and repeat act on the computer. When one of them starts playing the other pauses, so only one sounds. Once the computer pauses, the phone still shows its song, and play carries on with it there.
+
+The **Computer link** menu (at the bottom of the playback device menu, or the card on the streaming services page) turns playback sync on and off, syncs the computer's likes and play history, and unpairs.
 
 ## Desktop extras
 

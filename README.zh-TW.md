@@ -16,9 +16,9 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="230" alt="首頁：各服務自己的推薦">
-  <img src="docs/screenshots/now-playing.jpg" width="230" alt="正在播放">
-  <img src="docs/screenshots/lyrics.jpg" width="230" alt="同步歌詞">
+  <img src="docs/screenshots/zh-TW/home.webp" width="230" alt="首頁：各服務自己的推薦">
+  <img src="docs/screenshots/zh-TW/now-playing.webp" width="230" alt="正在播放">
+  <img src="docs/screenshots/zh-TW/lyrics.webp" width="230" alt="同步歌詞與羅馬拼音">
 </p>
 
 YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Plex／Subsonic 伺服器、手機裡的檔案與網路電台，全都在同一個 App 裡，共用同一個媒體庫、佇列、歌詞與等化器。
@@ -40,18 +40,17 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 <summary>更多畫面</summary>
 
 <p align="center">
-  <img src="docs/screenshots/queue.jpg" width="230" alt="播放佇列與歷史">
-  <img src="docs/screenshots/library.jpg" width="230" alt="媒體庫">
-  <img src="docs/screenshots/search.jpg" width="230" alt="搜尋結果">
+  <img src="docs/screenshots/zh-TW/library.webp" width="230" alt="媒體庫">
+  <img src="docs/screenshots/zh-TW/search.webp" width="230" alt="搜尋結果">
+  <img src="docs/screenshots/zh-TW/browse.webp" width="230" alt="搜尋頁的瀏覽與分類">
 </p>
 <p align="center">
-  <img src="docs/screenshots/browse.jpg" width="230" alt="搜尋頁的瀏覽與分類">
-  <img src="docs/screenshots/accounts.jpg" width="230" alt="管理帳號">
-  <img src="docs/screenshots/home-light.jpg" width="230" alt="淺色主題">
+  <img src="docs/screenshots/zh-TW/accounts.webp" width="230" alt="串流服務與帳號">
+  <img src="docs/screenshots/zh-TW/drawer.webp" width="230" alt="側邊選單">
+  <img src="docs/screenshots/zh-TW/settings.webp" width="230" alt="設定">
 </p>
 <p align="center">
-  <img src="docs/screenshots/drawer.jpg" width="230" alt="側邊選單">
-  <img src="docs/screenshots/settings.jpg" width="230" alt="設定">
+  <img src="docs/screenshots/zh-TW/lyrics-settings.webp" width="230" alt="歌詞設定：羅馬拼音與書寫系統">
 </p>
 <p align="center">
   <img src="docs/screenshots/widget.jpg" width="460" alt="桌面小工具">
@@ -92,11 +91,7 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 ## 其他功能
 
-背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞（Spotify 以外的歌曲取自 LRCLIB、酷狗、網易雲與 YouTube Music；日文、中文、韓文歌曲每行下方附羅馬拼音，和電腦版相同；簡體歌詞可轉成繁體字顯示）、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora 連結並接續播放。電腦端要執行加了[電腦版額外功能](#電腦版額外功能)的 Sonora。
-
-**播放裝置**按鈕在播放器的愛心旁（橫向時在歌詞旁），把手機和已配對的電腦列在一起，各自顯示正在播什麼，正在出聲的那台會打勾。選另一台，歌就移過去，從同一個時間點接著播。Google Cast 與連結的其他動作排在裝置下方。
-
-**播放同步**讓兩邊保持一致（手機上的 Sonora 開著時）：電腦在播、手機沒出聲時，手機的播放器會顯示電腦那首歌、進度和歌詞，按鍵也改成控制電腦。一邊開始播放，另一邊就會暫停，所以只有一台出聲。配對電腦後預設開啟，可以在手機連動的選單裡關閉。
+背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞（Spotify 以外的歌曲取自 LRCLIB、酷狗、網易雲與 YouTube Music；日文、中文、韓文歌曲每行下方附羅馬拼音，和電腦版相同；簡體歌詞可轉成繁體字顯示）、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora [連動](#電腦連動)。
 
 外觀可選跟隨系統、深色或淺色，也能使用電腦版的主題檔：App 內建幾款，其餘可從 [sonorahq.org/themes](https://sonorahq.org/themes) 的安裝連結加入。
 
@@ -107,6 +102,33 @@ App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，�
 「藝人」頁列出目前播放來源的所有藝人；來源包含 YouTube Music 或 Deezer 時，也列出帳號在該服務訂閱或追蹤的藝人，點開是藝人在該服務的頁面。Deezer 帳號收藏的專輯排在它的播放清單之後。各頁面往下拉可以重新讀取：媒體庫的頁面會再同步目前來源，首頁會重新讀取各服務的推薦。
 
 串流中途斷線時會自動再要一次並從中斷處接續，仍失敗才顯示錯誤。收藏與「已聽完」因網路問題沒能告知服務時會先保留，之後再補送。
+
+## 電腦連動
+
+手機和電腦上的 Sonora 在同一個網路時可以連動：在兩台之間接續播放，電腦在播的歌會顯示在手機上、用手機的按鍵控制，手機也能讀取電腦的收藏與最近播放。電腦端要執行加了[電腦版額外功能](#電腦版額外功能)的 Sonora。
+
+<p align="center">
+  <img src="docs/screenshots/zh-TW/desktop-lyrics.webp" width="700" alt="電腦版 Sonora：歌詞與羅馬拼音">
+</p>
+<p align="center">
+  <img src="docs/screenshots/zh-TW/devices.webp" width="230" alt="手機跟著電腦播放，並打開播放裝置選單">
+  <img src="docs/screenshots/zh-TW/desktop-devices.webp" width="340" alt="電腦版的裝置選單：推到手機播放">
+</p>
+
+**配對**
+
+1. 在電腦版開啟「設定 → 播放 → 手機連動」，記下配對碼（還沒有時先按「開始配對」）。Windows 防火牆詢問時，允許 Sonora 使用「私人網路」。
+
+   <img src="docs/screenshots/zh-TW/desktop-link-settings.webp" width="420" alt="電腦版設定的手機連動：配對碼與位址（圖中已遮住）">
+
+2. 手機和電腦連上同一個網路（同一個 Wi-Fi，或電腦連手機的熱點）。手機版 Sonora 開啟時會自動找到電腦並詢問要不要連動；也可以從「串流服務」頁的「電腦連動」卡片開始。
+3. 輸入配對碼。手機找不到電腦時，位址可以手動填；電腦版的同一個設定頁會顯示位址，在終端機執行 `sonora link` 也會印出位址和配對碼。配對碼輸錯 5 次會鎖 1 分鐘。
+
+**播放裝置**按鈕在播放器的愛心旁（全螢幕播放器在下方按鈕列的右側），把手機和已配對的電腦列在一起，各自顯示正在播什麼，正在出聲的那台會打勾。選另一台，歌就移過去，從同一個時間點接著播（電腦版的裝置選單也有「推到手機播放」）；手機上正在播的 Spotify 歌曲也能這樣轉到電腦。Google Cast 與「電腦連動」選單排在裝置下方。
+
+**播放同步**讓兩邊保持一致（手機上的 Sonora 開著時）：電腦在播、手機沒出聲時，手機的播放器會顯示電腦那首歌、進度和歌詞（含羅馬拼音），播放、上下首、進度條、收藏、隨機與循環也都改成控制電腦。一邊開始播放，另一邊就會暫停，所以只有一台出聲。電腦暫停後，手機仍顯示它的歌，按播放就由電腦接著播。
+
+**電腦連動**選單（播放裝置選單最下方，或「串流服務」的卡片）可以開關播放同步、同步電腦的收藏與播放紀錄，以及取消配對。
 
 ## 電腦版額外功能
 

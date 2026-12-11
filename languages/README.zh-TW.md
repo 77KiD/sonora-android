@@ -8,12 +8,32 @@
 
 ## 檔案
 
-- `index.json`：App 讀的清單，記錄每個語言包的名稱、檔名、大小與 SHA-256。App 下載後會核對 SHA-256。
-- `<tag>.json`：一個語言，格式是 `{"tag", "name", "strings": {鍵: 文字}}`。鍵是 `app/src/main/res/values/strings.xml` 裡的名稱，文字就是畫面上顯示的樣子（不用 Android 的跳脫寫法）。缺的鍵會改顯示手機本身的語言或英文。
+- `index.json`：App 讀的清單，記錄每個語言包的名稱、英文名稱、檔名、大小與 SHA-256。App 下載後會核對 SHA-256。
+- `<tag>-<語言>.json`，例如 `de-german.json`、`pt-BR-portuguese-brazil.json`：一個語言，以代碼加上英文語言名命名（對照表是 `scripts/language-packs.py` 的 `ENGLISH`），格式是 `{"tag", "name", "strings": {鍵: 文字}}`。鍵是 `app/src/main/res/values/strings.xml` 裡的名稱，文字就是畫面上顯示的樣子（不用 Android 的跳脫寫法）。缺的鍵會改顯示手機本身的語言或英文。
+
+## 語言
+
+| 代碼 | 檔名 | 語言 | 中文名稱 | 已翻譯 |
+|---|---|---|---|---|
+| `ca` | `ca-catalan.json` | Català | 加泰隆尼亞語 | 529 / 529 |
+| `cs` | `cs-czech.json` | Čeština | 捷克語 | 529 / 529 |
+| `de` | `de-german.json` | Deutsch | 德語 | 529 / 529 |
+| `fa` | `fa-persian.json` | فارسی | 波斯語 | 529 / 529 |
+| `fr` | `fr-french.json` | Français | 法語 | 529 / 529 |
+| `id` | `id-indonesian.json` | Bahasa Indonesia | 印尼語 | 529 / 529 |
+| `it` | `it-italian.json` | Italiano | 義大利語 | 529 / 529 |
+| `pl` | `pl-polish.json` | Polski | 波蘭語 | 529 / 529 |
+| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | 葡萄牙語（巴西） | 529 / 529 |
+| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | 葡萄牙語（葡萄牙） | 529 / 529 |
+| `ru` | `ru-russian.json` | Русский | 俄語 | 529 / 529 |
+| `sq` | `sq-albanian.json` | Shqip | 阿爾巴尼亞語 | 529 / 529 |
+| `tr` | `tr-turkish.json` | Türkçe | 土耳其語 | 529 / 529 |
+| `uk` | `uk-ukrainian.json` | Українська | 烏克蘭語 | 529 / 529 |
+| `vi` | `vi-vietnamese.json` | Tiếng Việt | 越南語 | 529 / 529 |
 
 ## 新增或修改語言
 
-1. 複製一個現有的語言包，改成新的 tag（例如 `nl.json`），翻譯 `strings` 的值，`%1$s` 這類佔位符要保留。
+1. 在 `scripts/language-packs.py` 的 `ENGLISH` 加上新的代碼與英文名稱，複製一個現有的語言包並改成新檔名（例如 `nl-dutch.json`），改掉 `tag` 與 `name`，翻譯 `strings` 的值，`%1$s` 這類佔位符要保留。
 2. 執行 `python scripts/language-packs.py index`：檢查每個鍵與佔位符，並重寫 `index.json`。
 3. 把語言包和 `index.json` 一起提交。
 4. 發佈：App 從公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages) 讀取語言包，那是這個 repo 還是私人時另外建立的。執行 `python scripts/language-packs.py publish <那個 repo 的資料夾>`，把語言包與 `index.json` 原樣複製過去，再到那個資料夾提交並推送。推送之後，App 就看得到。
