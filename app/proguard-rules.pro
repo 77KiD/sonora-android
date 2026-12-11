@@ -5,4 +5,8 @@
 -keep class org.sonora.personal.NativeBridge { *; }
 # Google's Cast library finds this by the name the manifest gives.
 -keep class org.sonora.personal.CastSetup { *; }
+# Spotify's App Remote reads and writes its messages by reflection.
+-keep class com.spotify.protocol.** { *; }
+-keep class com.spotify.android.appremote.** { *; }
 -keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-dontwarn com.spotify.**
