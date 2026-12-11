@@ -87,7 +87,7 @@ App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，�
 
 把 `Sonora-Personal-<版本>-release.apk` 傳到手機後覆蓋安裝，不要先解除安裝，舊資料才會保留。之後的版本必須以同一把簽章金鑰簽署才能覆蓋。
 
-裝過「Spotify 電腦版登入」那一版的手機，那一版會清掉原本的 Spotify Client ID 與登入；換回這一版後，要在「管理帳號 → Spotify」重新填 Client ID 並登入一次，Spotify 的歌單與收藏才會再同步回來。
+快速安裝[Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載
 
 ## 儲存
 
