@@ -1,5 +1,7 @@
 # Sonora Android
 
+**繁體中文** · [English](README.en.md)
+
 把多個音樂服務放進同一個播放器：桌面版 [Sonora](https://github.com/sonorahq/sonora) 的 Android 自用側載版。
 
 一個 App 裡同時使用 YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Plex／Subsonic 伺服器、手機裡的檔案與網路電台，共用同一個媒體庫、佇列、歌詞與等化器。App 本身沒有廣告，也沒有內建任何分析或追蹤套件，登入資料只留在手機上。
