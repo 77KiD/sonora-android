@@ -414,6 +414,17 @@
     <string name="lyric_follow">自动滚动歌词</string>
     <string name="lyric_tap">点一下歌词从该句播放</string>
     <string name="lyric_size">正在播放文字大小</string>
+    <string name="romanized_lyrics">罗马化歌词</string>
+    <string name="romanized_lyrics_detail">为选定的书写系统显示本地生成的发音</string>
+    <string name="romanization_scripts">书写系统</string>
+    <string name="traditional_lyrics">将简体歌词显示为繁体字</string>
+    <string name="script_japanese">日语</string>
+    <string name="script_chinese">中文</string>
+    <string name="script_korean">韩语</string>
+    <string name="script_cyrillic">西里尔字母</string>
+    <string name="script_greek">希腊语</string>
+    <string name="script_arabic">阿拉伯语</string>
+    <string name="script_other">其他书写系统</string>
     <string name="source_label">来源</string>
     <string name="lyric_source">歌词来源</string>
     <string name="lyric_source_detail">Spotify 歌曲用 Spotify 的歌词；其他歌曲用 LRCLIB 与 YouTube Music</string>

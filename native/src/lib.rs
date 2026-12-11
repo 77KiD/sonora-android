@@ -1,6 +1,7 @@
 //! Android bindings for Sonora's YouTube Music library and lyrics. No audio passes through here: the app plays
 //! through Android's own players, and Spotify is reached from Java alone.
 mod lyrics;
+mod romanize;
 mod upstream;
 use std::sync::OnceLock;
 
@@ -28,6 +29,11 @@ fn runtime() -> &'static Runtime {
 fn dispatch(command: &str, data: Value) -> Result<Value> {
     if command == "lyrics" {
         return runtime().block_on(lyrics::read(&data));
+    }
+    if command == "romanize" {
+        let mut lines = data["lines"].as_array().cloned().unwrap_or_default();
+        romanize::sheet(&mut lines, &romanize::scripts(&data["scripts"]), data["traditional"].as_bool().unwrap_or(false));
+        return Ok(json!({ "lines": lines }));
     }
     if command.starts_with("yt_") {
         return runtime().block_on(upstream::read(command, &data)).with_context(||match command{"yt_playlists"=>"sync_stage_playlists","yt_liked"=>"sync_stage_collection","yt_open"=>"sync_stage_session","yt_playlist"=>"sync_stage_playlist_items",_=>"sync_stage_request"});

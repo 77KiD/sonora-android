@@ -424,6 +424,17 @@
     <string name="lyric_follow">Scroll lyrics automatically</string>
     <string name="lyric_tap">Tap a lyric line to play from it</string>
     <string name="lyric_size">Now playing text size</string>
+    <string name="romanized_lyrics">Romanized lyrics</string>
+    <string name="romanized_lyrics_detail">Show locally generated pronunciation for selected writing systems</string>
+    <string name="romanization_scripts">Writing systems</string>
+    <string name="traditional_lyrics">Show Simplified Chinese lyrics in Traditional characters</string>
+    <string name="script_japanese">Japanese</string>
+    <string name="script_chinese">Chinese</string>
+    <string name="script_korean">Korean</string>
+    <string name="script_cyrillic">Cyrillic</string>
+    <string name="script_greek">Greek</string>
+    <string name="script_arabic">Arabic</string>
+    <string name="script_other">Other writing systems</string>
     <string name="source_label">Source</string>
     <string name="lyric_source">Lyrics source</string>
     <string name="lyric_source_detail">Spotify songs use Spotify\'s lyrics; other songs use LRCLIB and YouTube Music</string>

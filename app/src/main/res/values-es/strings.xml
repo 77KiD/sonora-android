@@ -414,6 +414,17 @@
     <string name="lyric_follow">Desplazar la letra automáticamente</string>
     <string name="lyric_tap">Toca una línea de la letra para reproducir desde ella</string>
     <string name="lyric_size">Tamaño del texto en reproducción</string>
+    <string name="romanized_lyrics">Letra romanizada</string>
+    <string name="romanized_lyrics_detail">Muestra la pronunciación generada localmente para los sistemas de escritura elegidos</string>
+    <string name="romanization_scripts">Sistemas de escritura</string>
+    <string name="traditional_lyrics">Mostrar la letra en chino simplificado con caracteres tradicionales</string>
+    <string name="script_japanese">Japonés</string>
+    <string name="script_chinese">Chino</string>
+    <string name="script_korean">Coreano</string>
+    <string name="script_cyrillic">Cirílico</string>
+    <string name="script_greek">Griego</string>
+    <string name="script_arabic">Árabe</string>
+    <string name="script_other">Otros sistemas de escritura</string>
     <string name="source_label">Fuente</string>
     <string name="lyric_source">Fuente de la letra</string>
     <string name="lyric_source_detail">Las canciones de Spotify usan la letra de Spotify; las demás usan LRCLIB y YouTube Music</string>

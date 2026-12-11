@@ -2812,8 +2812,56 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.lyric_tap),null,toggleSwitch(view().getBoolean("lyric_tap",true),on->view().edit().putBoolean("lyric_tap",on).apply()),null);
         int scale=lyricScale();
         settingRow(getString(R.string.lyric_size),null,stepper(scale+"%",()->setLyricScale(scale-10),()->setLyricScale(scale+10)),null);
+        settingRow(getString(R.string.romanized_lyrics),getString(R.string.romanized_lyrics_detail),toggleSwitch(romanizedOn(),on->{view().edit().putBoolean("romanized_lyrics",on).apply();lyricsChanged();main.post(this::showRows);}),null);
+        if(romanizedOn())settingRow(getString(R.string.romanization_scripts),null,valueChevron(scriptSummary()),this::chooseScripts);
+        settingRow(getString(R.string.traditional_lyrics),null,toggleSwitch(traditionalLyrics(),on->{view().edit().putBoolean("traditional_lyrics",on).apply();lyricsChanged();}),null);
         settingGroup(R.string.source_label);
         settingRow(getString(R.string.lyric_source),getString(R.string.lyric_source_detail),valueText("Spotify · LRCLIB · YouTube Music"),null);
+    }
+    /** The desktop's romanized lyrics: a song in one of these scripts shows each line's pronunciation in Latin letters
+     *  under it, made on the phone. Japanese, Chinese and Korean are read so unless the listener says otherwise. */
+    private static final String[] SCRIPTS={"japanese","chinese","korean","cyrillic","greek","arabic","other"};
+    private static final int[] SCRIPT_NAMES={R.string.script_japanese,R.string.script_chinese,R.string.script_korean,R.string.script_cyrillic,R.string.script_greek,R.string.script_arabic,R.string.script_other};
+    private boolean romanizedOn(){return view().getBoolean("romanized_lyrics",true);}
+    /** Whether a Chinese song's lyrics in Simplified characters show in Traditional ones; so by default for a listener
+     *  whose Sonora is in Traditional Chinese. */
+    private boolean traditionalLyrics(){
+        java.util.Locale shown=getResources().getConfiguration().getLocales().get(0);
+        boolean hant="Hant".equals(shown.getScript())||Arrays.asList("TW","HK","MO").contains(shown.getCountry());
+        return view().getBoolean("traditional_lyrics","zh".equals(shown.getLanguage())&&hant);
+    }
+    private java.util.Set<String> romanizedScripts(){return new java.util.HashSet<>(view().getStringSet("romanized_scripts",new java.util.HashSet<>(Arrays.asList("japanese","chinese","korean"))));}
+    private String scriptSummary(){
+        java.util.Set<String> on=romanizedScripts();List<String> names=new ArrayList<>();
+        for(int i=0;i<SCRIPTS.length;i++)if(on.contains(SCRIPTS[i]))names.add(getString(SCRIPT_NAMES[i]));
+        return names.isEmpty()?getString(R.string.off):TextUtils.join(", ",names);
+    }
+    private void chooseScripts(){
+        java.util.Set<String> chosen=romanizedScripts();String[] names=new String[SCRIPTS.length];boolean[] on=new boolean[SCRIPTS.length];
+        for(int i=0;i<SCRIPTS.length;i++){names[i]=getString(SCRIPT_NAMES[i]);on[i]=chosen.contains(SCRIPTS[i]);}
+        dialog().setTitle(R.string.romanization_scripts).setMultiChoiceItems(names,on,(d,which,checked)->on[which]=checked).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.save,(d,w)->{
+            java.util.Set<String> picked=new java.util.HashSet<>();for(int i=0;i<on.length;i++)if(on[i])picked.add(SCRIPTS[i]);
+            view().edit().putStringSet("romanized_scripts",picked).apply();lyricsChanged();if(page.equals("settings"))showRows();
+        }).show();
+    }
+    /** Lyrics already read were romanized as the settings then said: they are read again the next time they show. */
+    private void lyricsChanged(){lyricHeld.clear();lyricKey="";}
+    /** Puts a Chinese song's Simplified lines in Traditional characters when the listener reads those, and adds each
+     *  line's romanization when the song is in a script the listener reads so; the lines stay as they were when this
+     *  cannot be done. */
+    private JSONObject romanized(JSONObject found){
+        JSONArray lines=found.optJSONArray("lines");java.util.Set<String> scripts=romanizedOn()?romanizedScripts():new java.util.HashSet<>();
+        boolean traditional=traditionalLyrics();
+        if(lines==null||lines.length()==0||(scripts.isEmpty()&&!traditional))return found;
+        try{
+            JSONArray done=NativeBridge.INSTANCE.call("romanize",new JSONObject().put("lines",lines).put("scripts",new JSONArray(scripts)).put("traditional",traditional)).optJSONArray("lines");
+            if(done!=null&&done.length()==lines.length())found.put("lines",done);
+        }catch(Exception e){android.util.Log.w("Sonora","romanize failed: "+e.getMessage());}
+        return found;
+    }
+    /** The romanization under a lyric line: smaller, and lighter than whatever colour the line is lit in. */
+    private static final class Faded extends android.text.style.CharacterStyle{
+        @Override public void updateDrawState(TextPaint paint){paint.setAlpha(Math.round(paint.getAlpha()*0.7f));}
     }
     private void playbackSettings(){
         settingSection(R.string.settings_playback);
@@ -3255,6 +3303,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(track.source.equals("local"))found=LocalMusic.lyrics(this,track);
             if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length));}
             catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
+            if(found!=null)found=romanized(found);
             JSONObject result=found;
             android.util.Log.i("Sonora","lyrics read in "+(SystemClock.elapsedRealtime()-asked)+"ms");
             main.post(()->{lyricAsked.remove(key);if(result!=null)lyricHeld.put(key,result);if(!alive||!key.equals(lyricKey)||lyricBox==null)return;showLyricLines(result);});
@@ -3272,7 +3321,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         lyricSettle=SystemClock.elapsedRealtime()+900;
         for(int i=0;i<lines.length();i++){
             JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
-            TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setTypeface(interBold);row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
+            TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setTypeface(interBold);
+            String roman=line.optString("romanized","");
+            if(!roman.isEmpty()){
+                SpannableStringBuilder both=new SpannableStringBuilder(line.optString("text")).append('\n');int from=both.length();both.append(roman);
+                both.setSpan(new android.text.style.RelativeSizeSpan(0.7f),from,both.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                both.setSpan(new Faded(),from,both.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);row.setText(both);
+            }row.setLineSpacing(0,1.15f);row.setPadding(0,dp(9),0,dp(9));
             // A timed line plays from its start when tapped, as on the desktop.
             if(lyricSynced&&view().getBoolean("lyric_tap",true))row.setOnClickListener(v->{PlaybackService.seek(start);lastPosition=start;lastPositionAt=SystemClock.elapsedRealtime();});
             lyricBox.addView(row,new LinearLayout.LayoutParams(-1,-2));

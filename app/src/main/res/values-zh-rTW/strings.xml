@@ -414,6 +414,17 @@
     <string name="lyric_follow">自動捲動歌詞</string>
     <string name="lyric_tap">點一下歌詞從該句播放</string>
     <string name="lyric_size">正在播放文字大小</string>
+    <string name="romanized_lyrics">羅馬化歌詞</string>
+    <string name="romanized_lyrics_detail">為選定的書寫系統顯示本機生成的發音</string>
+    <string name="romanization_scripts">書寫系統</string>
+    <string name="traditional_lyrics">簡體歌詞顯示為繁體字</string>
+    <string name="script_japanese">日語</string>
+    <string name="script_chinese">中文</string>
+    <string name="script_korean">韓語</string>
+    <string name="script_cyrillic">西里爾字母</string>
+    <string name="script_greek">希臘語</string>
+    <string name="script_arabic">阿拉伯語</string>
+    <string name="script_other">其他書寫系統</string>
     <string name="source_label">來源</string>
     <string name="lyric_source">歌詞來源</string>
     <string name="lyric_source_detail">Spotify 歌曲用 Spotify 的歌詞；其他歌曲用 LRCLIB 與 YouTube Music</string>
