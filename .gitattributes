@@ -1,0 +1,2 @@
+# Language packs are served byte for byte as committed, so their checksums in index.json hold.
+languages/*.json -text

@@ -115,10 +115,10 @@ public final class SonoraWidget extends AppWidgetProvider {
             boolean small=kind!=FULL;
             RemoteViews views=blank(context,kind);
             views.setInt(R.id.widget_bg,"setColorFilter",shade);
-            views.setTextViewText(R.id.widget_title,track==null?context.getString(R.string.app_name):track.title);
-            if(small)views.setTextViewText(R.id.widget_artist,track==null?context.getString(R.string.widget_empty):track.artist+" · "+source);
+            views.setTextViewText(R.id.widget_title,track==null?Languages.string(context,R.string.app_name):track.title);
+            if(small)views.setTextViewText(R.id.widget_artist,track==null?Languages.string(context,R.string.widget_empty):track.artist+" · "+source);
             else{
-                views.setTextViewText(R.id.widget_artist,track==null?context.getString(R.string.widget_empty):track.artist);
+                views.setTextViewText(R.id.widget_artist,track==null?Languages.string(context,R.string.widget_empty):track.artist);
                 views.setTextViewText(R.id.widget_source,source);
                 views.setViewVisibility(R.id.widget_source,track==null?android.view.View.GONE:android.view.View.VISIBLE);
             }
@@ -138,8 +138,8 @@ public final class SonoraWidget extends AppWidgetProvider {
             views.setInt(R.id.widget_shuffle,"setImageAlpha",PlaybackService.shuffle?255:110);
             views.setImageViewResource(R.id.widget_repeat,PlaybackService.repeat==2?R.drawable.up_repeat_one:R.drawable.up_repeat);
             views.setInt(R.id.widget_repeat,"setImageAlpha",PlaybackService.repeat>0?255:110);
-            views.setContentDescription(R.id.widget_shuffle,context.getString(R.string.shuffle)+(PlaybackService.shuffle?" ✓":""));
-            views.setContentDescription(R.id.widget_repeat,context.getString(R.string.repeat)+(PlaybackService.repeat==2?" 1":PlaybackService.repeat==1?" ✓":""));
+            views.setContentDescription(R.id.widget_shuffle,Languages.string(context,R.string.shuffle)+(PlaybackService.shuffle?" ✓":""));
+            views.setContentDescription(R.id.widget_repeat,Languages.string(context,R.string.repeat)+(PlaybackService.repeat==2?" 1":PlaybackService.repeat==1?" ✓":""));
             views.setOnClickPendingIntent(R.id.widget_shuffle,service(context,"widget_shuffle",5,null));
             views.setOnClickPendingIntent(R.id.widget_repeat,service(context,"widget_repeat",6,null));
             PendingIntent open=PendingIntent.getActivity(context,0,new Intent(context,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);

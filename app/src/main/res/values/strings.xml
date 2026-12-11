@@ -501,6 +501,12 @@
     <string name="desktop_failed">The computer did not do it.</string>
     <string name="language">Language</string>
     <string name="language_system">System</string>
+    <string name="language_more">More languages…</string>
+    <string name="language_list_failed">Couldn\'t load the language list from GitHub</string>
+    <string name="language_installing">Downloading %1$s…</string>
+    <string name="language_install_failed">Couldn\'t download this language</string>
+    <string name="language_use">Use</string>
+    <string name="language_remove">Remove language</string>
     <string name="preview_only">30-second previews only</string>
     <string name="web_login_detail">Sign in on the official %1$s website below. Sonora comes back by itself once you are signed in.</string>
     <string name="web_login_waiting">No sign-in found yet. Finish signing in on the website first.</string>

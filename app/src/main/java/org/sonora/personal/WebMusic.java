@@ -752,7 +752,7 @@ final class WebMusic {
         try{
             JSONArray data=apple(context,"/me/recent/played/tracks?limit=30&types=songs&include%5Bsongs%5D=artists,albums").optJSONArray("data"),cards=new JSONArray();Set<String> seen=new HashSet<>();
             for(int i=0;data!=null&&i<data.length();i++){Track t=appleRow(data.optJSONObject(i));if(t==null||!seen.add(t.id))continue;cards.put(new JSONObject().put("kind","track").put("track",t.json()));if(quick.length()<12)quick.put(t.json());}
-            if(cards.length()>0)sections.put(section(context.getString(R.string.apple_home_recent),cards));
+            if(cards.length()>0)sections.put(section(Languages.string(context,R.string.apple_home_recent),cards));
         }catch(IOException e){if("rejected".equals(e.getMessage()))throw e;refused++;}
         try{
             JSONArray groups=apple(context,"/me/recommendations?name=listen-now&platform=web&timezone="+enc(offset())
@@ -765,7 +765,7 @@ final class WebMusic {
                     if(card==null){Track t=appleRow(row);if(t!=null)card=new JSONObject().put("kind","track").put("track",t.json());}
                     if(card!=null)cards.put(card);
                 }
-                if(cards.length()>0)sections.put(section(title.isEmpty()?context.getString(R.string.apple_home_for_you):title,cards));
+                if(cards.length()>0)sections.put(section(title.isEmpty()?Languages.string(context,R.string.apple_home_for_you):title,cards));
             }
         }catch(IOException e){if("rejected".equals(e.getMessage()))throw e;refused++;}
         if(sections.length()<2)try{
@@ -777,7 +777,7 @@ final class WebMusic {
                     if(card==null){Track t=appleRow(row);if(t!=null)card=new JSONObject().put("kind","track").put("track",t.json());}
                     if(card!=null)cards.put(card);
                 }
-                if(cards.length()>0)sections.put(section(chart.optString("name",context.getString(R.string.apple_home_charts)),cards));
+                if(cards.length()>0)sections.put(section(chart.optString("name",Languages.string(context,R.string.apple_home_charts)),cards));
             }
         }catch(IOException e){refused++;}
         if(sections.length()==0&&refused>0)throw new IOException("home");

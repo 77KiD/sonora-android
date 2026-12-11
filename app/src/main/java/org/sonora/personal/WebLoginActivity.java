@@ -15,6 +15,13 @@ import android.widget.*;
  * page and no field of it is read.
  */
 public final class WebLoginActivity extends Activity {
+    /** A downloaded language's words over the app's own; see Languages. */
+    private final Languages.Holder words=new Languages.Holder();
+    @Override public android.content.res.Resources getResources(){
+        android.content.res.Resources base=super.getResources();
+        return words==null?base:words.get(this,base);
+    }
+
     static final String KIND="kind";
     private final Handler clock=new Handler(Looper.getMainLooper());
     private WebView browser;
