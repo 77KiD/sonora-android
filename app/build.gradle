@@ -2,8 +2,8 @@ plugins { id 'com.android.application' }
 // The version is `versionBase` as it stood at commit number `versionSince`, and its last figure goes up by one
 // for every ten commits after that. To name a version by hand, set `versionBase` to it and `versionSince` to the
 // number of commits it starts at (`git rev-list --count HEAD`, plus one for the commit that changes this).
-def versionBase = [0, 12, 0]
-def versionSince = 139
+def versionBase = [0, 13, 0]
+def versionSince = 151
 def commits = versionSince
 try { commits = providers.exec { commandLine 'git', 'rev-list', '--count', 'HEAD'; ignoreExitValue = true }.standardOutput.asText.get().trim() as int } catch (ignored) { }
 def versionSteps = Math.max(0, commits - versionSince).intdiv(10)
@@ -20,7 +20,7 @@ android {
         minSdk 26
         targetSdk 36
         // Kept above every version handed out so far: 0.11.1 was 17.
-        versionCode 18 + versionSteps
+        versionCode 20 + versionSteps
         versionName "${versionText}-personal"
     }
     // Only the languages the app is written in: the libraries bring their own words in some ninety more.
