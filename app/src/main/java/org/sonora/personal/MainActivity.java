@@ -2088,6 +2088,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private int followRepeat,followLost,followTicks;
     private long followPosition,followAt,followDuration;
     private boolean followOn(){return view().getBoolean("desktop_follow",true);}
+    /** Whether the computer's song was the one shown here last, and not a song of the phone's: kept across a restart,
+     *  so that a computer left paused still shows here, and the play key goes on with its song and not the phone's. */
+    private boolean followedLast(){return view().getBoolean("desktop_follow_last",false);}
     private boolean sounding(){return PlaybackService.current!=null&&(PlaybackService.playing||PlaybackService.loading);}
     private boolean following(){return follow!=null&&!sounding();}
     private Track nowTrack(){return following()?follow:PlaybackService.current;}
@@ -2104,6 +2107,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** A key of the player: it acts on the computer while the computer's song shows here, else on this phone. */
     private void control(String action){
+        // A key pressed before the computer has answered since this window opened: it is asked first, so the key
+        // lands on its paused song when that is the one to go on with.
+        if(!following()&&!followKnown&&!sounding()&&followedLast()&&followOn()&&DesktopLink.paired(this)){
+            io.execute(()->{
+                JSONObject now=null;try{now=DesktopLink.current(this);}catch(Exception ignored){}
+                JSONObject current=now;main.post(()->{if(!alive)return;if(current!=null)followed(current,false);act(action);});
+            });
+            return;
+        }
+        act(action);
+    }
+    private void act(String action){
         if(!following()){PlaybackService.command(this,action);return;}
         int loop=followRepeat;
         io.execute(()->{
@@ -2162,7 +2177,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             else if(!phoneSounded)io.execute(()->{try{DesktopLink.playback(this,"pause");}catch(Exception ignored){}});
         }
         computerPlayed=plays;phoneSounded=here;followKnown=true;
-        if(!here&&song!=null&&(plays||was)){
+        // A paused computer shows here only when its song was the one shown last: after the phone has sounded, the
+        // phone's own song stays.
+        boolean last=followedLast();
+        if(here&&last){view().edit().putBoolean("desktop_follow_last",false).apply();last=false;}
+        if(!here&&song!=null&&(plays||was||last)){
+            if(!last)view().edit().putBoolean("desktop_follow_last",true).apply();
             boolean fresh=!wasKey.equals(song.key());if(fresh)follow=song;
             long said=current.optLong("position")*1000,guess=followPosition+(followPlaying?SystemClock.elapsedRealtime()-followAt:0);
             // Its whole seconds are not let pull the time back and forth: the time here is put right only when it is off.
