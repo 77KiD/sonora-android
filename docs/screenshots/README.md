@@ -18,8 +18,8 @@
 | `settings.webp` | The General tab of the settings |
 | `lyrics-settings.webp` | The Lyrics tab: romanization, writing systems, Traditional Chinese |
 | `desktop-lyrics.webp` | Sonora on the computer: full-screen lyrics with their romanization |
-| `desktop-devices.webp` (`zh-TW/` only) | The desktop app's device menu, with **Play on the phone** |
-| `desktop-link-settings.webp` (`zh-TW/` only) | The desktop app's phone link settings, with the code and address hidden |
+| `desktop-devices.webp` | The desktop app's device menu, with **Play on the phone** |
+| `desktop-link-settings.webp` | The desktop app's phone link settings, with the code and address hidden |
 | `widget.jpg` (this folder) | The home screen widget, shared by both READMEs |
 
 How they are made: the phone pictures are cut below the status bar and above the gesture bar, scaled to 540 pixels wide, then given rounded corners and a soft shadow on a transparent background. Names of people and accounts, avatars, the computer's name, and the desktop app's pairing code and address are blurred. Song titles and covers are kept. EXIF data is not kept.
