@@ -94,9 +94,11 @@ Some deliberate limits:
 
 ## Other features
 
-Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics, song credits, a 10-band equalizer, preloading the next song, and linking to desktop Sonora to carry on playing. The computer needs to run Sonora with the [desktop extras](#desktop-extras).
+Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and linking to desktop Sonora to carry on playing. The computer needs to run Sonora with the [desktop extras](#desktop-extras).
 
 **Playback device**, the key by the heart in the player (by the lyrics in landscape), lists the phone and the paired computer together, each with what it is playing, and ticks the one that sounds. Picking the other one moves the song there and carries on from the same moment. The computer remote, Google Cast and the link's other actions sit below the devices.
+
+**Playback sync** keeps the two together while Sonora is open on the phone: when the computer plays and the phone is silent, the phone's player shows the computer's song, its time and its lyrics, and its keys act on the computer. When one of them starts playing the other pauses, so only one sounds. It is on once a computer is paired and can be turned off in the link's menu.
 
 The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 
