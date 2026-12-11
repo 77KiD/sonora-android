@@ -55,7 +55,7 @@ If the official Sonora is already running, quit it first (**Ctrl+Q**, or **Quit*
 
 1. In the desktop app, open **Settings → Playback → Phone** and note the code. If there is no code yet, press **Start pairing** first.
 2. On the first start, Windows Firewall may ask whether Sonora may use the network. Allow it on **private networks**, or the phone cannot reach it.
-3. With the phone and the computer on the same network, enter the code in the phone app's computer remote.
+3. Put the phone and the computer on the same network. Sonora on the phone finds the computer when it opens and asks whether to link with it: enter the code there, or start from the **Computer link** card on the streaming services page. What the link does is in the [Computer link](../README.md#computer-link) section of the phone app's README.
 
 ## Updating
 
