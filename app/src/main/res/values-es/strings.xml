@@ -427,7 +427,7 @@
     <string name="script_other">Otros sistemas de escritura</string>
     <string name="source_label">Fuente</string>
     <string name="lyric_source">Fuente de la letra</string>
-    <string name="lyric_source_detail">Las canciones de Spotify usan la letra de Spotify; las demás usan LRCLIB y YouTube Music</string>
+    <string name="lyric_source_detail">Las canciones de Spotify usan la letra de Spotify; las demás usan LRCLIB, luego Kugou y NetEase, y luego YouTube Music</string>
     <string name="sleep_timer">Temporizador de sueño</string>
     <string name="sleep_timer_detail">Pausa la reproducción cuando se acaba el tiempo</string>
     <string name="sleep_left">Quedan %1$d minutos</string>

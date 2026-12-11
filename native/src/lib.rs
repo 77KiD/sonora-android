@@ -2,6 +2,7 @@
 //! through Android's own players, and Spotify is reached from Java alone.
 mod lyrics;
 mod romanize;
+mod sources;
 mod upstream;
 use std::sync::OnceLock;
 

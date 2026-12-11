@@ -427,7 +427,7 @@
     <string name="script_other">其他書寫系統</string>
     <string name="source_label">來源</string>
     <string name="lyric_source">歌詞來源</string>
-    <string name="lyric_source_detail">Spotify 歌曲用 Spotify 的歌詞；其他歌曲用 LRCLIB 與 YouTube Music</string>
+    <string name="lyric_source_detail">Spotify 歌曲用 Spotify 的歌詞；其他歌曲依序用 LRCLIB、酷狗與網易雲、YouTube Music</string>
     <string name="sleep_timer">睡眠計時器</string>
     <string name="sleep_timer_detail">時間到就暫停播放</string>
     <string name="sleep_left">剩 %1$d 分鐘</string>

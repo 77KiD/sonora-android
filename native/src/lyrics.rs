@@ -1,15 +1,16 @@
-//! Lyrics for songs that are not Spotify's: the desktop's LRCLIB source, then YouTube Music's own lyrics page.
+//! Lyrics for songs that are not Spotify's: the desktop's LRCLIB source, its NetEase and Kugou sources when LRCLIB
+//! has no timed sheet (`sources.rs`), then YouTube Music's own lyrics page.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::{sync::OnceLock, time::Duration};
 use ytmusic::{Client, YtMusic, nav::Nav as _, parse::find_renderers};
 
 const ENDPOINT: &str = "https://lrclib.net/api/search";
-const AGENT: &str = "sonora/0.53.0 (https://github.com/sonorahq/sonora)";
+pub(crate) const AGENT: &str = "sonora/0.53.0 (https://github.com/sonorahq/sonora)";
 /// How far a sheet's length may sit from the song's before its timing is not trusted.
-const DRIFT: f64 = 3.0;
+pub(crate) const DRIFT: f64 = 3.0;
 
-fn http() -> &'static reqwest12::Client {
+pub(crate) fn http() -> &'static reqwest12::Client {
     static HTTP: OnceLock<reqwest12::Client> = OnceLock::new();
     HTTP.get_or_init(reqwest12::Client::new)
 }
@@ -43,7 +44,7 @@ fn cleaned(title: &str) -> String {
 }
 
 /// The names to ask for: the song as it is named, and, for a video titled "Artist - Title", both halves.
-fn asks(title: &str, artist: &str) -> Vec<(String, String)> {
+pub(crate) fn asks(title: &str, artist: &str) -> Vec<(String, String)> {
     let title = cleaned(title);
     let artist = artist.split(|c| c == ',' || c == '、').next().unwrap_or(artist).trim().trim_end_matches(" - Topic").to_owned();
     let mut asks = Vec::new();
@@ -58,13 +59,13 @@ fn asks(title: &str, artist: &str) -> Vec<(String, String)> {
     asks
 }
 
-fn same(left: &str, right: &str) -> bool {
+pub(crate) fn same(left: &str, right: &str) -> bool {
     let (left, right) = (folded(left), folded(right));
     !left.is_empty() && !right.is_empty() && (left == right || (left.chars().count() >= 3 && right.contains(&left)) || (right.chars().count() >= 3 && left.contains(&right)))
 }
 
 /// The lines of an LRC sheet with their starts in milliseconds, in order.
-fn timed(sheet: &str) -> Vec<(u64, String)> {
+pub(crate) fn timed(sheet: &str) -> Vec<(u64, String)> {
     let mut lines = Vec::new();
     for row in sheet.lines() {
         let mut rest = row.trim();
@@ -92,10 +93,10 @@ fn plain(text: &str) -> Vec<Value> {
     text.lines().map(str::trim).filter(|line| !line.is_empty()).map(|line| json!({"start":0,"end":0,"text":line})).collect()
 }
 
-struct Sheet {
-    synced: bool,
-    lines: Vec<Value>,
-    source: &'static str,
+pub(crate) struct Sheet {
+    pub(crate) synced: bool,
+    pub(crate) lines: Vec<Value>,
+    pub(crate) source: &'static str,
 }
 
 impl Sheet {
@@ -239,6 +240,30 @@ pub async fn read(data: &Value) -> Result<Value> {
     if let Some(sheet) = library.as_ref().filter(|sheet| sheet.synced) {
         log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): timed, {} lines", sheet.lines.len());
         return Ok(json!({"lines":sheet.lines,"synced":true,"source":sheet.source}));
+    }
+    // No timed sheet there: the desktop's other two sources are asked together, and the one whose recording is
+    // closest in length to the song is shown.
+    let wait = Duration::from_secs(25);
+    let (kugou, netease) = tokio::join!(
+        tokio::time::timeout(wait, crate::sources::kugou(title, artist, seconds)),
+        tokio::time::timeout(wait, crate::sources::netease(title, artist, seconds))
+    );
+    let mut timed: Option<crate::sources::Found> = None;
+    for (name, found) in [("kugou", kugou), ("netease", netease)] {
+        match found {
+            Ok(Ok(Some(found))) => {
+                if timed.as_ref().is_none_or(|best| found.gap < best.gap) {
+                    timed = Some(found);
+                }
+            }
+            Ok(Ok(None)) => {}
+            Ok(Err(error)) => log::warn!("lyrics: {name} failed: {error:#}"),
+            Err(_) => log::warn!("lyrics: {name} took too long"),
+        }
+    }
+    if let Some(found) = timed {
+        log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): timed by {}, {} lines", found.sheet.source, found.sheet.lines.len());
+        return Ok(found.sheet.answer());
     }
     let tube = match tokio::time::timeout(Duration::from_secs(30), youtube(video, title, artist)).await {
         Ok(Ok(sheet)) => sheet,

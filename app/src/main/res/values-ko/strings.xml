@@ -427,7 +427,7 @@
     <string name="script_other">기타 문자 체계</string>
     <string name="source_label">소스</string>
     <string name="lyric_source">가사 소스</string>
-    <string name="lyric_source_detail">Spotify 곡은 Spotify 가사를, 다른 곡은 LRCLIB와 YouTube Music을 사용합니다</string>
+    <string name="lyric_source_detail">Spotify 곡은 Spotify 가사를, 다른 곡은 LRCLIB, Kugou와 NetEase, YouTube Music 순으로 사용합니다</string>
     <string name="sleep_timer">취침 타이머</string>
     <string name="sleep_timer_detail">시간이 되면 재생을 일시정지합니다</string>
     <string name="sleep_left">%1$d분 남음</string>
