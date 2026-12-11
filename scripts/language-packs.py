@@ -1,0 +1,151 @@
+"""Sonora's downloadable languages: the packs in languages/ and the index the app reads them from.
+
+The app carries six languages of its own (app/src/main/res/values*). Every other language is a pack, a JSON file
+in languages/ that the app lists from GitHub and downloads only when a listener picks it, so the app stays small.
+
+    python scripts/language-packs.py check     # every pack against the English strings
+    python scripts/language-packs.py index     # write languages/index.json after a pack changed
+    python scripts/language-packs.py from-xml values-de de Deutsch   # turn an Android strings.xml into a pack
+
+A pack is {"tag", "name", "strings": {key: text}}. The keys are the names in app/src/main/res/values/strings.xml
+and the text is as the app shows it, with no Android escaping. A key a pack leaves out shows in English.
+"""
+from pathlib import Path
+import hashlib
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parent.parent
+RES = ROOT / "app" / "src" / "main" / "res"
+PACKS = ROOT / "languages"
+FORMAT = re.compile(r"%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[sdfxXc%]")
+
+
+def android_text(raw: str) -> str:
+    """The text an Android string resource holds, as aapt2 reads its XML: quotes keep spaces, runs of space fold
+    into one outside them, unquoted space at the ends is dropped, and backslash escapes are read."""
+    out = []  # (character, whether it is kept as written)
+    quoted = False
+    space = False
+    i = 0
+    while i < len(raw):
+        c = raw[i]
+        if c == "\\" and i + 1 < len(raw):
+            n = raw[i + 1]
+            i += 2
+            if n == "u" and re.fullmatch(r"[0-9a-fA-F]{4}", raw[i:i + 4]):
+                out.append((chr(int(raw[i:i + 4], 16)), True))
+                i += 4
+            else:
+                out.append(({"n": "\n", "t": "\t"}.get(n, n), True))
+            space = False
+            continue
+        i += 1
+        if c == '"':
+            quoted = not quoted
+            continue
+        if c.isspace() and not quoted:
+            if not space:
+                out.append((" ", False))
+            space = True
+            continue
+        space = False
+        out.append((c, quoted))
+    while out and out[0] == (" ", False):
+        out.pop(0)
+    while out and out[-1] == (" ", False):
+        out.pop()
+    return "".join(c for c, _ in out)
+
+
+def strings_xml(path: Path) -> dict:
+    found = {}
+    for node in ET.parse(path).getroot().iter("string"):
+        if node.get("translatable") == "false":
+            continue
+        found[node.get("name")] = android_text("".join(node.itertext()))
+    return found
+
+
+def english() -> dict:
+    return strings_xml(RES / "values" / "strings.xml")
+
+
+def packs():
+    for path in sorted(PACKS.glob("*.json")):
+        if path.name != "index.json":
+            yield path
+
+
+def check() -> bool:
+    base = english()
+    ok = True
+    for path in packs():
+        pack = json.loads(path.read_text("utf-8"))
+        problems = []
+        if path.stem != pack.get("tag"):
+            problems.append(f"the file is named {path.stem} but its tag is {pack.get('tag')}")
+        if not pack.get("name"):
+            problems.append("no name")
+        words = pack.get("strings", {})
+        for key, text in words.items():
+            if key not in base:
+                problems.append(f"{key}: not a string the app has")
+            elif sorted(FORMAT.findall(text)) != sorted(FORMAT.findall(base[key])):
+                problems.append(f"{key}: its placeholders differ from the English")
+        missing = [key for key in base if key not in words]
+        if missing:
+            print(f"{path.name}: {len(missing)} strings show in English ({', '.join(missing[:5])}{'…' if len(missing) > 5 else ''})")
+        for problem in problems:
+            print(f"{path.name}: {problem}")
+        ok &= not problems
+    return ok
+
+
+def index():
+    base = english()
+    entries = []
+    for path in packs():
+        data = path.read_bytes()
+        pack = json.loads(data)
+        entries.append({
+            "tag": pack["tag"],
+            "name": pack["name"],
+            "file": path.name,
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "strings": sum(1 for key in pack["strings"] if key in base),
+            "total": len(base),
+        })
+    text = json.dumps({"version": 1, "packs": entries}, ensure_ascii=False, indent=1) + "\n"
+    (PACKS / "index.json").write_text(text, "utf-8", newline="\n")
+    print(f"index.json: {len(entries)} packs")
+
+
+def write_pack(tag: str, name: str, words: dict):
+    order = list(english())
+    ordered = {key: words[key] for key in order if key in words}
+    text = json.dumps({"tag": tag, "name": name, "strings": ordered}, ensure_ascii=False, indent=1) + "\n"
+    (PACKS / f"{tag}.json").write_text(text, "utf-8", newline="\n")
+
+
+def main(args):
+    if args[:1] == ["check"]:
+        return 0 if check() else 1
+    if args[:1] == ["index"]:
+        if not check():
+            return 1
+        index()
+        return 0
+    if args[:1] == ["from-xml"] and len(args) == 4:
+        PACKS.mkdir(exist_ok=True)
+        write_pack(args[2], args[3], strings_xml(RES / args[1] / "strings.xml"))
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

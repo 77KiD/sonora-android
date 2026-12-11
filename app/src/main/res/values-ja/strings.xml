@@ -491,6 +491,12 @@
     <string name="desktop_failed">パソコンが実行しませんでした。</string>
     <string name="language">言語</string>
     <string name="language_system">システム</string>
+    <string name="language_more">その他の言語…</string>
+    <string name="language_list_failed">GitHub から言語の一覧を読み込めませんでした</string>
+    <string name="language_installing">%1$s をダウンロード中…</string>
+    <string name="language_install_failed">この言語をダウンロードできませんでした</string>
+    <string name="language_use">使用</string>
+    <string name="language_remove">言語を削除</string>
     <string name="preview_only">30 秒の試聴のみ</string>
     <string name="web_login_detail">下の %1$s 公式サイトでログインしてください。完了すると自動的に戻ります。</string>
     <string name="web_login_waiting">まだログインが確認できません。先にサイトでログインを完了してください。</string>

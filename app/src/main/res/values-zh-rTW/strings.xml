@@ -491,6 +491,12 @@
     <string name="desktop_failed">電腦沒有照做。</string>
     <string name="language">語言</string>
     <string name="language_system">系統</string>
+    <string name="language_more">更多語言…</string>
+    <string name="language_list_failed">無法從 GitHub 載入語言清單</string>
+    <string name="language_installing">正在下載 %1$s…</string>
+    <string name="language_install_failed">無法下載這個語言</string>
+    <string name="language_use">使用</string>
+    <string name="language_remove">移除語言</string>
     <string name="preview_only">僅能試聽 30 秒</string>
     <string name="web_login_detail">請在下方 %1$s 官方網站登入，登入完成後會自動返回。</string>
     <string name="web_login_waiting">還沒有偵測到登入，請先在網站上完成登入。</string>

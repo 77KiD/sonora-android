@@ -298,12 +298,12 @@ final class SpotifyWeb {
         try{
             JSONArray items=get(context,"/me/player/recently-played?limit=50").optJSONArray("items"),cards=new JSONArray();java.util.Set<String> seen=new java.util.HashSet<>();
             for(int i=0;items!=null&&i<items.length()&&cards.length()<20;i++){Track t=row(items.optJSONObject(i));if(t!=null&&seen.add(t.key()))cards.put(card(t));}
-            if(cards.length()>0)sections.put(shelf(context.getString(R.string.spotify_home_recent),cards));
+            if(cards.length()>0)sections.put(shelf(Languages.string(context,R.string.spotify_home_recent),cards));
         }catch(java.io.IOException e){refused++;}
         try{
             JSONArray items=get(context,"/me/top/tracks?limit=30&time_range=short_term").optJSONArray("items"),cards=new JSONArray();
             for(int i=0;items!=null&&i<items.length();i++){Track t=song(items.optJSONObject(i),"");if(t==null)continue;if(quick.length()<20)quick.put(t.json());cards.put(card(t));}
-            if(cards.length()>0)sections.put(shelf(context.getString(R.string.spotify_home_top),cards));
+            if(cards.length()>0)sections.put(shelf(Languages.string(context,R.string.spotify_home_top),cards));
         }catch(java.io.IOException e){refused++;}
         try{
             JSONArray items=get(context,"/me/albums?limit=20").optJSONArray("items"),cards=new JSONArray();
@@ -311,9 +311,9 @@ final class SpotifyWeb {
                 JSONArray images=o.optJSONArray("images"),artists=o.optJSONArray("artists");JSONObject first=artists==null?null:artists.optJSONObject(0);
                 cards.put(new JSONObject().put("kind","album").put("id","spotify:album:"+o.optString("id")).put("title",o.optString("name")).put("source","spotify")
                     .put("owner",first==null?"":first.optString("name")).put("artwork",images==null||images.length()==0?"":images.optJSONObject(0).optString("url")));}
-            if(cards.length()>0)sections.put(shelf(context.getString(R.string.spotify_home_albums),cards));
+            if(cards.length()>0)sections.put(shelf(Languages.string(context,R.string.spotify_home_albums),cards));
         }catch(java.io.IOException e){refused++;}
-        if(lists.length()>0)sections.put(shelf(context.getString(R.string.your_playlists),lists));
+        if(lists.length()>0)sections.put(shelf(Languages.string(context,R.string.your_playlists),lists));
         if(sections.length()==0&&refused>0)throw new java.io.IOException("home_refused");
         return new JSONObject().put("quick_picks",quick).put("sections",sections);
     }

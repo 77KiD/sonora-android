@@ -16,6 +16,13 @@ import java.util.concurrent.Executors;
 
 /** One queue and media session; visible YouTube playback is delegated to the foreground screen. */
 public final class PlaybackService extends Service {
+    /** A downloaded language's words over the app's own; see Languages. */
+    private final Languages.Holder words=new Languages.Holder();
+    @Override public android.content.res.Resources getResources(){
+        android.content.res.Resources base=super.getResources();
+        return words==null?base:words.get(this,base);
+    }
+
     static final String UPDATE="org.sonora.personal.UPDATE";
     private static final int NOTIFICATION=20;
     static volatile PlaybackService active;

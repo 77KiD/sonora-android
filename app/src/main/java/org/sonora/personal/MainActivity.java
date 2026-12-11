@@ -1741,13 +1741,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** Runs what was picked from a short list, each item with its action. */
     // ---- Language ---------------------------------------------------------------------------------
-    /** The languages Sonora is written in, by tag, each named in itself. The first is the phone's own. After the six
-     *  it began with come the rest of the desktop's, in the order of its own list; their words follow its language packs. */
-    private static final String[] LANGUAGE_TAGS={"","zh-TW","zh-CN","en","ja","ko","es",
-            "de","ca","fr","it","id","ru","uk","pl","cs","pt-BR","pt-PT","tr","sq","vi","fa"};
-    private static final String[] LANGUAGE_NAMES={null,"繁體中文","简体中文","English","日本語","한국어","Español",
-            "Deutsch","Català","Français","Italiano","Bahasa Indonesia","Русский","Українська","Polski","Čeština",
-            "Português (Brasil)","Português (Portugal)","Türkçe","Shqip","Tiếng Việt","فارسی"};
+    /** The languages Sonora carries, by tag, each named in itself. The first is the phone's own. Every other language the desktop
+     *  is written in is a pack the listener downloads from GitHub (see Languages), so the app holds only these six. */
+    private static final String[] LANGUAGE_TAGS={"","zh-TW","zh-CN","en","ja","ko","es"};
+    private static final String[] LANGUAGE_NAMES={null,"繁體中文","简体中文","English","日本語","한국어","Español"};
     /** The tag of the language chosen for Sonora; empty while it follows the phone. */
     private String language(){
         if(Build.VERSION.SDK_INT>=33){LocaleList chosen=getSystemService(LocaleManager.class).getApplicationLocales();return chosen.isEmpty()?"":chosen.get(0).toLanguageTag();}
@@ -1755,23 +1752,75 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private String languageName(String tag){
         for(int i=1;i<LANGUAGE_TAGS.length;i++)if(LANGUAGE_TAGS[i].equalsIgnoreCase(tag))return LANGUAGE_NAMES[i];
-        // a tag the system settings gave in another spelling, such as zh-Hant-TW or pt-AO
+        String packed=Languages.name(this,tag);if(packed!=null)return packed;
+        // a tag the system settings gave in another spelling, such as zh-Hant-TW or de-AT
         if(!tag.isEmpty()){
-            Locale l=Locale.forLanguageTag(tag);String language=l.getLanguage();
+            Locale l=Locale.forLanguageTag(tag);
+            String pack=Languages.tagFor(this,new LocaleList(l));
+            if(pack!=null&&(packed=Languages.name(this,pack))!=null)return packed;
             boolean traditional="Hant".equals(l.getScript())||(l.getScript().isEmpty()&&("TW".equals(l.getCountry())||"HK".equals(l.getCountry())||"MO".equals(l.getCountry())));
             for(int i=1;i<LANGUAGE_TAGS.length;i++){
-                if(!Locale.forLanguageTag(LANGUAGE_TAGS[i]).getLanguage().equals(language))continue;
-                // the two kinds of Chinese part by script, and Portuguese is Portugal's everywhere but Brazil, as the phone itself picks the words
-                if(language.equals("zh")&&traditional!=LANGUAGE_TAGS[i].equals("zh-TW"))continue;
-                if(language.equals("pt")&&("BR".equals(l.getCountry())||l.getCountry().isEmpty())!=LANGUAGE_TAGS[i].equals("pt-BR"))continue;
+                if(!Locale.forLanguageTag(LANGUAGE_TAGS[i]).getLanguage().equals(l.getLanguage()))continue;
+                // the two kinds of Chinese part by script
+                if(l.getLanguage().equals("zh")&&traditional!=LANGUAGE_TAGS[i].equals("zh-TW"))continue;
                 return LANGUAGE_NAMES[i];
             }
         }
         return getString(R.string.language_system);
     }
+    /** The phone's own language, the six Sonora carries, the packs installed, and a way to more. */
     private void languageActions(){
-        String[] names=LANGUAGE_NAMES.clone();names[0]=getString(R.string.language_system);
-        dialog().setTitle(R.string.language).setItems(names,(d,which)->setLanguage(LANGUAGE_TAGS[which])).setNegativeButton(R.string.cancel,null).show();
+        List<String> names=new ArrayList<>(),tags=new ArrayList<>();
+        names.add(getString(R.string.language_system));tags.add("");
+        for(int i=1;i<LANGUAGE_TAGS.length;i++){names.add(LANGUAGE_NAMES[i]);tags.add(LANGUAGE_TAGS[i]);}
+        for(String[] pack:Languages.installed(this)){names.add(pack[1]);tags.add(pack[0]);}
+        names.add(getString(R.string.language_more));tags.add(null);
+        dialog().setTitle(R.string.language).setItems(names.toArray(new String[0]),(d,which)->{String tag=tags.get(which);if(tag==null)moreLanguages();else setLanguage(tag);})
+            .setNegativeButton(R.string.cancel,null).show();
+    }
+    /** The packs published on GitHub: an installed one is marked ✓, one with a newer version on GitHub ↻. */
+    private void moreLanguages(){
+        io.execute(()->{
+            List<Languages.Pack> packs;
+            try{packs=Languages.available();}
+            catch(Exception e){android.util.Log.w("Sonora","language list failed: "+e);main.post(()->{if(!isDestroyed())toast(R.string.language_list_failed);});return;}
+            main.post(()->{
+                if(isFinishing()||isDestroyed())return;
+                String[] names=new String[packs.size()];
+                for(int i=0;i<names.length;i++){
+                    Languages.Pack pack=packs.get(i);boolean have=Languages.isInstalled(this,pack.tag);
+                    names[i]=pack.name+(!have?"":pack.sha256.equalsIgnoreCase(Languages.installedSha(this,pack.tag))?"  ✓":"  ↻");
+                }
+                dialog().setTitle(R.string.language_more).setItems(names,(d,which)->packActions(packs.get(which))).setNegativeButton(R.string.cancel,null).show();
+            });
+        });
+    }
+    /** A pack not installed, or older than GitHub's, is downloaded and used; an installed one can be used or removed. */
+    private void packActions(Languages.Pack pack){
+        boolean current=Languages.isInstalled(this,pack.tag)&&pack.sha256.equalsIgnoreCase(Languages.installedSha(this,pack.tag));
+        if(!current){installLanguage(pack);return;}
+        String[] items={getString(R.string.language_use),getString(R.string.language_remove)};
+        dialog().setTitle(pack.name).setItems(items,(d,which)->{if(which==0)setLanguage(pack.tag);else removeLanguage(pack.tag);}).setNegativeButton(R.string.cancel,null).show();
+    }
+    private void installLanguage(Languages.Pack pack){
+        Toast.makeText(this,getString(R.string.language_installing,pack.name),Toast.LENGTH_SHORT).show();
+        io.execute(()->{
+            try{Languages.install(this,pack);}
+            catch(Exception e){android.util.Log.w("Sonora","language pack "+pack.tag+" failed: "+e);main.post(()->{if(!isDestroyed())toast(R.string.language_install_failed);});return;}
+            main.post(()->{
+                if(isDestroyed())return;
+                // a newer copy of the language on screen shows at once; a new language is switched to
+                if(pack.tag.equalsIgnoreCase(language())||pack.tag.equalsIgnoreCase(Languages.tagFor(this,getResources().getConfiguration().getLocales())))recreate();
+                else setLanguage(pack.tag);
+            });
+        });
+    }
+    /** A pack removed while it is the language chosen sends Sonora back to the phone's own. */
+    private void removeLanguage(String tag){
+        boolean showing=tag.equalsIgnoreCase(Languages.tagFor(this,getResources().getConfiguration().getLocales()));
+        Languages.remove(this,tag);
+        if(tag.equalsIgnoreCase(language()))setLanguage("");
+        else if(showing)recreate();
     }
     /** From Android 13 the system keeps the choice and applies it to the whole app, widget and notification
      *  included; before that it is kept here and applies to this screen. */
@@ -1780,6 +1829,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         view().edit().putString("language",tag).apply();
         if(Build.VERSION.SDK_INT>=33)getSystemService(LocaleManager.class).setApplicationLocales(tag.isEmpty()?LocaleList.getEmptyLocaleList():LocaleList.forLanguageTags(tag));
         else recreate();
+    }
+    /** A downloaded language's words over the app's own; see Languages. */
+    private final Languages.Holder words=new Languages.Holder();
+    @Override public android.content.res.Resources getResources(){
+        android.content.res.Resources base=super.getResources();
+        return words==null?base:words.get(this,base);
     }
     @Override protected void attachBaseContext(Context base){
         String tag=Build.VERSION.SDK_INT>=33?"":base.getSharedPreferences("view",0).getString("language","");

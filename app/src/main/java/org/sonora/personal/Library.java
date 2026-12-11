@@ -159,7 +159,7 @@ final class Library {
         return tracks;
     }
     Track document(Uri uri) throws Exception {
-        String name=context.getString(R.string.unknown_title),artist=context.getString(R.string.unknown_artist),album="";
+        String name=Languages.string(context,R.string.unknown_title),artist=Languages.string(context,R.string.unknown_artist),album="";
         long duration=0;
         try(Cursor c=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
             if(c!=null&&c.moveToFirst()) name=c.getString(0);

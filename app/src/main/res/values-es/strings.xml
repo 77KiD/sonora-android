@@ -491,6 +491,12 @@
     <string name="desktop_failed">El ordenador no lo hizo.</string>
     <string name="language">Idioma</string>
     <string name="language_system">Sistema</string>
+    <string name="language_more">Más idiomas…</string>
+    <string name="language_list_failed">No se pudo cargar la lista de idiomas de GitHub</string>
+    <string name="language_installing">Descargando %1$s…</string>
+    <string name="language_install_failed">No se pudo descargar este idioma</string>
+    <string name="language_use">Usar</string>
+    <string name="language_remove">Quitar idioma</string>
     <string name="preview_only">Solo vistas previas de 30 segundos</string>
     <string name="web_login_detail">Inicia sesión en el sitio oficial de %1$s. Sonora vuelve sola cuando termines.</string>
     <string name="web_login_waiting">Aún no se detecta ninguna sesión. Termina de iniciar sesión en el sitio.</string>

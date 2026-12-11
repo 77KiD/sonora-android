@@ -16,6 +16,13 @@ import java.util.concurrent.*;
  * The songs are played by {@link PlaybackService}, which this service keeps alive for as long as the car is bound.
  */
 public final class AutoService extends MediaBrowserService {
+    /** A downloaded language's words over the app's own; see Languages. */
+    private final Languages.Holder words=new Languages.Holder();
+    @Override public android.content.res.Resources getResources(){
+        android.content.res.Resources base=super.getResources();
+        return words==null?base:words.get(this,base);
+    }
+
     private static final String ROOT="root",HOME="home",HISTORY="history",LIBRARY="library",PLAYLISTS="playlists",
         FAVORITES="favorites",SONGS="songs",ALBUMS="albums",ARTISTS="artists";
     /** A car shows a list a driver can take in at a glance; longer ones are cut here. */
