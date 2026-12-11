@@ -122,8 +122,8 @@ pub struct YtMusic {
     data_sync: RwLock<Option<Option<String>>>,
     /// The last reading of the YouTube Music page's experiment flags.
     flags: RwLock<Option<Flags>>,
-    hl: String,
-    gl: String,
+    pub(crate) hl: String,
+    pub(crate) gl: String,
 }
 
 /// Whether the YouTube Music page binds stream tokens to the video, as read at `at`. A failed
