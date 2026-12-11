@@ -138,8 +138,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         providerLabel=text("",13,MUTED);providerLabel.setPadding(dp(10),0,dp(10),0);providerLabel.setBackground(round(CARD,14));providerLabel.setOnClickListener(this::providers);providerLabel.setClickable(true);providerLabel.setFocusable(true);
         LinearLayout.LayoutParams chip=new LinearLayout.LayoutParams(-2,dp(30));chip.rightMargin=dp(4);
         if(landscape)header.addView(icon("search",R.string.search,this::openSearch));
-        // The remote for the computer sits by the account button once a computer is paired.
-        desktopKey=icon("monitor",R.string.playback_device,()->deviceMenu(desktopKey));desktopKey.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);header.addView(desktopKey);
         Glyph user=icon("user",R.string.accounts,()->{});user.setOnClickListener(this::accountMenu);header.addView(user);userIcon=user;user.picture=avatar();
         header.addView(icon("queue",R.string.queue,()->{if(landscape)toggleQueue();else showQueue();}));root.addView(header,new LinearLayout.LayoutParams(-1,dp(landscape?44:52)));
         root.addView(rule(BORDER));
@@ -202,6 +200,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         nowTitle=text(getString(R.string.nothing_playing),14,TEXT);nowTitle.setSingleLine(true);nowTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowTitle);
         nowArtist=text("",12,MUTED);nowArtist.setPadding(0,dp(3),0,0);nowArtist.setSingleLine(true);nowArtist.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowArtist);
         info.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        // With a computer paired, the song moves between the phone and the computer from this key by the heart.
+        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);info.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
         nowHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);info.addView(nowHeart,new LinearLayout.LayoutParams(dp(38),dp(38)));
         playerPanel.addView(info,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout middle=vertical();middle.setGravity(Gravity.CENTER);
@@ -220,7 +220,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         middle.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
         playerPanel.addView(middle,new LinearLayout.LayoutParams(dp(330),-1));
         LinearLayout tools=horizontal();tools.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
-        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);tools.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("lyrics",R.string.lyrics,()->{getSharedPreferences("view",0).edit().putString("wide_mode","lyrics").apply();openNowPlaying();}),new LinearLayout.LayoutParams(dp(38),dp(38)));
         barQueue=icon("queue",R.string.queue,this::toggleQueue);tools.addView(barQueue,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("maximize",R.string.full_screen,this::openNowPlaying),new LinearLayout.LayoutParams(dp(38),dp(38)));
@@ -1667,12 +1666,28 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             list.addView(menuRow(marks[i],brands[i],getString(labels[i]),source.equals(id),()->{window.dismiss();selectSource(id);}));
             if(i==0)list.addView(menuRule());}
         for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))list.addView(menuRow(brandMark(kind),brandColor(kind),getString(MediaServer.label(kind)),source.equals(kind),()->{window.dismiss();selectSource(kind);}));
-        window.showAsDropDown(anchor,0,dp(6),Gravity.END);
+        dropMenu(window,anchor);
     }
     /** The card a menu opens in, as the desktop draws its pickers. */
+    /** Opens a menu by its key: below it when it fits there, otherwise above it when there is more room above,
+     *  and never taller than the room on that side, so the window's edge does not cut it off. */
+    private void dropMenu(android.widget.PopupWindow window,View anchor){
+        View content=window.getContentView();
+        content.measure(View.MeasureSpec.makeMeasureSpec(window.getWidth()>0?window.getWidth():dp(228),View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        int wanted=content.getMeasuredHeight();
+        android.graphics.Rect frame=new android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(frame);
+        int[] at=new int[2];anchor.getLocationOnScreen(at);
+        int gap=dp(6),edge=dp(8);
+        int below=frame.bottom-(at[1]+anchor.getHeight())-gap-edge,above=at[1]-frame.top-gap-edge;
+        if(wanted<=below||below>=above){window.setHeight(Math.min(wanted,Math.max(below,dp(120))));window.showAsDropDown(anchor,0,gap,Gravity.END);return;}
+        int height=Math.min(wanted,above);window.setHeight(height);
+        window.showAsDropDown(anchor,0,-(anchor.getHeight()+height+gap),Gravity.END);
+    }
     private android.widget.PopupWindow menuWindow(LinearLayout list){
         list.setPadding(dp(5),dp(5),dp(5),dp(5));GradientDrawable card=round(CARD,12);card.setStroke(dp(1),BORDER);list.setBackground(card);
-        android.widget.PopupWindow window=new android.widget.PopupWindow(list,dp(228),-2,true);
+        // A menu taller than the room it has scrolls, as one near the edge of a phone held sideways would be.
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.addView(list);
+        android.widget.PopupWindow window=new android.widget.PopupWindow(scroll,dp(228),-2,true);
         window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));window.setElevation(dp(10));window.setOutsideTouchable(true);
         return window;
     }
@@ -1755,7 +1770,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         list.addView(menuRow(R.drawable.up_image,MUTED,getString(R.string.avatar_custom),false,()->{window.dismiss();avatarActions();}));
         list.addView(menuRule());
         list.addView(menuRow(R.drawable.up_settings,MUTED,getString(R.string.settings),false,()->{window.dismiss();open("settings");}));
-        window.showAsDropDown(anchor,0,dp(6),Gravity.END);
+        dropMenu(window,anchor);
     }
     /** A row of a menu as the desktop draws it: a mark, a name, and a tick when it is the one chosen. */
     private View menuRow(int mark,int tint,String label,boolean chosen,Runnable action){
@@ -2062,9 +2077,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** The connection the computer pushes a song over. It is held only while this app is in front. */
     private java.net.Socket[] desktopWait;
-    private View desktopKey,barDevice;
-    /** The keys that open the playback device menu show only while a computer is paired. */
-    private void showDeviceKeys(){int shown=DesktopLink.paired(this)?View.VISIBLE:View.GONE;if(desktopKey!=null)desktopKey.setVisibility(shown);if(barDevice!=null)barDevice.setVisibility(shown);}
+    private View barDevice;
+    /** The key by the heart that opens the playback device menu shows only while a computer is paired. */
+    private void showDeviceKeys(){int shown=DesktopLink.paired(this)?View.VISIBLE:View.GONE;if(barDevice!=null)barDevice.setVisibility(shown);}
     private void awaitDesktop(){
         if(desktopWait!=null||!DesktopLink.paired(this))return;
         java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
@@ -2225,7 +2240,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         list.addView(menuRow(R.drawable.up_monitor,MUTED,getString(R.string.desktop_remote),false,()->{window.dismiss();desktopRemote();}));
         if(here!=null&&Casting.can(this,here))list.addView(menuRow(R.drawable.up_external,MUTED,getString(R.string.cast_to),false,()->{window.dismiss();cast(here);}));
         list.addView(menuRow(R.drawable.up_settings,MUTED,getString(R.string.desktop_link),false,()->{window.dismiss();desktopActions();}));
-        window.showAsDropDown(anchor,0,dp(6),Gravity.END);
+        dropMenu(window,anchor);
         // The computer is asked once what it plays; the row says so as soon as it answers.
         io.execute(()->{
             JSONObject now=null;Exception trouble=null;try{now=DesktopLink.current(this);}catch(Exception e){trouble=e;}
