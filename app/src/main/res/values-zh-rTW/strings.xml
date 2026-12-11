@@ -467,6 +467,7 @@
     <string name="license">授權條款</string>
     <string name="license_value">GPL-3.0 或更高版本</string>
     <string name="source_code">原始碼</string>
+    <string name="source_code_port">Android 版原始碼</string>
     <string name="team">團隊</string>
     <string name="other_contributors">以及其他 104 位貢獻者</string>
     <string name="ai_notice">瞭解我們如何在開發中使用 AI</string>

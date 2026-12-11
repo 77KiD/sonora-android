@@ -2796,7 +2796,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.update_auto),null,toggleSwitch(updatesAuto(),on->view().edit().putBoolean("update_auto",on).apply()),null);
         settingGroup(R.string.project);
         settingRow(getString(R.string.license),null,valueLink(getString(R.string.license_value)),()->openUrl(LICENSE_URL));
-        settingRow(getString(R.string.source_code),null,valueIcon(R.drawable.up_external),()->openUrl(SOURCE_URL));
+        // Sonora itself, then this Android port of it, each under its address.
+        settingRow(getString(R.string.source_code),"github.com/sonorahq/sonora",valueIcon(R.drawable.up_external),()->openUrl(SOURCE_URL));
+        settingRow(getString(R.string.source_code_port),"github.com/77KiD/sonora-android-port",valueIcon(R.drawable.up_external),()->openUrl(PORT_URL));
         settingRow(getString(R.string.copy_sync_diagnostics),null,valueChevron(""),()->SyncDiagnostics.copy(this));
         settingGroup(R.string.team);
         LinearLayout team=horizontal();team.setPadding(0,dp(10),0,dp(6));
@@ -2815,7 +2817,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         rows.addView(rule(ROW_BORDER));
         TextView copyright=text(getString(R.string.copyright),11,MUTED);copyright.setLineSpacing(0,1.3f);copyright.setPadding(dp(2),dp(12),dp(2),dp(12));rows.addView(copyright);
     }
-    private static final String LICENSE_URL="https://www.gnu.org/licenses/gpl-3.0.html",SOURCE_URL="https://github.com/sonorahq/sonora",
+    private static final String LICENSE_URL="https://www.gnu.org/licenses/gpl-3.0.html",SOURCE_URL="https://github.com/sonorahq/sonora",PORT_URL="https://github.com/77KiD/sonora-android-port",
         CONTRIBUTORS_URL="https://github.com/sonorahq/sonora/graphs/contributors",AI_URL="https://sonorahq.org/docs/ai",THEMES_URL="https://sonorahq.org/themes";
     private static final String[] TEAM={"nolight132","zxsleebu","fx-got","Makakashan","imizgun"};
     private void openUrl(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){toast(R.string.open_link_failed);}}

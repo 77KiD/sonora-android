@@ -470,6 +470,7 @@
   "license": "Licence",
   "license_value": "GPL-3.0 ou ultérieure",
   "source_code": "Code source",
+  "source_code_port": "Code source de la version Android",
   "team": "Équipe",
   "other_contributors": "et 104 autres contributeurs",
   "ai_notice": "Voir comment nous utilisons l'IA dans le développement",

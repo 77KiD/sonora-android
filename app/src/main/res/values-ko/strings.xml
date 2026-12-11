@@ -467,6 +467,7 @@
     <string name="license">라이선스</string>
     <string name="license_value">GPL-3.0 이상</string>
     <string name="source_code">소스 코드</string>
+    <string name="source_code_port">Android 버전 소스 코드</string>
     <string name="team">팀</string>
     <string name="other_contributors">그 밖의 기여자 104명</string>
     <string name="ai_notice">개발에서 AI를 사용하는 방법 알아보기</string>

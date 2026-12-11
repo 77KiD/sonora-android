@@ -470,6 +470,7 @@
   "license": "Ліцензія",
   "license_value": "GPL-3.0 або новіша",
   "source_code": "Початковий код",
+  "source_code_port": "Вихідний код версії для Android",
   "team": "Команда",
   "other_contributors": "і ще 104 контриб'ютори",
   "ai_notice": "Як ми використовуємо ШІ в розробці",

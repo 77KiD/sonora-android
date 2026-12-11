@@ -477,6 +477,7 @@
     <string name="license">License</string>
     <string name="license_value">GPL-3.0 or later</string>
     <string name="source_code">Source code</string>
+    <string name="source_code_port">Android port source code</string>
     <string name="team">Team</string>
     <string name="other_contributors">and 104 other contributors</string>
     <string name="ai_notice">See how we use AI in development</string>

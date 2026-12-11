@@ -470,6 +470,7 @@
   "license": "Lisans",
   "license_value": "GPL-3.0 ya da sonrası",
   "source_code": "Kaynak kodu",
+  "source_code_port": "Android sürümünün kaynak kodu",
   "team": "Ekip",
   "other_contributors": "ve katkıda bulunan 104 kişi daha",
   "ai_notice": "Geliştirmede yapay zekâyı nasıl kullandığımızı gör",
