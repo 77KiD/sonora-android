@@ -377,7 +377,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "search","explore"->{page="search";pageTitle(R.string.search);rows.addView(searchBox);if(results.isEmpty()){browse();exploreShelves();}else table(filtered(results));}
             case "history"->{pageTitle(R.string.history);List<Track> t=filtered(library.history("all"));if(t.isEmpty())empty(R.string.no_results);else table(t);}
             case "songs"->{List<Track> t=sortSongs(filtered(library.all()));collectionHeader(null,"",getString(R.string.library),getString(R.string.songs),meta(t,""),t,"music",t.isEmpty()?null:sortButton());if(t.isEmpty())empty(R.string.library_empty);else table(t);}
-            case "favorites"->{List<Track> t=filtered(library.favorites("all"));collectionHeader(null,"",getString(R.string.pinned),getString(R.string.favorites),meta(t,""),t,"heart");if(t.isEmpty())empty(R.string.favorites_empty);else table(t);}
+            case "favorites"->{List<Track> t=filtered(library.favorites("all"));collectionHeader(null,"",getString(R.string.library),getString(R.string.favorites),meta(t,""),t,"heart");if(t.isEmpty())empty(R.string.favorites_empty);else table(t);}
             case "albums"->albumsPage();
             case "artists"->artistsPage();
             case "playlists"->playlistsPage();
@@ -891,7 +891,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private View favoritesCard(){
         View c=card(placeholder("heart"),getString(R.string.favorites),getString(R.string.song_count,filtered(library.favorites("all")).size()),false,()->open("favorites"));
-        JSONObject pin=pinFor("favorites","favorites","",null);c.setOnLongClickListener(v->{pinMenu(v,pin);return true;});return c;
+        return c;
     }
     private List<JSONObject> playlistObjects(){
         List<JSONObject> out=new ArrayList<>();
@@ -3378,6 +3378,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         navItem(menu,"home",R.string.home,"home",close);
         navItem(menu,"search",R.string.search,"search",close);
         navItem(menu,"history",R.string.history,"history",close);
+        navItem(menu,"heart",R.string.favorites,"favorites",close);
         navLabel(menu,R.string.library);
         navItem(menu,"music",R.string.songs,"songs",close);
         navItem(menu,"album",R.string.albums,"albums",close);
@@ -3395,12 +3396,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             row.setOnLongClickListener(v->{pinMenu(v,pin);return true;});}
     }
     // ---- Pins ------------------------------------------------------------------------------------
-    /** What the listener pinned to the sidebar, in the order pinned. Liked songs start pinned, as on the desktop. */
+    /** What the listener pinned to the sidebar, in the order pinned. Favorites have a row of their own under the
+     *  recently played songs, so a pin of them from an earlier build is passed over. */
     private List<JSONObject> pins(){
         List<JSONObject> out=new ArrayList<>();
         String stored=view().getString("pins",null);
-        if(stored==null){try{out.add(new JSONObject().put("kind","favorites").put("key","favorites"));}catch(JSONException ignored){}return out;}
-        try{JSONArray a=new JSONArray(stored);for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null)out.add(o);}}catch(JSONException ignored){}
+        if(stored==null)return out;
+        try{JSONArray a=new JSONArray(stored);for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null&&!o.optString("kind").equals("favorites"))out.add(o);}}catch(JSONException ignored){}
         return out;
     }
     private boolean pinned(String kind,String key){for(JSONObject p:pins())if(p.optString("kind").equals(kind)&&p.optString("key").equals(key))return true;return false;}

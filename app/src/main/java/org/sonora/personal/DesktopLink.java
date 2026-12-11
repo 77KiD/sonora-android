@@ -111,6 +111,8 @@ final class DesktopLink {
      *  `open` is closed from another thread. `reached` runs once each time the computer is reached, and `liked`
      *  each time its liked songs change, `played` each time what it plays does. A lost connection is made again after a while. */
     static void await(Context context,Socket[] open,Runnable pushed,Runnable reached,Runnable liked,Runnable played){
+        // Asked anew each time the window comes to the front: the computer may have been brought up to date since.
+        plainWait=false;
         while(open[0]!=null){
             boolean told=false,again=false;
             String code=code(context),host=host(context);if(code==null||host.isEmpty())return;
