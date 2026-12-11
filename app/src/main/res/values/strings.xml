@@ -437,7 +437,7 @@
     <string name="script_other">Other writing systems</string>
     <string name="source_label">Source</string>
     <string name="lyric_source">Lyrics source</string>
-    <string name="lyric_source_detail">Spotify songs use Spotify\'s lyrics; other songs use LRCLIB and YouTube Music</string>
+    <string name="lyric_source_detail">Spotify songs use Spotify\'s lyrics; other songs use LRCLIB, then Kugou and NetEase, then YouTube Music</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_timer_detail">Pause playback when time is up</string>
     <string name="sleep_left">%1$d minutes left</string>

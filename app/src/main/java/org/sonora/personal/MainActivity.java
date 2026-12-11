@@ -2911,7 +2911,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(romanizedOn())settingRow(getString(R.string.romanization_scripts),null,valueChevron(scriptSummary()),this::chooseScripts);
         settingRow(getString(R.string.traditional_lyrics),null,toggleSwitch(traditionalLyrics(),on->{view().edit().putBoolean("traditional_lyrics",on).apply();lyricsChanged();}),null);
         settingGroup(R.string.source_label);
-        settingRow(getString(R.string.lyric_source),getString(R.string.lyric_source_detail),valueText("Spotify · LRCLIB · YouTube Music"),null);
+        settingRow(getString(R.string.lyric_source),getString(R.string.lyric_source_detail),valueText("Spotify · LRCLIB · Kugou · NetEase · YouTube Music"),null);
     }
     /** The desktop's romanized lyrics: a song in one of these scripts shows each line's pronunciation in Latin letters
      *  under it, made on the phone. Japanese, Chinese and Korean are read so unless the listener says otherwise. */
@@ -3369,7 +3369,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         dialog.setOnDismissListener(d->{if(nowPlaying==d){nowPlaying=null;clearPlayer();}});
         dialog.show();startPlayer();
     }
-    /** The desktop's lyrics: Spotify's own for its songs; LRCLIB, then YouTube Music's lyrics page, for the rest. */
+    /** The desktop's lyrics: Spotify's own for its songs; LRCLIB, then Kugou and NetEase, then YouTube Music's lyrics
+     *  page, for the rest. */
     private final java.util.LinkedHashMap<String,JSONObject> lyricHeld=new java.util.LinkedHashMap<>(8,0.75f,true){
         @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,JSONObject> eldest){return size()>8;}};
     private final java.util.Set<String> lyricAsked=new java.util.HashSet<>();

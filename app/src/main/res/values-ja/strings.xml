@@ -427,7 +427,7 @@
     <string name="script_other">その他の文字体系</string>
     <string name="source_label">ソース</string>
     <string name="lyric_source">歌詞のソース</string>
-    <string name="lyric_source_detail">Spotify の曲は Spotify の歌詞、ほかの曲は LRCLIB と YouTube Music を使います</string>
+    <string name="lyric_source_detail">Spotify の曲は Spotify の歌詞、ほかの曲は LRCLIB、Kugou と NetEase、YouTube Music の順に使います</string>
     <string name="sleep_timer">スリープタイマー</string>
     <string name="sleep_timer_detail">時間になると再生を一時停止します</string>
     <string name="sleep_left">残り %1$d 分</string>
