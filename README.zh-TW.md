@@ -1,18 +1,44 @@
-# Sonora Android
+<div align="center">
 
-**繁體中文** · [English](README.md)
+<img src="docs/icon.svg" width="88" alt="">
 
-把多個音樂服務放進同一個播放器：桌面版 [Sonora](https://github.com/sonorahq/sonora) 的 Android 自用側載版。
+<h1>Sonora Android</h1>
 
-一個 App 裡同時使用 YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Plex／Subsonic 伺服器、手機裡的檔案與網路電台，共用同一個媒體庫、佇列、歌詞與等化器。App 本身沒有廣告，也沒有內建任何分析或追蹤套件，登入資料只留在手機上。
+<p><b>把所有音樂服務放進同一個播放器。</b><br>
+桌面版 <a href="https://github.com/sonorahq/sonora">Sonora</a> 的非官方 Android 移植版，以側載安裝。</p>
 
-## 畫面
+<p><a href="https://github.com/77KiD/sonora-android-languages/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/77KiD/sonora-android-languages?label=release&color=e8384f"></a> <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white"> <a href="COPYING"><img alt="GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a></p>
+
+<p><b>繁體中文</b> · <a href="README.md">English</a></p>
+
+<p><a href="https://github.com/77KiD/sonora-android-languages/releases/latest"><b>下載 APK</b></a> · <a href="#安裝">安裝</a> · <a href="#電腦版額外功能">電腦版額外功能</a> · <a href="#建置">建置</a> · <a href="languages/README.zh-TW.md">語言包</a></p>
+
+</div>
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="230" alt="首頁：服務自己的推薦">
+  <img src="docs/screenshots/home.jpg" width="230" alt="首頁：各服務自己的推薦">
   <img src="docs/screenshots/now-playing.jpg" width="230" alt="正在播放">
   <img src="docs/screenshots/lyrics.jpg" width="230" alt="同步歌詞">
 </p>
+
+YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Plex／Subsonic 伺服器、手機裡的檔案與網路電台，全都在同一個 App 裡，共用同一個媒體庫、佇列、歌詞與等化器。
+
+> **沒有廣告，也不追蹤。** App 沒有內建任何分析或追蹤套件，登入資料只留在手機上。
+
+## 特色
+
+- **多來源、一個媒體庫**：八類來源的歌曲、專輯、藝人與播放清單放在一起，也可以只看其中一個服務。
+- **服務自己的首頁**：YouTube Music、Spotify、Apple Music 與 Deezer 各有自己的推薦頁，Deezer 另有 Flow 與每日精選。
+- **不中斷的播放**：下一首預先備好、無縫接續（Spotify 由官方 App 自己接歌）；串流中斷會從斷點接回；歌曲播完自動接上相似的歌。
+- **聽得更好**：10 段等化器、音量正規化、交叉淡化，音質可選到無損與 Hi-Res（依服務與方案）。
+- **跟著你走**：背景播放、通知與鎖定畫面控制、桌面小工具、Android Auto、Google Cast，並能和電腦版 Sonora 連結、接續播放。
+- **看起來是你的**：深色、淺色與電腦版的主題檔，可從社群主題安裝；介面有 21 種語言。
+
+## 畫面
+
+<details>
+<summary>更多畫面</summary>
+
 <p align="center">
   <img src="docs/screenshots/queue.jpg" width="230" alt="播放佇列與歷史">
   <img src="docs/screenshots/library.jpg" width="230" alt="媒體庫">
@@ -31,14 +57,7 @@
   <img src="docs/screenshots/widget.jpg" width="460" alt="桌面小工具">
 </p>
 
-## 特色
-
-- **多來源、一個媒體庫**：八類來源的歌曲、專輯、藝人與播放清單放在一起，也可以只看其中一個服務。
-- **服務自己的首頁**：YouTube Music、Spotify、Apple Music 與 Deezer 各有自己的推薦頁，Deezer 另有 Flow 與每日精選。
-- **不中斷的播放**：下一首預先備好、無縫接續（Spotify 由官方 App 自己接歌）；串流中斷會從斷點接回；歌曲播完自動接上相似的歌。
-- **聽得更好**：10 段等化器、音量正規化、交叉淡化，音質可選到無損與 Hi-Res（依服務與方案）。
-- **跟著你走**：背景播放、通知與鎖定畫面控制、桌面小工具、Android Auto、Google Cast，並能和電腦版 Sonora 連結、接續播放。
-- **看起來是你的**：深色、淺色與電腦版的主題檔，可從社群主題安裝；介面有 21 種語言。
+</details>
 
 ## 技術
 

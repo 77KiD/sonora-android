@@ -1,18 +1,44 @@
-# Sonora Android
+<div align="center">
 
-[繁體中文](README.zh-TW.md) · **English**
+<img src="docs/icon.svg" width="88" alt="">
 
-Many music services in one player: a personal, sideloaded Android build of the desktop app [Sonora](https://github.com/sonorahq/sonora).
+<h1>Sonora Android</h1>
 
-One app plays YouTube Music, Spotify, TIDAL, Apple Music, Deezer, your own Jellyfin / Plex / Subsonic server, the files on your phone and internet radio, with one library, queue, lyrics view and equalizer for all of them. The app has no ads and no built-in analytics or tracking libraries, and sign-in data stays on the phone.
+<p><b>All your music services in one player.</b><br>
+An unofficial Android port of the desktop app <a href="https://github.com/sonorahq/sonora">Sonora</a>, made to be sideloaded.</p>
 
-## Screenshots
+<p><a href="https://github.com/77KiD/sonora-android-languages/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/77KiD/sonora-android-languages?label=release&color=e8384f"></a> <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white"> <a href="COPYING"><img alt="GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a></p>
+
+<p><a href="README.zh-TW.md">繁體中文</a> · <b>English</b></p>
+
+<p><a href="https://github.com/77KiD/sonora-android-languages/releases/latest"><b>Download the APK</b></a> · <a href="#install">Install</a> · <a href="#desktop-extras">Desktop extras</a> · <a href="#build">Build</a> · <a href="languages/">Languages</a></p>
+
+</div>
 
 <p align="center">
   <img src="docs/screenshots/home.jpg" width="230" alt="Home: each service's own recommendations">
   <img src="docs/screenshots/now-playing.jpg" width="230" alt="Now playing">
   <img src="docs/screenshots/lyrics.jpg" width="230" alt="Synced lyrics">
 </p>
+
+YouTube Music, Spotify, TIDAL, Apple Music, Deezer, your own Jellyfin / Plex / Subsonic server, the files on your phone and internet radio, all in one app, with one library, queue, lyrics view and equalizer for every one of them.
+
+> **No ads, no tracking.** The app has no built-in analytics or tracking libraries, and sign-in data stays on the phone.
+
+## Highlights
+
+- **Many sources, one library**: songs, albums, artists and playlists from eight kinds of source sit together, or you can look at a single service.
+- **Each service's own home page**: YouTube Music, Spotify, Apple Music and Deezer each have their own recommendations page, and Deezer also has Flow and its daily picks.
+- **Playback that doesn't stop**: the next song is ready in advance and follows without a gap (Spotify songs are joined by the Spotify app itself); a broken stream picks up where it stopped; when the music runs out, similar songs follow.
+- **Better sound**: a 10-band equalizer, loudness normalization, crossfade, and quality up to lossless and Hi-Res (depending on the service and plan).
+- **Goes with you**: background playback, notification and lock screen controls, a home screen widget, Android Auto, Google Cast, and a link to desktop Sonora to carry on playing there.
+- **Looks like yours**: dark and light themes plus the desktop app's theme files, installable from the community themes; the interface comes in 21 languages.
+
+## Screenshots
+
+<details>
+<summary>More screenshots</summary>
+
 <p align="center">
   <img src="docs/screenshots/queue.jpg" width="230" alt="Queue and history">
   <img src="docs/screenshots/library.jpg" width="230" alt="Library">
@@ -31,16 +57,9 @@ One app plays YouTube Music, Spotify, TIDAL, Apple Music, Deezer, your own Jelly
   <img src="docs/screenshots/widget.jpg" width="460" alt="Home screen widget">
 </p>
 
+</details>
+
 The screenshots show the app in Traditional Chinese; the interface is also available in English and 19 other languages.
-
-## Highlights
-
-- **Many sources, one library**: songs, albums, artists and playlists from eight kinds of source sit together, or you can look at a single service.
-- **Each service's own home page**: YouTube Music, Spotify, Apple Music and Deezer each have their own recommendations page, and Deezer also has Flow and its daily picks.
-- **Playback that doesn't stop**: the next song is ready in advance and follows without a gap (Spotify songs are joined by the Spotify app itself); a broken stream picks up where it stopped; when the music runs out, similar songs follow.
-- **Better sound**: a 10-band equalizer, loudness normalization, crossfade, and quality up to lossless and Hi-Res (depending on the service and plan).
-- **Goes with you**: background playback, notification and lock screen controls, a home screen widget, Android Auto, Google Cast, and a link to desktop Sonora to carry on playing there.
-- **Looks like yours**: dark and light themes plus the desktop app's theme files, installable from the community themes; the interface comes in 21 languages.
 
 ## Technology
 
