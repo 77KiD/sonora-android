@@ -1,20 +1,22 @@
-# 展示用截圖
+# Screenshots
 
-`README.md`（英文）的 Screenshots 與 `README.zh-TW.md` 的「畫面」兩節都會顯示這個資料夾裡的圖。
+[繁體中文](README.zh-TW.md) · **English**
 
-| 檔名 | 內容 |
+The Screenshots section of `README.md` (English) and the 「畫面」 section of `README.zh-TW.md` both show the pictures in this folder.
+
+| File | What it shows |
 |---|---|
-| `home.jpg` | 首頁（深色），快速精選與 Spotify 播放清單 |
-| `home-light.jpg` | 首頁（淺色主題） |
-| `now-playing.jpg` | 正在播放的全螢幕畫面 |
-| `lyrics.jpg` | 同步歌詞，一行正在反白 |
-| `queue.jpg` | 播放佇列：歷史、正在播放、下一首 |
-| `library.jpg` | 媒體庫的「歌曲」頁 |
-| `search.jpg` | 搜尋結果 |
-| `browse.jpg` | 搜尋頁的瀏覽、為你推薦與分類 |
-| `accounts.jpg` | 「串流服務」帳號卡片 |
-| `drawer.jpg` | 側邊選單 |
-| `settings.jpg` | 設定的「一般」分頁（原圖為長截圖，只留上半部） |
-| `widget.jpg` | 桌面小工具 |
+| `home.jpg` | The home page (dark), with quick picks and Spotify playlists |
+| `home-light.jpg` | The home page in the light theme |
+| `now-playing.jpg` | The full-screen now playing view |
+| `lyrics.jpg` | Synced lyrics, with one line highlighted |
+| `queue.jpg` | The queue: history, now playing and up next |
+| `library.jpg` | The library's Songs page |
+| `search.jpg` | Search results |
+| `browse.jpg` | Browsing, recommendations and categories on the search page |
+| `accounts.jpg` | The streaming services' account cards |
+| `drawer.jpg` | The side menu |
+| `settings.jpg` | The General tab of the settings (taken as a long screenshot, only the top half kept) |
+| `widget.jpg` | The home screen widget |
 
-截圖已移除 EXIF 資料。還沒有的畫面：10 段等化器、「設定 → 外觀」的主題選擇、橫向或平板的寬版畫面；補上時把圖放進這裡，並在 `README.md` 的 Screenshots 與 `README.zh-TW.md` 的「畫面」各加一行 `<img>`。
+EXIF data has been removed from the pictures. Screens without a picture yet: the 10-band equalizer, the theme picker under **Settings → Appearance**, and the wide layout in landscape or on a tablet. To add one, put the picture here and add an `<img>` line to both the Screenshots section of `README.md` and the 「畫面」 section of `README.zh-TW.md`.

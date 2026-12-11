@@ -77,6 +77,8 @@ Some deliberate limits:
 
 Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics, song credits, a 10-band equalizer, preloading the next song, and linking to desktop Sonora to carry on playing. The computer needs to run Sonora with the [desktop extras](#desktop-extras).
 
+**Playback device**, the key by the heart in the player (by the lyrics in landscape), lists the phone and the paired computer together, each with what it is playing, and ticks the one that sounds. Picking the other one moves the song there and carries on from the same moment. The computer remote, Google Cast and the link's other actions sit below the devices.
+
 The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 
 The interface comes in the same 21 languages as the desktop app, worded after the desktop app's language packs. Switch it under **Settings → Language**; by default it follows the phone. Only 6 are built in (Traditional Chinese, Simplified Chinese, English, Japanese, Korean and Spanish). The other 15 are language packs, whose sources are in [languages/](languages/) and which are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages). Download the one you need under **Settings → Language → More languages…**, so the app itself stays small.

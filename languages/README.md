@@ -1,29 +1,21 @@
-# Sonora 語言包 / Language packs
+# Sonora language packs
 
-手機版只內建 6 種語言（繁體中文、简体中文、English、日本語、한국어、Español）。其他語言是這個資料夾裡的語言包，
-使用者在 App 的「設定 → 語言 → 更多語言…」看到清單，選了才從 GitHub 下載，所以 App 本身不會因為語言變多而變大。
-這裡是語言包的原稿；App 實際下載的是發佈到公開 repo 的那一份（見下方「發佈」）。
+[繁體中文](README.zh-TW.md) · **English**
 
-The app carries six languages. Every other one is a pack in this folder, listed in the app under
-Settings → Language → More languages… and downloaded from GitHub only when picked.
+The phone app carries only six languages (繁體中文, 简体中文, English, 日本語, 한국어 and Español). Every other language is a pack in this folder. The app lists them under **Settings → Language → More languages…** and downloads one from GitHub only when it is picked, so the app itself does not grow with every language added.
 
-## 檔案 / Files
+These are the sources of the packs. What the app downloads is the copy published to a separate public repository (see "Publishing" below).
 
-- `index.json`：App 讀的清單，每個語言包的名稱、檔名、大小與 SHA-256。App 下載後會核對 SHA-256。
-- `<tag>.json`：一個語言，`{"tag", "name", "strings": {鍵: 文字}}`。鍵是 `app/src/main/res/values/strings.xml`
-  裡的名稱，文字就是畫面上顯示的樣子（不用 Android 的跳脫寫法）。缺的鍵會顯示英文。
+## Files
 
-## 新增或修改語言 / Adding or changing a language
+- `index.json`: the list the app reads, with each pack's name, file name, size and SHA-256. The app checks the SHA-256 after downloading.
+- `<tag>.json`: one language, as `{"tag", "name", "strings": {key: text}}`. The keys are the names in `app/src/main/res/values/strings.xml`, and the text is exactly what the screen shows (without Android's escaping). A missing key shows the phone's own language, or English.
 
-1. 複製一個現有的語言包改成新的 tag（例如 `nl.json`），翻譯 `strings` 的值，`%1$s` 這類佔位符要保留。
-2. 執行 `python scripts/language-packs.py index`：檢查每個鍵與佔位符，並重寫 `index.json`。
-3. 把語言包和 `index.json` 一起提交。
-4. 發佈：這個 repo 是私人的，App 讀不到這裡的檔案，所以語言包另外放在公開的
-   [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)。執行
-   `python scripts/language-packs.py publish <那個 repo 的資料夾>` 把語言包與 `index.json` 原樣複製過去，
-   再到那個資料夾提交並推送。推送之後，App 就看得到。
+## Adding or changing a language
 
-The app reads the packs from the public repository above, because this one is private. `publish` copies them there
-byte for byte; commit and push in that checkout to release them.
+1. Copy an existing pack to the new tag (for example `nl.json`) and translate the values of `strings`, keeping placeholders such as `%1$s`.
+2. Run `python scripts/language-packs.py index`: it checks every key and placeholder and rewrites `index.json`.
+3. Commit the pack together with `index.json`.
+4. Publish: the app reads the packs from the public [sonora-android-languages](https://github.com/77KiD/sonora-android-languages) repository, which was set up while this one was still private. Run `python scripts/language-packs.py publish <folder of that repository>` to copy the packs and `index.json` there byte for byte, then commit and push in that folder. Once it is pushed, the app can see it.
 
-App 新增字串時，語言包缺那幾個鍵會先顯示英文；`python scripts/language-packs.py check` 會列出每個語言缺哪些。
+When the app gains new strings, packs missing those keys show them in the phone's language or English until they are translated. `python scripts/language-packs.py check` lists what each language is missing.
