@@ -496,6 +496,37 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
             "user_agent": format.user_agent,
         }));
     }
+    if command == "yt_sabr" {
+        // The last way to a YouTube song: a track whose player answer names no stream url, only the server adaptive
+        // bitrate one, is fetched whole over SABR and written to `path`. The phone then plays the file.
+        let api = if data["session"].as_u64().is_some() {
+            youtube(data)?
+        } else {
+            Arc::new(YtMusic::anonymous())
+        };
+        let id = data["id"].as_str().context("video missing")?;
+        let path = data["path"].as_str().context("path missing")?;
+        ytmusic::player::PREFER_OPUS.store(
+            data["opus"].as_bool().unwrap_or(false),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        let ceiling = data["ceiling"].as_u64().filter(|ceiling| *ceiling > 0).map(|ceiling| ceiling as u32);
+        let (format, audio) = tokio::time::timeout(Duration::from_secs(180), api.sabr_audio(id, ceiling))
+            .await
+            .context("yt_sabr_timeout")??;
+        let part = format!("{path}.part");
+        std::fs::write(&part, &audio).context("yt_sabr_write")?;
+        std::fs::rename(&part, path).context("yt_sabr_write")?;
+        return Ok(json!({
+            "itag": format.itag,
+            "mime": format.mime,
+            "codec": format.codec,
+            "bitrate": format.bitrate,
+            "length": audio.len(),
+            "loudness": format.loudness_db,
+            "duration": format.duration.map(|d| d.as_millis() as u64),
+        }));
+    }
     if command == "yt_home" {
         // The desktop's YouTube Music home: the shelves of YouTube's own home feed, followed through its
         // continuations, with Quick picks lifted out and the shelf of music videos left out.

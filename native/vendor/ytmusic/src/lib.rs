@@ -12,6 +12,7 @@ pub mod parse;
 pub mod player;
 pub mod potoken;
 pub mod radio;
+pub mod sabr;
 pub mod search;
 pub mod stream;
 pub mod util;
