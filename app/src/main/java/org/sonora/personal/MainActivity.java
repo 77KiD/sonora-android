@@ -241,7 +241,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void registerUpdates(){
         if(Build.VERSION.SDK_INT>=33)registerReceiver(updates,new IntentFilter(PlaybackService.UPDATE),Context.RECEIVER_NOT_EXPORTED);
         // Old Android has no NOT_EXPORTED flag; a signature permission limits senders to this app.
-        else registerReceiver(updates,new IntentFilter(PlaybackService.UPDATE),"org.sonora.personal.INTERNAL",main);
+        else registerReceiver(updates,new IntentFilter(PlaybackService.UPDATE),getPackageName()+".INTERNAL",main);
     }
     private void drawTabs(){
         providerLabel.setText(getString(sourceLabel(source))+"  ▾");
