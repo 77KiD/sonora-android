@@ -467,6 +467,7 @@
     <string name="license">Licencia</string>
     <string name="license_value">GPL-3.0 o posterior</string>
     <string name="source_code">Código fuente</string>
+    <string name="source_code_port">Código fuente de la versión para Android</string>
     <string name="team">Equipo</string>
     <string name="other_contributors">y otros 104 colaboradores</string>
     <string name="ai_notice">Cómo usamos la IA en el desarrollo</string>

@@ -470,6 +470,7 @@
   "license": "Llicència",
   "license_value": "GPL-3.0 o posterior",
   "source_code": "Codi font",
+  "source_code_port": "Codi font de la versió per a Android",
   "team": "Equip",
   "other_contributors": "i 104 col·laboradors més",
   "ai_notice": "Descobreix com fem servir la IA en el desenvolupament",

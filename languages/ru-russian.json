@@ -470,6 +470,7 @@
   "license": "Лицензия",
   "license_value": "GPL-3.0 или новее",
   "source_code": "Исходный код",
+  "source_code_port": "Исходный код версии для Android",
   "team": "Команда",
   "other_contributors": "и ещё 104 контрибьютора",
   "ai_notice": "Узнайте, как мы используем ИИ в разработке",

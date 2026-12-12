@@ -470,6 +470,7 @@
   "license": "Licence",
   "license_value": "GPL-3.0 nebo novější",
   "source_code": "Zdrojový kód",
+  "source_code_port": "Zdrojový kód verze pro Android",
   "team": "Tým",
   "other_contributors": "a 104 dalších přispěvatelů",
   "ai_notice": "Zjisti, jak při vývoji používáme AI",
