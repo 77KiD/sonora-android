@@ -139,7 +139,7 @@ Sonora on the phone and Sonora on a computer on the same network work together: 
 
 The desktop app's sidebar has a **Favorites** page of its own that lists the favorites of every service together, including songs the phone sent for a service the computer is not on; picking a song of another service switches to that service first. On the phone, **Favorites** sits under **Recents** in the side menu.
 
-The **Computer link** menu (at the bottom of the playback device menu, or the card on the streaming services page) is headed by the name of the computer the phone is linked with. It turns playback sync on and off, merges the likes and play history both already have in one go (adding only, never removing), pairs another computer, switches to another one (with two or more paired), and unpairs this one.
+The **Computer link** menu (at the bottom of the playback device menu, or the card on the streaming services page) is headed by the name of the computer the phone is linked with. Its first item, **Switch computer**, lists every paired computer with its address and ticks the one linked; picking another links the phone with it, and another computer can be paired from there too. The rest turn playback sync on and off, merge the likes and play history both already have in one go (adding only, never removing), pair another computer, and unpair this one.
 
 **Several computers**: the phone can be paired with more than one computer, each with its own pairing code. One of them is the computer the phone is linked with: playback sync, the remote and merging likes act on it.
 

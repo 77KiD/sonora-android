@@ -2425,20 +2425,21 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void desktopActions(){
         if(!DesktopLink.paired(this)){pairDesktop();return;}
         DesktopLink.Computer linked=DesktopLink.chosen(this);
-        List<Integer> labels=new ArrayList<>(Arrays.asList(followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync));
-        List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(this::switchFollowing,this::syncDesktop));
-        if(DesktopLink.computers(this).size()>1){labels.add(R.string.desktop_switch);actions.add(this::pickComputer);}
-        labels.add(R.string.desktop_pair_another);actions.add(this::pairDesktop);
+        // Switching computers comes first and is always there: with one computer paired it is where another is paired.
+        List<Integer> labels=new ArrayList<>(Arrays.asList(R.string.desktop_switch,followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync,R.string.desktop_pair_another));
+        List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(this::pickComputer,this::switchFollowing,this::syncDesktop,this::pairDesktop));
         labels.add(R.string.desktop_unpair);actions.add(()->unpair(linked));
         String[] names=new String[labels.size()];for(int i=0;i<names.length;i++)names[i]=getString(labels.get(i));
         dialog().setTitle(linked.name.isEmpty()?getString(R.string.desktop_link):linked.name).setItems(names,(d,which)->actions.get(which).run()).setNegativeButton(R.string.cancel,null).show();
     }
-    /** Lets the listener link the phone with another of its paired computers. */
+    /** Lets the listener link the phone with another of its paired computers, the one linked with ticked, each
+     *  with its address. Another one can be paired from here too. */
     private void pickComputer(){
         List<DesktopLink.Computer> all=DesktopLink.computers(this);DesktopLink.Computer linked=DesktopLink.chosen(this);
         String[] names=new String[all.size()];int at=-1;
         for(int i=0;i<names.length;i++){DesktopLink.Computer c=all.get(i);names[i]=(c.name.isEmpty()?c.host:c.name)+(c.name.equals(c.host)?"":"  ·  "+c.host);if(c.equals(linked))at=i;}
-        dialog().setTitle(R.string.desktop_switch).setSingleChoiceItems(names,at,(d,which)->{d.dismiss();linkWith(all.get(which),true);}).setNegativeButton(R.string.cancel,null).show();
+        dialog().setTitle(R.string.desktop_switch).setSingleChoiceItems(names,at,(d,which)->{d.dismiss();if(!all.get(which).equals(linked))linkWith(all.get(which),true);})
+            .setNeutralButton(R.string.desktop_pair_another,(d,w)->pairDesktop()).setNegativeButton(R.string.cancel,null).show();
     }
     /** Unpairs one computer. The phone stays linked with the others: the first one left becomes the one linked. */
     private void unpair(DesktopLink.Computer computer){
