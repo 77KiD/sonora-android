@@ -395,6 +395,8 @@
   "music_folder_detail": "Przeskanuj muzykę na telefonie lub wybierz pliki do zaimportowania",
   "startup": "Uruchamianie",
   "open_on_start": "Otwieraj po uruchomieniu",
+  "idle_reload": "Przeładuj po bezczynności",
+  "idle_reload_detail": "Po 15 minutach w tle bez odtwarzania i pobierania Sonora zwalnia pamięć i ładuje się ponownie po powrocie. To, co grało, wznowi się od tego samego miejsca.",
   "start_last": "Ostatnio otwarta strona",
   "about_title": "O aplikacji",
   "landscape_layout": "Układ poziomy",

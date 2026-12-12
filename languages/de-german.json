@@ -395,6 +395,8 @@
   "music_folder_detail": "Musik auf dem Handy einlesen oder Dateien zum Importieren auswählen",
   "startup": "Start",
   "open_on_start": "Beim Start öffnen",
+  "idle_reload": "Nach Leerlauf neu laden",
+  "idle_reload_detail": "Nach 15 Minuten im Hintergrund ohne Wiedergabe oder Download gibt Sonora seinen Speicher frei und lädt neu, wenn du zurückkommst. Was lief, geht an derselben Stelle weiter.",
   "start_last": "Zuletzt geöffnete Seite",
   "about_title": "Über",
   "landscape_layout": "Anordnung im Querformat",

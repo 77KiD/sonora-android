@@ -392,6 +392,8 @@
     <string name="music_folder_detail">휴대폰의 음악을 검색하거나 파일을 선택해 가져오기</string>
     <string name="startup">시작</string>
     <string name="open_on_start">시작할 때 열기</string>
+    <string name="idle_reload">유휴 후 자동으로 다시 불러오기</string>
+    <string name="idle_reload_detail">백그라운드에서 15분 동안 재생이나 다운로드가 없으면 메모리를 해제하고, 돌아오면 다시 불러옵니다. 듣던 곡은 같은 위치부터 이어서 재생됩니다.</string>
     <string name="start_last">마지막 페이지</string>
     <string name="about_title">정보</string>
     <string name="landscape_layout">가로 레이아웃</string>

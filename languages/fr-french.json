@@ -395,6 +395,8 @@
   "music_folder_detail": "Analyser la musique du téléphone ou choisir des fichiers à importer",
   "startup": "Démarrage",
   "open_on_start": "Ouvrir au démarrage",
+  "idle_reload": "Recharger après inactivité",
+  "idle_reload_detail": "Après 15 minutes en arrière-plan sans lecture ni téléchargement, Sonora libère sa mémoire et se recharge à votre retour. Ce qui jouait reprend au même endroit.",
   "start_last": "Dernière page",
   "about_title": "À propos",
   "landscape_layout": "Disposition en paysage",

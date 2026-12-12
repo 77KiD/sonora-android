@@ -402,6 +402,8 @@
     <string name="music_folder_detail">Scan the phone\'s music, or pick files to import</string>
     <string name="startup">Startup</string>
     <string name="open_on_start">Open on startup</string>
+    <string name="idle_reload">Reload after being idle</string>
+    <string name="idle_reload_detail">After 15 minutes in the background with nothing playing or downloading, Sonora frees its memory and reloads when you come back. What was playing carries on from the same place.</string>
     <string name="start_last">Last page</string>
     <string name="about_title">About</string>
     <string name="landscape_layout">Landscape layout</string>

@@ -395,6 +395,8 @@
   "music_folder_detail": "Skano muzikën e telefonit ose zgjidh skedarë për t'i importuar",
   "startup": "Nisja",
   "open_on_start": "Hap në nisje",
+  "idle_reload": "Ringarko pas mosveprimit",
+  "idle_reload_detail": "Pas 15 minutash në sfond pa luajtur apo shkarkuar asgjë, Sonora liron kujtesën dhe ringarkohet kur të ktheheni. Ajo që po luante vazhdon nga e njëjta pikë.",
   "start_last": "Faqja e fundit",
   "about_title": "Rreth",
   "landscape_layout": "Paraqitja horizontale",

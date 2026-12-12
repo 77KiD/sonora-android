@@ -395,6 +395,8 @@
   "music_folder_detail": "Telefondaki müziği tara ya da içe aktarılacak dosyaları seç",
   "startup": "Açılış",
   "open_on_start": "Açılış ekranı",
+  "idle_reload": "Boşta kaldıktan sonra yeniden yükle",
+  "idle_reload_detail": "Arka planda 15 dakika hiçbir şey çalmadan veya indirmeden kalınca Sonora belleğini boşaltır ve döndüğünüzde yeniden yüklenir. Çalan şey aynı yerden devam eder.",
   "start_last": "Son açılan sayfa",
   "about_title": "Hakkında",
   "landscape_layout": "Yatay düzen",

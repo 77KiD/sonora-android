@@ -392,6 +392,8 @@
     <string name="music_folder_detail">扫描手机里的音乐，或选择文件导入</string>
     <string name="startup">启动</string>
     <string name="open_on_start">启动时打开</string>
+    <string name="idle_reload">闲置后自动重新加载</string>
+    <string name="idle_reload_detail">在后台闲置 15 分钟，且没有播放或下载时，释放占用的内存，回来时重新加载。上次播放的歌曲会从同一位置继续播放。</string>
     <string name="start_last">上次页面</string>
     <string name="about_title">关于</string>
     <string name="landscape_layout">横向布局</string>

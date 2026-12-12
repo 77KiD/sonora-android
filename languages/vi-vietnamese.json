@@ -395,6 +395,8 @@
   "music_folder_detail": "Quét nhạc trên điện thoại, hoặc chọn tệp để nhập",
   "startup": "Khởi động",
   "open_on_start": "Mở khi khởi động",
+  "idle_reload": "Tải lại sau khi không dùng",
+  "idle_reload_detail": "Sau 15 phút ở chế độ nền mà không phát hay tải xuống gì, Sonora giải phóng bộ nhớ và tải lại khi bạn quay lại. Bài đang phát sẽ tiếp tục từ cùng vị trí.",
   "start_last": "Trang gần nhất",
   "about_title": "Giới thiệu",
   "landscape_layout": "Bố cục ngang",

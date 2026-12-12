@@ -395,6 +395,8 @@
   "music_folder_detail": "Varrer as músicas do celular ou escolher arquivos para importar",
   "startup": "Inicialização",
   "open_on_start": "Abrir ao iniciar",
+  "idle_reload": "Recarregar após ficar inativo",
+  "idle_reload_detail": "Após 15 minutos em segundo plano sem tocar nem baixar nada, o Sonora libera a memória e recarrega quando você voltar. O que tocava continua do mesmo ponto.",
   "start_last": "Última página",
   "about_title": "Sobre",
   "landscape_layout": "Layout em paisagem",

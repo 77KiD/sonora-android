@@ -395,6 +395,8 @@
   "music_folder_detail": "Pindai musik di ponsel, atau pilih file untuk diimpor",
   "startup": "Saat memulai",
   "open_on_start": "Buka saat memulai",
+  "idle_reload": "Muat ulang setelah menganggur",
+  "idle_reload_detail": "Setelah 15 menit di latar belakang tanpa memutar atau mengunduh apa pun, Sonora membebaskan memorinya dan dimuat ulang saat Anda kembali. Yang sedang diputar berlanjut dari titik yang sama.",
   "start_last": "Halaman terakhir",
   "about_title": "Tentang",
   "landscape_layout": "Tata letak lanskap",
