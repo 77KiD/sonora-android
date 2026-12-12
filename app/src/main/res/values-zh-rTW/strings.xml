@@ -493,6 +493,9 @@
     <string name="desktop_pair_missing">請填入位址和配對碼。</string>
     <string name="desktop_paired">已和電腦配對。</string>
     <string name="desktop_unpair">取消配對</string>
+    <string name="desktop_switch">切換電腦</string>
+    <string name="desktop_pair_another">配對另一台電腦</string>
+    <string name="desktop_switched">已切換到 %1$s</string>
     <string name="desktop_follow_start">開啟播放同步</string>
     <string name="desktop_follow_stop">關閉播放同步</string>
     <string name="desktop_playing_there">在 %1$s 播放</string>

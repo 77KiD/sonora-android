@@ -139,7 +139,14 @@ Sonora on the phone and Sonora on a computer on the same network work together: 
 
 The desktop app's sidebar has a **Favorites** page of its own that lists the favorites of every service together, including songs the phone sent for a service the computer is not on; picking a song of another service switches to that service first. On the phone, **Favorites** sits under **Recents** in the side menu.
 
-The **Computer link** menu (at the bottom of the playback device menu, or the card on the streaming services page) turns playback sync on and off, merges the likes and play history both already have in one go (adding only, never removing), and unpairs.
+The **Computer link** menu (at the bottom of the playback device menu, or the card on the streaming services page) is headed by the name of the computer the phone is linked with. It turns playback sync on and off, merges the likes and play history both already have in one go (adding only, never removing), pairs another computer, switches to another one (with two or more paired), and unpairs this one.
+
+**Several computers**: the phone can be paired with more than one computer, each with its own pairing code. One of them is the computer the phone is linked with: playback sync, the remote and merging likes act on it.
+
+- The playback device menu lists the phone and every computer, each with what it is playing. Picking a computer links the phone with it, and moves the song there when the phone has one.
+- The other paired computers stay connected too: "Play on the phone" on any of them links the phone with that computer and carries on with its song, and when another computer starts playing while the linked one and the phone are silent, the phone follows it.
+- A like or unlike is told to every paired computer; one that cannot be reached keeps it for later. Likes changed on any of them come back to the phone.
+- If a computer's address changes, pair it again: it is recognized by its name and not added twice. Unpairing removes only the computer the phone is linked with; the others stay.
 
 ## Desktop extras
 

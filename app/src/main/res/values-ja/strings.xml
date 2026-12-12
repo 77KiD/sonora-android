@@ -493,6 +493,9 @@
     <string name="desktop_pair_missing">アドレスとペアリングコードを入力してください。</string>
     <string name="desktop_paired">パソコンとペアリングしました。</string>
     <string name="desktop_unpair">ペアリングを解除</string>
+    <string name="desktop_switch">パソコンを切り替え</string>
+    <string name="desktop_pair_another">別のパソコンをペアリング</string>
+    <string name="desktop_switched">%1$s と連携中</string>
     <string name="desktop_follow_start">再生の同期をオンにする</string>
     <string name="desktop_follow_stop">再生の同期をオフにする</string>
     <string name="desktop_playing_there">%1$s で再生中</string>

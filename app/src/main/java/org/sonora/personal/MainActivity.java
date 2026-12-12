@@ -1947,7 +1947,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,this::localActions));
         boolean linked=DesktopLink.paired(this);
-        cards.add(serviceCard(getString(R.string.desktop_link),"desktop",linked,false,linked?DesktopLink.name(this):null,linked?null:getString(R.string.desktop_pair),this::desktopActions));
+        cards.add(serviceCard(getString(R.string.desktop_link),"desktop",linked,false,linked?computerNames():null,linked?null:getString(R.string.desktop_pair),this::desktopActions));
         grid(cards,columns(2,220),0);
         for(String provider:new String[]{"spotify","youtube"}){
             String status=getSharedPreferences(provider+"_library",0).getString("sync_status","");
@@ -2190,14 +2190,16 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         choose(R.string.youtube,labels,actions);
     }
     // ---- The Sonora on the computer, reached over the local network.
-    /** On opening, a Sonora found on this network that the phone is not paired with yet is offered once. */
+    /** On opening, a Sonora found on this network that the phone is not paired with yet is offered once. A phone
+     *  can be paired with several computers, so one is offered even while others are paired. */
     private void offerDesktop(){
-        if(DesktopLink.paired(this)||view().getBoolean("desktop_never",false))return;
+        if(view().getBoolean("desktop_never",false))return;
         io.execute(()->{
-            Map<String,String> found=DesktopLink.find();if(found.isEmpty())return;
-            String name=found.values().iterator().next();
+            Map<String,String> found=DesktopLink.find();String unpaired=null;
+            for(Map.Entry<String,String> each:found.entrySet())if(DesktopLink.known(this,each.getKey(),each.getValue())==null){unpaired=each.getValue();break;}
+            if(unpaired==null)return;String name=unpaired;
             main.post(()->{
-                if(!alive||isFinishing()||DesktopLink.paired(this))return;
+                if(!alive||isFinishing())return;
                 dialog().setTitle(R.string.desktop_link).setMessage(getString(R.string.desktop_offer,name))
                     .setPositiveButton(R.string.desktop_offer_yes,(d,w)->pairDesktop())
                     .setNegativeButton(R.string.desktop_offer_later,null)
@@ -2205,8 +2207,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             });
         });
     }
-    /** The connection the computer pushes a song over. It is held only while this app is in front. */
-    private java.net.Socket[] desktopWait;
+    /** The connections the computers push a song over, one to each paired computer. They are held only while this
+     *  app is in front. */
+    private List<java.net.Socket[]> desktopWait;
     private View barDevice;
     /** The key by the heart that opens the playback device menu shows only while a computer is paired. */
     private void showDeviceKeys(){int shown=DesktopLink.paired(this)?View.VISIBLE:View.GONE;if(barDevice!=null)barDevice.setVisibility(shown);}
@@ -2335,16 +2338,54 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void awaitDesktop(){
         startFollowing();
         if(desktopWait!=null||!DesktopLink.paired(this))return;
-        java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
-        new Thread(()->DesktopLink.await(getApplicationContext(),open,()->main.post(()->{if(alive&&foreground&&desktopWait==open)takeFromDesktop();}),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved),()->FavoriteLink.sync(getApplicationContext(),library,this::favoritesMoved),()->main.post(()->{if(desktopWait==open)askComputer();})),"desktop-link").start();
+        List<java.net.Socket[]> waits=new ArrayList<>();desktopWait=waits;
+        DesktopLink.Computer linked=DesktopLink.chosen(this);Context app=getApplicationContext();
+        for(DesktopLink.Computer computer:DesktopLink.computers(this)){
+            java.net.Socket[] open={new java.net.Socket()};waits.add(open);
+            Runnable favorites=()->FavoriteLink.sync(app,computer,library,this::favoritesMoved);
+            // The computer linked with is followed. Another one that asks the phone to take its song over, or that
+            // starts playing while the linked one is silent, becomes the one linked with.
+            Runnable pushed=computer.equals(linked)?()->main.post(()->{if(alive&&foreground&&desktopWait==waits)takeFromDesktop();})
+                :()->main.post(()->{if(!alive||!foreground||desktopWait!=waits)return;linkWith(computer,false);takeFromDesktop();});
+            Runnable played=computer.equals(linked)?()->main.post(()->{if(desktopWait==waits)askComputer();}):()->otherPlayed(computer,waits);
+            new Thread(()->DesktopLink.await(app,computer,computer.equals(linked),open,pushed,favorites,favorites,played),"desktop-link-"+computer.id).start();
+        }
+    }
+    /** Another paired computer says what it plays changed: when it now plays while the computer linked with is
+     *  silent, and this phone too, the phone is linked with it instead, and the player follows it. */
+    private void otherPlayed(DesktopLink.Computer computer,List<java.net.Socket[]> waits){
+        io.execute(()->{
+            JSONObject now=null;try{now=DesktopLink.current(this,computer);}catch(Exception ignored){}
+            String state=now==null?"":now.optString("state");boolean plays=state.equals("playing")||state.equals("loading");
+            main.post(()->{if(plays&&alive&&foreground&&desktopWait==waits&&followOn()&&!computerPlayed&&!sounding())linkWith(computer,true);});
+        });
+    }
+    /** Links the phone with another of its paired computers: the player lets the last one go and follows this one,
+     *  and the connections are made again. */
+    private void linkWith(DesktopLink.Computer computer,boolean say){
+        DesktopLink.Computer was=DesktopLink.chosen(this);
+        if(!computer.equals(was)){
+            DesktopLink.choose(this,computer);letFollowGo();
+            if(say)Toast.makeText(this,getString(R.string.desktop_switched,computer.name.isEmpty()?computer.host:computer.name),Toast.LENGTH_SHORT).show();
+        }
+        leaveDesktop();if(foreground)awaitDesktop();
+        if(page.equals("accounts"))showRows();
+    }
+    /** Forgets what the player knew of the computer it followed, as the phone is linked with another one. */
+    private void letFollowGo(){
+        boolean shown=follow!=null;follow=null;computerPlayed=false;followKnown=false;followLost=0;
+        view().edit().putBoolean("desktop_follow_last",false).apply();
+        if(shown)updatePlayer();
     }
     /** Favorites changed on the computer and were taken over here. */
     private void favoritesMoved(){main.post(()->{if(!alive)return;showRows();updatePlayer();});}
     private void leaveDesktop(){
         stopFollowing();
-        java.net.Socket[] open=desktopWait;desktopWait=null;if(open==null)return;
-        java.net.Socket socket;synchronized(open){socket=open[0];open[0]=null;}
-        io.execute(()->{try{if(socket!=null)socket.close();}catch(Exception ignored){}});
+        List<java.net.Socket[]> waits=desktopWait;desktopWait=null;if(waits==null)return;
+        for(java.net.Socket[] open:waits){
+            java.net.Socket socket;synchronized(open){socket=open[0];open[0]=null;}
+            io.execute(()->{try{if(socket!=null)socket.close();}catch(Exception ignored){}});
+        }
     }
     private boolean desktopSyncing;
     /** Brings favorites and history in step with the computer, for the service the computer is on: its liked songs
@@ -2373,9 +2414,37 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             finally{main.post(()->desktopSyncing=false);}
         });
     }
+    /** The link's actions, for the computer linked with: its name heads them. With several paired, another one
+     *  can be linked with instead; more can always be paired. */
+    /** The paired computers by name, the one linked with first. */
+    private String computerNames(){
+        DesktopLink.Computer linked=DesktopLink.chosen(this);StringBuilder names=new StringBuilder(linked==null?"":linked.name);
+        for(DesktopLink.Computer c:DesktopLink.computers(this))if(!c.equals(linked))names.append(", ").append(c.name);
+        return names.toString();
+    }
     private void desktopActions(){
         if(!DesktopLink.paired(this)){pairDesktop();return;}
-        choose(R.string.desktop_link,Arrays.asList(followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync,R.string.desktop_unpair),Arrays.<Runnable>asList(this::switchFollowing,this::syncDesktop,()->{leaveDesktop();DesktopLink.forget(this);FavoriteLink.forget(this);toast(R.string.desktop_unpaired);showDeviceKeys();showRows();}));
+        DesktopLink.Computer linked=DesktopLink.chosen(this);
+        List<Integer> labels=new ArrayList<>(Arrays.asList(followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync));
+        List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(this::switchFollowing,this::syncDesktop));
+        if(DesktopLink.computers(this).size()>1){labels.add(R.string.desktop_switch);actions.add(this::pickComputer);}
+        labels.add(R.string.desktop_pair_another);actions.add(this::pairDesktop);
+        labels.add(R.string.desktop_unpair);actions.add(()->unpair(linked));
+        String[] names=new String[labels.size()];for(int i=0;i<names.length;i++)names[i]=getString(labels.get(i));
+        dialog().setTitle(linked.name.isEmpty()?getString(R.string.desktop_link):linked.name).setItems(names,(d,which)->actions.get(which).run()).setNegativeButton(R.string.cancel,null).show();
+    }
+    /** Lets the listener link the phone with another of its paired computers. */
+    private void pickComputer(){
+        List<DesktopLink.Computer> all=DesktopLink.computers(this);DesktopLink.Computer linked=DesktopLink.chosen(this);
+        String[] names=new String[all.size()];int at=-1;
+        for(int i=0;i<names.length;i++){DesktopLink.Computer c=all.get(i);names[i]=(c.name.isEmpty()?c.host:c.name)+(c.name.equals(c.host)?"":"  ·  "+c.host);if(c.equals(linked))at=i;}
+        dialog().setTitle(R.string.desktop_switch).setSingleChoiceItems(names,at,(d,which)->{d.dismiss();linkWith(all.get(which),true);}).setNegativeButton(R.string.cancel,null).show();
+    }
+    /** Unpairs one computer. The phone stays linked with the others: the first one left becomes the one linked. */
+    private void unpair(DesktopLink.Computer computer){
+        leaveDesktop();DesktopLink.forget(this,computer);FavoriteLink.forget(this,computer);letFollowGo();
+        toast(R.string.desktop_unpaired);showDeviceKeys();showRows();
+        if(foreground)awaitDesktop();
     }
     private static int desktopTrouble(Exception e){
         String why=e instanceof DesktopLink.Refused refused?refused.why:"";
@@ -2391,9 +2460,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         EditText code=field(R.string.desktop_code_hint,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);form.addView(code);
         TextView note=text(getString(R.string.desktop_pair_note),12,MUTED);note.setLineSpacing(0,1.25f);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
-        String[] found={""};
+        // The computers that answered on this network, by address.
+        Map<String,String> seen=new java.util.HashMap<>();
         io.execute(()->{Map<String,String> all=DesktopLink.find();main.post(()->{
-            if(!alive||all.isEmpty())return;Map.Entry<String,String> first=all.entrySet().iterator().next();found[0]=first.getValue();
+            seen.putAll(all);
+            if(!alive||all.isEmpty())return;
+            // A computer not paired yet is the one offered; with every one found paired, the first is, to pair it again.
+            Map.Entry<String,String> first=all.entrySet().iterator().next();
+            for(Map.Entry<String,String> each:all.entrySet())if(DesktopLink.known(this,each.getKey(),each.getValue())==null){first=each;break;}
             if(host.getText().length()==0)host.setText(first.getKey());
             note.setText(getString(R.string.desktop_found,first.getValue())+"\n\n"+getString(R.string.desktop_pair_note));
         });});
@@ -2402,48 +2476,72 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             String at=host.getText().toString().trim(),typed=code.getText().toString().trim().toUpperCase(Locale.ROOT);
             if(at.isEmpty()||typed.isEmpty()){toast(R.string.desktop_pair_missing);return;}
             v.setEnabled(false);
+            // A computer is named as it answered on the network; one typed in by an address that did not answer is
+            // named by its address.
+            String name=seen.containsKey(at)?seen.get(at):at;
             io.execute(()->{
                 try{
                     DesktopLink.ask(at,typed,new JSONObject().put("playback","current-track"));
-                    DesktopLink.keep(this,at,found[0].isEmpty()?at:found[0],typed);
-                    main.post(()->{if(!alive)return;shown.dismiss();toast(R.string.desktop_paired);showDeviceKeys();showRows();if(foreground)awaitDesktop();});
+                    DesktopLink.Computer kept=DesktopLink.keep(this,at,name,typed);
+                    // A computer paired becomes the one linked with.
+                    main.post(()->{if(!alive)return;shown.dismiss();toast(R.string.desktop_paired);showDeviceKeys();letFollowGo();linkWith(kept,false);showRows();});
                 }catch(Exception e){main.post(()->{if(!alive)return;v.setEnabled(true);toast(desktopTrouble(e));});}
             });
         });
     }
-    /** Where the music plays, as the computer's device button offers it: this phone or the paired computer, each
-     *  with what it plays and ticked while it sounds. Picking the other one moves the song there from where it is;
-     *  the player itself shows and steers the computer while it plays. Casting and the link's own actions follow. */
+    /** Where the music plays, as the computer's device button offers it: this phone or one of the paired computers,
+     *  each with what it plays and ticked while it sounds. Picking another one moves the song there from where it is,
+     *  and a computer picked becomes the one the phone is linked with; the player itself shows and steers that
+     *  computer while it plays. Casting and the link's own actions follow. */
     private void deviceMenu(View anchor){
         if(!DesktopLink.paired(this)){pairDesktop();return;}
         LinearLayout list=vertical();android.widget.PopupWindow window=menuWindow(list);window.setWidth(dp(272));
         TextView heading=text(getString(R.string.playback_device),12,MUTED);heading.setPadding(dp(10),dp(6),dp(10),dp(4));list.addView(heading);
         Track here=PlaybackService.current;boolean sounding=here!=null&&(PlaybackService.playing||PlaybackService.loading);
-        boolean[] computerSounds={false};
+        List<DesktopLink.Computer> computers=DesktopLink.computers(this);DesktopLink.Computer linked=DesktopLink.chosen(this);
+        // Which computers were heard playing, in the order they are listed.
+        boolean[] sounds=new boolean[computers.size()];
         list.addView(deviceRow(R.drawable.up_smartphone,getString(R.string.desktop_take),here==null?getString(R.string.device_idle):here.title+(here.artist.isEmpty()?"":" · "+here.artist),sounding,
-            ()->{window.dismiss();if(sounding)return;if(computerSounds[0]||here==null)takeFromDesktop();else PlaybackService.command(this,"toggle");}));
-        LinearLayout computer=deviceRow(R.drawable.up_monitor,getString(R.string.desktop_send),getString(R.string.desktop_asking),false,
-            ()->{window.dismiss();if(!computerSounds[0]&&here!=null)sendToDesktop();});
-        list.addView(computer);
+            ()->{
+                window.dismiss();if(sounding)return;
+                // The song is taken from the computer linked with when it plays, else from another that plays.
+                int from=-1;for(int i=0;i<sounds.length;i++)if(sounds[i]&&(from<0||computers.get(i).equals(linked)))from=i;
+                if(from>=0){if(!computers.get(from).equals(linked))linkWith(computers.get(from),false);takeFromDesktop();}
+                else if(here==null)takeFromDesktop();else PlaybackService.command(this,"toggle");
+            }));
+        // With one computer it is "Play on computer"; with several each goes by its name.
+        boolean named=computers.size()>1;
+        for(int i=0;i<computers.size();i++){
+            DesktopLink.Computer computer=computers.get(i);int at=i;
+            String label=named?(computer.name.isEmpty()?computer.host:computer.name):getString(R.string.desktop_send);
+            LinearLayout row=deviceRow(R.drawable.up_monitor,label,getString(R.string.desktop_asking),false,
+                ()->{
+                    window.dismiss();boolean send=!sounds[at]&&here!=null;
+                    // A computer picked only to follow it says so; one the song is sent to says that instead.
+                    if(!computer.equals(DesktopLink.chosen(this)))linkWith(computer,!send);
+                    if(send)sendToDesktop();
+                });
+            list.addView(row);
+            // Each computer is asked once what it plays; its row says so as soon as it answers.
+            io.execute(()->{
+                JSONObject now=null;Exception trouble=null;try{now=DesktopLink.current(this,computer);}catch(Exception e){trouble=e;}
+                JSONObject current=now;Exception failed=trouble;
+                main.post(()->{
+                    if(!alive||!window.isShowing())return;
+                    TextView detail=(TextView)row.getTag();
+                    if(failed!=null){detail.setText(desktopTrouble(failed));return;}
+                    Track song=current==null?null:DesktopLink.shown(current);
+                    String state=current==null?"":current.optString("state");
+                    sounds[at]=song!=null&&(state.equals("playing")||state.equals("loading"));
+                    detail.setText(song==null?getString(R.string.device_idle):song.title+(song.artist.isEmpty()?"":" · "+song.artist)+(sounds[at]?"":" · "+getString(R.string.remote_paused)));
+                    if(sounds[at])chosen(row);
+                });
+            });
+        }
         list.addView(menuRule());
         if(here!=null&&Casting.can(this,here))list.addView(menuRow(R.drawable.up_external,MUTED,getString(R.string.cast_to),false,()->{window.dismiss();cast(here);}));
         list.addView(menuRow(R.drawable.up_settings,MUTED,getString(R.string.desktop_link),false,()->{window.dismiss();desktopActions();}));
         dropMenu(window,anchor);
-        // The computer is asked once what it plays; the row says so as soon as it answers.
-        io.execute(()->{
-            JSONObject now=null;Exception trouble=null;try{now=DesktopLink.current(this);}catch(Exception e){trouble=e;}
-            JSONObject current=now;Exception failed=trouble;
-            main.post(()->{
-                if(!alive||!window.isShowing())return;
-                TextView detail=(TextView)computer.getTag();
-                if(failed!=null){detail.setText(desktopTrouble(failed));return;}
-                Track song=current==null?null:DesktopLink.shown(current);
-                String state=current==null?"":current.optString("state");
-                computerSounds[0]=song!=null&&(state.equals("playing")||state.equals("loading"));
-                detail.setText(song==null?getString(R.string.device_idle):song.title+(song.artist.isEmpty()?"":" · "+song.artist)+(computerSounds[0]?"":" · "+getString(R.string.remote_paused)));
-                if(computerSounds[0])chosen(computer);
-            });
-        });
     }
     /** A device in the playback device menu: its mark, its name, and under the name what it plays. */
     private LinearLayout deviceRow(int mark,String label,String detail,boolean chosen,Runnable action){

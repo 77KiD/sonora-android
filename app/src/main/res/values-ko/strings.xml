@@ -493,6 +493,9 @@
     <string name="desktop_pair_missing">주소와 페어링 코드를 입력하세요.</string>
     <string name="desktop_paired">컴퓨터와 페어링했습니다.</string>
     <string name="desktop_unpair">페어링 해제</string>
+    <string name="desktop_switch">컴퓨터 전환</string>
+    <string name="desktop_pair_another">다른 컴퓨터 페어링</string>
+    <string name="desktop_switched">%1$s에 연동됨</string>
     <string name="desktop_follow_start">재생 동기화 켜기</string>
     <string name="desktop_follow_stop">재생 동기화 끄기</string>
     <string name="desktop_playing_there">%1$s에서 재생 중</string>
