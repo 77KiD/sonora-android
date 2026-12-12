@@ -30,7 +30,11 @@ android {
     // glibc's loader, which has to be a file there (Soloist.java).
     packaging { jniLibs { useLegacyPackaging = true } }
     // build.ps1 -Release: unused code and resources are dropped and the app is not debuggable. It signs the result itself.
-    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
+    buildTypes {
+        // Local only: a copy that installs beside the real app, under its own name and package.
+        preview { initWith debug; applicationIdSuffix '.preview'; versionNameSuffix '-preview'; matchingFallbacks = ['debug'] }
+        release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
+    }
 }
 dependencies {
     // Spotify's App Remote SDK (spotify/android-sdk v0.8.0) controls the official Spotify app on the phone.
