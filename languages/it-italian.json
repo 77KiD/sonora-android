@@ -395,6 +395,8 @@
   "music_folder_detail": "Scansiona la musica del telefono o scegli file da importare",
   "startup": "Avvio",
   "open_on_start": "Apri all'avvio",
+  "idle_reload": "Ricarica dopo inattività",
+  "idle_reload_detail": "Dopo 15 minuti in background senza riproduzione né download, Sonora libera la memoria e si ricarica al tuo ritorno. Ciò che suonava riprende dallo stesso punto.",
   "start_last": "Ultima pagina",
   "about_title": "Informazioni",
   "landscape_layout": "Disposizione orizzontale",

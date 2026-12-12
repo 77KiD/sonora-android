@@ -395,6 +395,8 @@
   "music_folder_detail": "Prohledej hudbu v telefonu, nebo vyber soubory k importu",
   "startup": "Spuštění",
   "open_on_start": "Otevřít při spuštění",
+  "idle_reload": "Po nečinnosti znovu načíst",
+  "idle_reload_detail": "Po 15 minutách na pozadí bez přehrávání a stahování Sonora uvolní paměť a po návratu se znovu načte. Co hrálo, pokračuje od stejného místa.",
   "start_last": "Naposledy otevřená stránka",
   "about_title": "O aplikaci",
   "landscape_layout": "Rozložení na šířku",

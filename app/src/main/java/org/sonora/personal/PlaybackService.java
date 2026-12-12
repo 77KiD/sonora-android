@@ -219,6 +219,9 @@ public final class PlaybackService extends Service {
         synchronized(PlaybackService.class){pending=new ArrayList<>(java.util.Collections.singletonList(seed));radioFallback=new ArrayList<>(fallback);}
         context.startForegroundService(new Intent(context,PlaybackService.class).setAction("queue").putExtra("index",0).putExtra("radio",true));
     }
+    /** Lets the player go while nothing plays or loads, so the memory it holds is freed: its place is kept as it
+     *  stops, and play goes on from there later. Called from the window, in this process, so no start is needed. */
+    static void letGo(){PlaybackService service=active;if(service!=null&&!playing&&!loading)service.stopSelf();}
     static void command(Context context,String action){
         if(active!=null)context.startService(new Intent(context,PlaybackService.class).setAction(action));
         // Play with nothing loaded starts the songs played last, as the widget does.

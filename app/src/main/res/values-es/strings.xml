@@ -392,6 +392,8 @@
     <string name="music_folder_detail">Busca la música del teléfono o elige archivos para importar</string>
     <string name="startup">Inicio</string>
     <string name="open_on_start">Abrir al iniciar</string>
+    <string name="idle_reload">Recargar tras estar inactiva</string>
+    <string name="idle_reload_detail">Tras 15 minutos en segundo plano sin reproducir ni descargar nada, Sonora libera su memoria y se vuelve a cargar al regresar. Lo que sonaba continúa desde el mismo punto.</string>
     <string name="start_last">Última página</string>
     <string name="about_title">Acerca de</string>
     <string name="landscape_layout">Diseño horizontal</string>

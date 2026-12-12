@@ -2783,6 +2783,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingGroup(R.string.startup);
         settingRow(getString(R.string.open_on_start),null,segmented(new int[]{R.string.home,R.string.start_last},view().getString("start_page","home").equals("last")?1:0,
             pick->view().edit().putString("start_page",pick==1?"last":"home").apply()),null);
+        settingRow(getString(R.string.idle_reload),getString(R.string.idle_reload_detail),toggleSwitch(idleReload(),on->view().edit().putBoolean("idle_reload",on).apply()),null);
         settingGroup(R.string.now_playing);
         settingRow(getString(R.string.wave_live),getString(R.string.wave_live_detail),toggleSwitch(waveLive(),this::setWaveLive),null);
         settingSection(R.string.about_title);
@@ -4270,8 +4271,43 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     // Out of sight, nothing is drawn: the service stops telling the window of every half second, the lyrics stop
     // following, and the covers kept for a quick redraw are let go.
-    @Override protected void onStart(){super.onStart();PlaybackService.watched=true;updatePlayer();if(wide!=null){main.removeCallbacks(lyricTick);main.post(lyricTick);}}
-    @Override protected void onStop(){PlaybackService.watched=false;main.removeCallbacks(lyricTick);super.onStop();}
+    @Override protected void onStart(){
+        super.onStart();PlaybackService.watched=true;main.removeCallbacks(letGo);
+        // Back after a long time away while the timer could not run, the phone having frozen the app: the window is
+        // built anew now instead.
+        long away=stoppedAt>0?SystemClock.elapsedRealtime()-stoppedAt:0;stoppedAt=0;
+        if(away>=IDLE_RELOAD&&idleReload()&&idle()){android.util.Log.i("Sonora","back after "+away/60000+" min away: the window is built anew");recreate();return;}
+        updatePlayer();if(wide!=null){main.removeCallbacks(lyricTick);main.post(lyricTick);}
+    }
+    @Override protected void onStop(){
+        PlaybackService.watched=false;main.removeCallbacks(lyricTick);
+        stoppedAt=SystemClock.elapsedRealtime();main.removeCallbacks(letGo);if(idleReload())main.postDelayed(letGo,IDLE_RELOAD);
+        super.onStop();
+    }
+    // ---- A window left in the background a while lets its memory go -------------------------------------
+    /** How long the window waits out of sight before it lets its memory go. */
+    private static final long IDLE_RELOAD=15*60*1000L;
+    /** When the window went out of sight, in elapsed real time; 0 while it is in sight. */
+    private long stoppedAt;
+    private boolean idleReload(){return view().getBoolean("idle_reload",true);}
+    /** Whether letting the window and the player go loses nothing: nothing sounds or loads, nothing downloads, no
+     *  cast and no sync is under way. */
+    private boolean idle(){
+        return !PlaybackService.playing&&!PlaybackService.loading&&Offline.pending()==0&&!Casting.connected()
+            &&!youtubeBusy&&!desktopSyncing&&(account==null||!account.busy);
+    }
+    /** Out of sight for a while and idle: the pictures, the video player and the window are let go, and the player
+     *  too when it is paused, so the phone can take the memory back. Play goes on from the same place later, and the
+     *  window is built anew when it is seen again. Busy, it looks again in five minutes. */
+    private final Runnable letGo=new Runnable(){@Override public void run(){
+        if(!alive||stoppedAt==0||!idleReload())return;
+        if(!idle()){main.postDelayed(this,5*60*1000L);return;}
+        android.util.Log.i("Sonora","idle in the background: memory let go");
+        Artwork.trim();releaseVideo();PlaybackService.letGo();
+        // Left for another app, the window closes, and is built anew from the start when Sonora is opened again.
+        // Left with the screen turned off, it stays, so the phone unlocks to it: it is built anew as it comes back.
+        if(((android.os.PowerManager)getSystemService(POWER_SERVICE)).isInteractive())finish();
+    }};
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=TRIM_MEMORY_UI_HIDDEN)Artwork.trim();}
     @Override protected void onPause(){foreground=false;leaveDesktop();PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.

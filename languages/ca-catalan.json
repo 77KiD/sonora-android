@@ -395,6 +395,8 @@
   "music_folder_detail": "Explora la música del telèfon o tria fitxers per importar",
   "startup": "Inici",
   "open_on_start": "Pàgina inicial",
+  "idle_reload": "Recarrega després d'estar inactiva",
+  "idle_reload_detail": "Després de 15 minuts en segon pla sense reproduir ni baixar res, Sonora allibera la memòria i es torna a carregar quan hi tornes. El que sonava continua des del mateix punt.",
   "start_last": "Última pàgina",
   "about_title": "Quant a Sonora",
   "landscape_layout": "Disposició horitzontal",
