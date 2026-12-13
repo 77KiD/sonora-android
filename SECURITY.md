@@ -18,7 +18,9 @@ Open an [issue](https://github.com/77KiD/sonora-android/issues). For something t
 
 ### 1. A prebuilt APK cannot be verified from the source
 
-**As it stands**: release APKs are built and signed on the maintainer's computer and published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages/releases). There is no public automatic build yet, and builds are not reproducible, so nobody can show that an APK matches a commit.
+**As it stands**: 0.13.1 and the releases before it were built and signed on the maintainer's computer, and nobody can show that those APKs match a commit.
+
+**Later releases** (once PR #33 is merged): GitHub builds the APK from the public source **without signing it** and attests it, which is a statement GitHub signs of the commit and workflow that built that file. The maintainer only signs that APK on their own computer and does not build it again. The signed and the unsigned APK are published together, and anyone can check that the two hold the same files, as shown below.
 
 **What you can do**:
 
@@ -38,9 +40,18 @@ Open an [issue](https://github.com/77KiD/sonora-android/issues). For something t
 
 - **Check the checksum.** [`app/latest.json`](https://github.com/77KiD/sonora-android-languages/blob/main/app/latest.json) gives the newest APK's SHA-256, to compare with `sha256sum`.
 
-- **Build it yourself.** Nothing else settles what is inside; see [Build](README.md#build). An APK you build is signed with your own key, so it cannot be installed over a release, and the system refuses the app's own updates for it.
+- **Compare it with what GitHub built** (releases made that way). Download both APKs from one release and run:
 
-**Not done yet**: a public automatic build with a statement of where each build came from (PR #33), and reproducible builds.
+  ```
+  gh attestation verify Sonora-Personal-<version>-unsigned.apk --repo 77KiD/sonora-android
+  python scripts/verify-release.py Sonora-Personal-<version>-release.apk Sonora-Personal-<version>-unsigned.apk
+  ```
+
+  The first shows the unsigned APK was built by this repository's workflow from the public source, the second that every file of the release is the same as in it. The maintainer's computer then need not be trusted, only GitHub's build machines.
+
+- **Build it yourself.** This trusts nobody; see [Build](README.md#build). An APK you build is signed with your own key, so it cannot be installed over a release, and the system refuses the app's own updates for it.
+
+**Not done yet**: fully reproducible builds. Built twice on one machine, the Java and resource parts come out the same every time; whether the native library (Rust) comes out the same on another machine has not been checked. So the assurance comes from GitHub's attestation, not from anyone being able to rebuild the same file.
 
 ### 2. Signing in to a main account inside the app
 
@@ -72,7 +83,7 @@ Open an [issue](https://github.com/77KiD/sonora-android/issues). For something t
 - An APK is only taken from that repository's own releases; a `latest.json` that points elsewhere is refused.
 - Installing always goes through the system's own question. The app cannot install silently.
 
-**What is left**: the signing key itself leaking, or the maintainer's computer being broken into. And should releases one day be built and signed by GitHub, the key would have to be stored there, and losing the account would then mean losing the key; this page will say so before that happens.
+**What is left**: the signing key itself leaking, or the maintainer's computer being broken into. GitHub's build makes an unsigned APK on purpose and the key is never stored there, so losing the account does not mean losing the key.
 
 **What you can do**: turn the check off under Settings → General → Updates, download releases yourself and check them as in item 1.
 
