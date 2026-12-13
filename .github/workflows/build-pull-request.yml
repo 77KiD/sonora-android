@@ -1,0 +1,65 @@
+# A test APK for every pull request: Sonora Preview, which installs beside the real app without touching it.
+# It is found under the run's Artifacts. Run by hand from the Actions tab to build any branch.
+# The tests run first, and a pull request whose tests fail gets no APK.
+name: Build pull request
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # The version is counted from the commits.
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - name: Check the language packs
+        run: python3 scripts/language-packs.py check
+
+      # What needs no phone is tested before anything is built: the app's own tests, then the native library's.
+      - name: Test the app
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Test the native library
+        working-directory: native
+        run: cargo test --locked --lib
+
+      # GitHub holds no signing key: each test build is signed with a debug key made for the run, so it installs
+      # beside the real app but not over the test build before it.
+      - name: Build
+        run: ./build.sh --preview
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonora-preview
+          path: Sonora-Preview-*.apk
+          if-no-files-found: error
