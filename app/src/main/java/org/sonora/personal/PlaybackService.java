@@ -1213,7 +1213,11 @@ public final class PlaybackService extends Service {
             if(lit)SonoraWidget.update(PlaybackService.this);
         }
         if(!idleOutOfSight())stillSince=0;else if(stillSince==0)stillSince=tickNow;
-        if(closes(stillSince>0,stillSince,tickNow)){close("paused and out of sight for "+CLOSE_AFTER/60000+" minutes");return;}
+        if(closes(stillSince>0,stillSince,tickNow)){
+            // The clock goes on ticking: a service something still holds is not ended by this, and onDestroy
+            // takes the tick away when it is.
+            stillSince=0;close("paused and out of sight for "+CLOSE_AFTER/60000+" minutes");
+        }
         main.postDelayed(this,playing||loading||skipping?500:3000);
     }};
     private long statusAsked,sessionAt;
@@ -1370,7 +1374,10 @@ public final class PlaybackService extends Service {
     MediaSession.Token token(){return session.getSessionToken();}
     private final IBinder held=new Binder();
     @Override public IBinder onBind(Intent intent){carBound=true;return held;}
-    @Override public boolean onUnbind(Intent intent){carBound=false;return false;}
+    // Android calls onBind once for the car's service and hands the same binder out after that, so a car that
+    // comes back is only heard of through onRebind, which it calls when onUnbind answered true.
+    @Override public boolean onUnbind(Intent intent){carBound=false;return true;}
+    @Override public void onRebind(Intent intent){carBound=true;}
     /** Swiping Sonora away from the recent apps closes a player that is paused, as other players do; one that plays
      *  goes on. */
     @Override public void onTaskRemoved(Intent root){
