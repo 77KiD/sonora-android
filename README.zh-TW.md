@@ -97,7 +97,7 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 介面語言與電腦版相同，共 21 種，字詞依電腦版的語言包；在「設定 → 語言」切換，預設跟隨手機。App 只內建繁中、簡中、英、日、韓、西 6 種，其餘 15 種是語言包，原稿放在 [languages/](languages/)，發佈在公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)；在「設定 → 語言 → 更多語言…」從那裡下載需要的那一種，App 本身不會變大。
 
-App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，可在「設定 → 一般 → 更新」關掉），也可以在那裡手動檢查。有新版時會詢問，同意後下載 APK、核對 SHA-256，再交給系統的安裝程式，由系統再問一次才安裝。新版本發佈在 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)（App 讀取更新的位置；這個 repo 早期是私人的，因此沒有放在這裡）：APK 放在那裡的 GitHub Releases，最新版可從 [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載，`app/latest.json` 記錄最新版本、APK 位置與雜湊。詢問時會列出這一版的更新內容，下載時會顯示進度，也可以取消。在同一處開啟「預覽版」後，正式發佈前的測試版本也會提供（`app/preview.json`）。發佈方式：提交後用 `build.ps1 -Release` 建置，再執行 `python scripts/publish-release.py <sonora-android-languages 的資料夾> --push`（測試版加上 `--preview`），或交給 [Release 工作流程](#在-github-上建置)全部做完。
+App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，可在「設定 → 一般 → 更新」關掉），也可以在那裡手動檢查。有新版時會詢問，同意後下載 APK、核對 SHA-256，再交給系統的安裝程式，由系統再問一次才安裝。新版本發佈在 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)（App 讀取更新的位置；這個 repo 早期是私人的，因此沒有放在這裡）：APK 放在那裡的 GitHub Releases，最新版可從 [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載，`app/latest.json` 記錄最新版本、APK 位置與雜湊。詢問時會列出這一版的更新內容，下載時會顯示進度，也可以取消。在同一處開啟「預覽版」後，正式發佈前的測試版本也會提供（`app/preview.json`）。發佈方式見下面的「在 GitHub 上建置」。
 
 「藝人」頁列出目前播放來源的所有藝人；來源包含 YouTube Music 或 Deezer 時，也列出帳號在該服務訂閱或追蹤的藝人，點開是藝人在該服務的頁面。Deezer 帳號收藏的專輯排在它的播放清單之後。各頁面往下拉可以重新讀取：媒體庫的頁面會再同步目前來源，首頁會重新讀取各服務的推薦。
 
@@ -192,10 +192,24 @@ Linux 與 macOS 用 `build.sh`，做的事相同：`./build.sh` 是除錯版，`
 
 `.github/workflows` 裡有兩個工作流程，在 GitHub 上建置 App，不需要在電腦上裝工具：
 
-- **Build pull request**：每個 PR 自動建出 Sonora Preview；也可以在 Actions 分頁手動執行，建置任何分支。APK 在該次執行的 **Artifacts**。
-- **Release**：在 Actions 分頁手動執行，建置發行版 APK、簽章，並發佈到 App 檢查更新的位置。選 **stable** 是每支手機都會收到的正式版，選 **preview** 是測試版。
+- **Build pull request**：每個 PR 自動建出 Sonora Preview；也可以在 Actions 分頁手動執行，建置任何分支。APK 在該次執行的 **Artifacts**。每次建置用的是當次產生的除錯金鑰，所以新的測試版不能直接蓋過舊的，要先移除舊的。
+- **Release**：main 的每個提交、每個 PR 都會執行，也可以手動執行。它建出**未簽章**的發行版 `Sonora-Personal-<版本>-unsigned.apk`，放在 **Artifacts**，並附上 GitHub 的建置證明（attestation）：一份由 GitHub 簽署、說明這個 APK 是哪個提交、哪個工作流程建出來的聲明。
 
-Release 工作流程需要把簽章金鑰放進版本庫的 secrets：在存有金鑰的電腦上執行一次 `scripts\ci-secrets.ps1`（會用到 GitHub CLI）。要發佈的話還需要名為 `PUBLISH_TOKEN` 的 secret：一個對 `sonora-android-languages` 有 **Contents: read and write** 權限的 fine-grained personal access token。沒有它時，簽好的 APK 只會留在 Artifacts。設定好簽章 secrets 後，PR 的測試版也會用同一把金鑰簽章，新的可以直接蓋過舊的安裝。
+GitHub 上沒有簽章金鑰，金鑰只在維護者的電腦上。發佈一個版本分成三步：
+
+1. 把要發佈的提交推到 main，等 Release 工作流程跑完。
+2. 在存有金鑰的電腦上，於版本庫資料夾執行 `powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1`。它會下載那個提交的未簽章 APK、核對 GitHub 的建置證明、用金鑰簽章，再確認簽章後的 APK 與未簽章的內容完全相同。
+3. 執行 `python scripts/publish-release.py <sonora-android-languages 的資料夾> --push`。簽章版與未簽章版會一起放進同一個 Release。加上 `--preview` 則發佈成只有開啟「預覽版」的手機才會收到的測試版。
+
+這樣一來，取得這個 GitHub 帳號的人可以改變建置的內容，卻做不出能蓋過 Sonora 安裝的 APK；而任何人都能核對發佈的 APK 是不是 GitHub 從公開原始碼建出來的那一份：
+
+```
+gh attestation verify Sonora-Personal-<版本>-unsigned.apk --repo 77KiD/sonora-android
+python scripts/verify-release.py Sonora-Personal-<版本>-release.apk Sonora-Personal-<版本>-unsigned.apk
+apksigner verify --print-certs Sonora-Personal-<版本>-release.apk
+```
+
+第一行確認未簽章版是這個版本庫的工作流程建的，第二行確認發佈版就是那一份，第三行確認它是用 Sonora 的金鑰簽的。
 
 ## 授權
 

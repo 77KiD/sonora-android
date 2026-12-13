@@ -99,7 +99,7 @@ The look follows the system or is set to dark or light, and the desktop app's th
 
 The interface comes in the same 21 languages as the desktop app, worded after the desktop app's language packs. Switch it under **Settings → Language**; by default it follows the phone. Only 6 are built in (Traditional Chinese, Simplified Chinese, English, Japanese, Korean and Spanish). The other 15 are language packs, whose sources are in [languages/](languages/) and which are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages). Download the one you need under **Settings → Language → More languages…**, so the app itself stays small.
 
-The app checks for new versions: automatically when it opens (at most once a day, which can be turned off under **Settings → General → Updates**), or by hand in the same place. When there is a new version it asks first, then downloads the APK, checks its SHA-256 and hands it to the system installer, which asks once more before installing. New versions are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages), which is where the app looks for updates (this repository used to be private, which is why releases are not kept here): the APK is in that repository's GitHub Releases, where the latest one can be [downloaded](https://github.com/77KiD/sonora-android-languages/releases/latest), and `app/latest.json` records the latest version, where its APK is and its hash. The offer lists what is new, and the download shows its progress and can be cancelled. With **Preview versions** turned on in the same place, versions handed out for testing before a release are offered too (`app/preview.json`). To publish: commit, build with `build.ps1 -Release`, then run `python scripts/publish-release.py <folder of sonora-android-languages> --push` (add `--preview` for a test version), or let the [Release workflow](#building-on-github) do all of it.
+The app checks for new versions: automatically when it opens (at most once a day, which can be turned off under **Settings → General → Updates**), or by hand in the same place. When there is a new version it asks first, then downloads the APK, checks its SHA-256 and hands it to the system installer, which asks once more before installing. New versions are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages), which is where the app looks for updates (this repository used to be private, which is why releases are not kept here): the APK is in that repository's GitHub Releases, where the latest one can be [downloaded](https://github.com/77KiD/sonora-android-languages/releases/latest), and `app/latest.json` records the latest version, where its APK is and its hash. The offer lists what is new, and the download shows its progress and can be cancelled. With **Preview versions** turned on in the same place, versions handed out for testing before a release are offered too (`app/preview.json`). How a version is published is under Building on GitHub below.
 
 The **Artists** page lists every artist of the current source. When the source includes YouTube Music or Deezer, it also lists the artists your account subscribes to or follows there, and opening one shows their page on that service. Albums saved in your Deezer account come after its playlists. Pull down on any page to reload it: library pages sync the current source again, and the home page reloads each service's recommendations.
 
@@ -194,10 +194,24 @@ On Linux and macOS `build.sh` does the same: `./build.sh` for the debug build, `
 
 Two workflows in `.github/workflows` build the app on GitHub, so no computer needs the tools:
 
-- **Build pull request** builds Sonora Preview for every pull request, and for any branch when run by hand from the Actions tab. The APK is under the run's **Artifacts**.
-- **Release**, run by hand from the Actions tab, builds the release APK, signs it and publishes it where the app looks for updates. Choose **stable** for a release every phone is offered, or **preview** for a test version.
+- **Build pull request** builds Sonora Preview for every pull request, and for any branch when run by hand from the Actions tab. The APK is under the run's **Artifacts**. Each build is signed with a debug key made for that run, so a newer test build does not install over an older one: remove the older one first.
+- **Release** runs for every commit on main and every pull request, and by hand. It builds the release **without signing it**, `Sonora-Personal-<version>-unsigned.apk`, kept under **Artifacts** with GitHub's attestation: a statement GitHub signs of which commit and which workflow built that APK.
 
-The Release workflow needs the signing key as repository secrets: run `scripts\ci-secrets.ps1` once on the computer that holds the key (it uses the GitHub CLI). To publish, it also needs a secret named `PUBLISH_TOKEN`: a fine-grained personal access token with **Contents: read and write** on `sonora-android-languages`. Without it the signed APK is only kept under Artifacts. With the signing secrets set, pull request builds are signed with the same key, so each installs over the one before.
+GitHub holds no signing key; the key stays on the maintainer's computer. A release takes three steps:
+
+1. Push the commit to release to main and wait for the Release workflow.
+2. On the computer that holds the key, in the repository's folder, run `powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1`. It downloads that commit's unsigned APK, checks GitHub's attestation, signs it, and checks that the signed APK holds exactly what the unsigned one does.
+3. Run `python scripts/publish-release.py <folder of sonora-android-languages> --push`. The signed and the unsigned APK go into the same release. With `--preview` it is published as a version for testing, offered only to phones with **Preview versions** turned on.
+
+So someone who took this GitHub account could change what is built, but could not make an APK that installs over Sonora; and anyone can check that a published APK is the one GitHub built from the public source:
+
+```
+gh attestation verify Sonora-Personal-<version>-unsigned.apk --repo 77KiD/sonora-android
+python scripts/verify-release.py Sonora-Personal-<version>-release.apk Sonora-Personal-<version>-unsigned.apk
+apksigner verify --print-certs Sonora-Personal-<version>-release.apk
+```
+
+The first shows the unsigned APK was built by this repository's workflow, the second that the release is that same build, the third that it is signed with Sonora's key.
 
 ## License
 

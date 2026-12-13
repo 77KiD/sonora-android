@@ -13,8 +13,13 @@ app/preview.json, which only phones with Settings → Updates → Preview versio
 
 What is new is read from the commits since the release before: the subjects that begin with feat, fix or perf.
 
-Build first with `build.ps1 -Release` or `build.sh --release`, from a tree with nothing uncommitted: the version is
-counted from the commits.
+The APK comes from scripts/sign-release.ps1, which signs the one GitHub built from the commit checked out here, or
+from `build.ps1 -Release` or `build.sh --release` run on a tree with nothing uncommitted: the version is counted
+from the commits.
+
+When Sonora-Personal-<version>-unsigned.apk lies beside the release APK, it is the build the release was signed from.
+The two are compared first (scripts/verify-release.py), the unsigned one is published in the same release, and its
+checksum is written down, so anyone can check a release against what GitHub built.
 """
 import hashlib
 import json
@@ -94,6 +99,16 @@ def main(args):
         return 1
     repository = found.group(1)
     data = apk.read_bytes()
+    # The build GitHub made, which this release is the signed copy of: nothing is published when they differ.
+    unsigned = ROOT / f"Sonora-Personal-{version}-unsigned.apk"
+    if unsigned.is_file():
+        same = subprocess.run([sys.executable, str(ROOT / "scripts" / "verify-release.py"), str(apk), str(unsigned)])
+        if same.returncode != 0:
+            print(f"{apk.name} is not the signed copy of {unsigned.name}: sign that build again with scripts/sign-release.ps1")
+            return 1
+    else:
+        unsigned = None
+        print("No unsigned build from GitHub lies beside the APK: this release cannot be checked against one.")
     # The commits the APK was built from, as app/build.gradle counts them: it tells two builds of a version apart.
     build = int(git(ROOT, "rev-list", "--count", "HEAD"))
     tag = f"v{version}-preview.{build}" if preview else f"v{version}"
@@ -107,6 +122,9 @@ def main(args):
         "commit": git(ROOT, "rev-parse", "HEAD"),
         "notes": new,
     }
+    if unsigned:
+        latest["unsigned"] = f"https://github.com/{repository}/releases/download/{tag}/{unsigned.name}"
+        latest["unsigned_sha256"] = hashlib.sha256(unsigned.read_bytes()).hexdigest()
     named = "preview.json" if preview else "latest.json"
     (target / "app").mkdir(exist_ok=True)
     (target / "app" / named).write_text(json.dumps(latest, indent=1, ensure_ascii=False) + "\n", "utf-8", newline="\n")
@@ -117,8 +135,12 @@ def main(args):
             if preview else f"Sonora for Android {version}. Phones that have Sonora are offered it under Settings → Updates.")
     if new:
         said += "\n\n" + "\n".join(f"- {line}" for line in new)
+    if unsigned:
+        said += (f"\n\n{unsigned.name} is this release as GitHub built it, before it was signed. To check the release against it:\n\n"
+                 f"```\ngh attestation verify {unsigned.name} --repo 77KiD/sonora-android\n"
+                 f"python scripts/verify-release.py {apk.name} {unsigned.name}\n```")
     steps = [
-        ["gh", "release", "create", tag, str(apk), "--repo", repository, "--title", title, "--notes", said] + (["--prerelease"] if preview else []),
+        ["gh", "release", "create", tag, str(apk)] + ([str(unsigned)] if unsigned else []) + ["--repo", repository, "--title", title, "--notes", said] + (["--prerelease"] if preview else []),
         ["git", "-C", str(target), "add", f"app/{named}"],
         ["git", "-C", str(target), "commit", "-m", f"chore: Sonora {version} build {build} is the latest {'preview' if preview else 'release'}"],
         ["git", "-C", str(target), "push"],

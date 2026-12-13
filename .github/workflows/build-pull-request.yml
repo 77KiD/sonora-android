@@ -43,25 +43,9 @@ jobs:
       - name: Check the language packs
         run: python3 scripts/language-packs.py check
 
-      # With the release key among the repository's secrets, every test build is signed with it and installs
-      # over the one before. Without it, as for a pull request from a fork, each build has a key of its own.
-      - name: Signing key
-        env:
-          RELEASE_KEYSTORE: ${{ secrets.SIGNING_RELEASE_KEYSTORE }}
-          OLD_DEBUG_KEYSTORE: ${{ secrets.SIGNING_OLD_DEBUG_KEYSTORE }}
-          LINEAGE: ${{ secrets.SIGNING_LINEAGE }}
-        run: |
-          if [ -n "$RELEASE_KEYSTORE" ]; then
-            mkdir -p "$RUNNER_TEMP/signing"
-            echo "$RELEASE_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/sonora-release.jks"
-            echo "$OLD_DEBUG_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/old-debug.keystore"
-            echo "$LINEAGE" | base64 --decode > "$RUNNER_TEMP/signing/lineage.bin"
-          fi
-
+      # GitHub holds no signing key: each test build is signed with a debug key made for the run, so it installs
+      # beside the real app but not over the test build before it.
       - name: Build
-        env:
-          SONORA_SIGNING: ${{ runner.temp }}/signing
-          SONORA_SIGN_PASS: ${{ secrets.SIGNING_PASSWORD }}
         run: ./build.sh --preview
 
       - name: Upload the APK
