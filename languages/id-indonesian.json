@@ -563,6 +563,8 @@
   "scrobble_api_key": "Kunci API",
   "scrobble_not_connected": "Tidak terhubung",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Sorot lirik kata demi kata sesuai ketukan lagu jika tersedia"
+  "karaoke_lyrics_detail": "Sorot lirik kata demi kata sesuai ketukan lagu jika tersedia",
+  "lyric_catalogues": "Lirik dari layanan lain",
+  "lyric_catalogues_detail": "Mencari lirik di LRCLIB, lrc.red, Kugou, NetEase, dan YouTube Music, yang dengan begitu mengetahui apa yang Anda putar. Jika dimatikan, lirik hanya berasal dari file lagu, server Anda, atau YouTube."
  }
 }

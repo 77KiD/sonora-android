@@ -563,6 +563,8 @@
   "scrobble_api_key": "API klíč",
   "scrobble_not_connected": "Nepřipojeno",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Zvýrazňuje text slovo po slově, pokud je dostupné časování"
+  "karaoke_lyrics_detail": "Zvýrazňuje text slovo po slově, pokud je dostupné časování",
+  "lyric_catalogues": "Texty z jiných služeb",
+  "lyric_catalogues_detail": "Hledá texty na LRCLIB, lrc.red, Kugou, NetEase a YouTube Music, které se tak dozvědí, co posloucháte. Po vypnutí se texty berou jen ze souboru skladby, z vašeho serveru nebo z YouTube."
  }
 }

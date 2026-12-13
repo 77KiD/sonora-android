@@ -563,6 +563,8 @@
   "scrobble_api_key": "API anahtarı",
   "scrobble_not_connected": "Bağlı değil",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Zamanlama varsa şarkı sözlerini sözcük sözcük vurgula"
+  "karaoke_lyrics_detail": "Zamanlama varsa şarkı sözlerini sözcük sözcük vurgula",
+  "lyric_catalogues": "Diğer hizmetlerden şarkı sözleri",
+  "lyric_catalogues_detail": "Şarkı sözlerini LRCLIB, lrc.red, Kugou, NetEase ve YouTube Music'te arar; bu hizmetler böylece ne dinlediğinizi öğrenir. Kapalıyken sözler yalnızca şarkının kendi dosyasından, sunucunuzdan veya YouTube'dan gelir."
  }
 }

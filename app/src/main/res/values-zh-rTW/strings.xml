@@ -561,4 +561,6 @@
     <string name="scrobble_not_connected">未連線</string>
     <string name="karaoke_lyrics">逐字歌詞</string>
     <string name="karaoke_lyrics_detail">歌詞有時間軸時，逐字醒目顯示</string>
+    <string name="lyric_catalogues">從其他服務查詢歌詞</string>
+    <string name="lyric_catalogues_detail">向 LRCLIB、lrc.red、酷狗、網易雲音樂與 YouTube Music 查詢歌詞，這些服務會因此得知你播放的歌曲。關閉後，歌詞只來自歌曲本身的檔案、你自己的伺服器或 YouTube。</string>
 </resources>

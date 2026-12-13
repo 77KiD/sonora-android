@@ -561,4 +561,6 @@
     <string name="scrobble_not_connected">未接続</string>
     <string name="karaoke_lyrics">カラオケ</string>
     <string name="karaoke_lyrics_detail">タイミング情報があるとき歌詞を単語ごとにハイライトする</string>
+    <string name="lyric_catalogues">他のサービスから歌詞を取得</string>
+    <string name="lyric_catalogues_detail">LRCLIB、lrc.red、Kugou、NetEase、YouTube Music で歌詞を検索します。これらのサービスには再生中の曲が伝わります。オフにすると、歌詞は曲のファイル、自分のサーバー、または YouTube からのみ取得します。</string>
 </resources>

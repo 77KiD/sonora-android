@@ -563,6 +563,8 @@
   "scrobble_api_key": "Chave de API",
   "scrobble_not_connected": "Não conectado",
   "karaoke_lyrics": "Karaokê",
-  "karaoke_lyrics_detail": "Destacar letras palavra por palavra quando a sincronia estiver disponível"
+  "karaoke_lyrics_detail": "Destacar letras palavra por palavra quando a sincronia estiver disponível",
+  "lyric_catalogues": "Letras de outros serviços",
+  "lyric_catalogues_detail": "Procura as letras no LRCLIB, lrc.red, Kugou, NetEase e YouTube Music, que assim ficam sabendo o que você ouve. Desativado, as letras vêm apenas do arquivo da música, do seu servidor ou do YouTube."
  }
 }

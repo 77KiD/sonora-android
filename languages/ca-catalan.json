@@ -563,6 +563,8 @@
   "scrobble_api_key": "Clau de l'API",
   "scrobble_not_connected": "No connectat",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Ressalta la lletra paraula per paraula quan hi hagi dades de sincronització"
+  "karaoke_lyrics_detail": "Ressalta la lletra paraula per paraula quan hi hagi dades de sincronització",
+  "lyric_catalogues": "Lletres d'altres serveis",
+  "lyric_catalogues_detail": "Cerca les lletres a LRCLIB, lrc.red, Kugou, NetEase i YouTube Music, que així saben què escoltes. Desactivat, les lletres només provenen del fitxer de la cançó, del teu servidor o de YouTube."
  }
 }

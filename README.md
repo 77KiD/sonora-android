@@ -94,7 +94,7 @@ Some deliberate limits:
 
 ## Other features
 
-Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, Kugou, NetEase and YouTube Music for songs that are not Spotify's; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and a [link with desktop Sonora](#computer-link).
+Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, each of which **Settings → Lyrics → Lyrics from other services** turns off, and asked once a song, since lyrics that were found are kept on the phone; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and a [link with desktop Sonora](#computer-link).
 
 The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 
@@ -120,12 +120,12 @@ Sonora on the phone and Sonora on a computer on the same network work together: 
 
 **Pairing**
 
-1. In the desktop app, open **Settings → Playback → Phone** and note the code (press **Start pairing** first if there is none yet). If Windows Firewall asks, let Sonora use **private networks**.
+1. In the desktop app, open **Settings → Playback → Phone** and press **Start pairing**. The code is shown until Sonora is closed and is not kept on the computer; to pair again later, press **Make a new code**, which unpairs phones that hold the old one. If Windows Firewall asks, let Sonora use **private networks**.
 
    <img src="docs/screenshots/en/desktop-link-settings.webp" width="420" alt="The phone link in the desktop settings: the pairing code and address (hidden here)">
 
 2. Put the phone and the computer on the same network (the same Wi-Fi, or the computer on the phone's hotspot). Sonora on the phone finds the computer when it opens and asks whether to link with it; the **Computer link** card on the streaming services page starts it too.
-3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address and the code. Five wrong codes lock pairing for a minute.
+3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address (and the code, the one time it makes it). Five wrong codes lock pairing for a minute. The code is never sent over the network, and everything the two say after that is encrypted (see item 6 of [Security](SECURITY.md)); the app and the desktop extras have to be updated together, and with only one of them updated the phone says the version on the computer does not fit.
 
 **Playback device**, the key by the heart in the player (in the row of keys at the bottom of the full-screen player), lists the phone and the paired computer together, each with what it is playing, and ticks the one that sounds. Picking the other one moves the song there and carries on from the same moment (the desktop app's device menu has **Play on the phone** too); a Spotify song playing on the phone moves to the computer the same way. Google Cast and the **Computer link** menu sit below the devices.
 
@@ -163,13 +163,15 @@ It needs Git, Rust and the C++ tools of Visual Studio Build Tools, and the first
 
 ## Install
 
+Read [Security](SECURITY.md) before you install: it gives the signing fingerprint to check, and what signing in to an account inside the app exposes.
+
 Download the latest APK from [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest).
 
 Copy `Sonora-Personal-<version>-release.apk` to the phone and install it over the existing app. Do not uninstall first, so your data is kept. Later versions must be signed with the same signing key to install over it.
 
 ## Storage
 
-Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are managed directly by `ytmusic-rs` in the app's `noBackupFilesDir`, relying on Android's private app directory and the device's storage protection.
+Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are kept by `ytmusic-rs` in a file in the app's `noBackupFilesDir`; the file is encrypted (AES-256-GCM) under a key of its own, which is kept with the sign-in that the Keystore encrypts.
 
 ## Build
 

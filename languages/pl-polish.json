@@ -563,6 +563,8 @@
   "scrobble_api_key": "Klucz API",
   "scrobble_not_connected": "Niepodłączone",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Podświetlaj tekst słowo po słowie, gdy dostępne jest dopasowanie w czasie"
+  "karaoke_lyrics_detail": "Podświetlaj tekst słowo po słowie, gdy dostępne jest dopasowanie w czasie",
+  "lyric_catalogues": "Teksty z innych serwisów",
+  "lyric_catalogues_detail": "Szuka tekstów w LRCLIB, lrc.red, Kugou, NetEase i YouTube Music, które w ten sposób dowiadują się, czego słuchasz. Po wyłączeniu teksty pochodzą tylko z pliku utworu, z twojego serwera lub z YouTube."
  }
 }

@@ -563,6 +563,8 @@
   "scrobble_api_key": "Çelësi API",
   "scrobble_not_connected": "E palidhur",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Thekso tekstet fjalë për fjalë kur koha është e disponueshme"
+  "karaoke_lyrics_detail": "Thekso tekstet fjalë për fjalë kur koha është e disponueshme",
+  "lyric_catalogues": "Tekste nga shërbime të tjera",
+  "lyric_catalogues_detail": "Kërkon tekstet në LRCLIB, lrc.red, Kugou, NetEase dhe YouTube Music, të cilat kështu mësojnë çfarë dëgjoni. Kur është i fikur, tekstet vijnë vetëm nga skedari i këngës, nga serveri juaj ose nga YouTube."
  }
 }

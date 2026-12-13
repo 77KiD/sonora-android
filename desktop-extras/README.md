@@ -17,6 +17,8 @@ Sonora has no plugin system, so these features cannot be installed into a copy o
 | `patches/0005-…` | **Traditional Chinese for the phone link**: the 9 strings 0002 adds. |
 | `patches/0006-…` | **A Favorites page across services**: a Favorites row in the sidebar lists the favorites of every service and the ones the phone sent (kept in `%LOCALAPPDATA%\sonora\favorites.json`); the phone can add and remove favorites, and is told when the computer's change. |
 | `patches/0007-…` | **Word of what plays**: a waiting phone is told when the song, its state, like, shuffle or repeat change or the position jumps, so it need not ask every second. |
+| `patches/0008-…` | **A sealed link**: the phone no longer sends the pairing code. Each connection opens with the two proving by SRP-6a that they hold it, and what follows is sealed with AES-256-GCM. It needs a phone app with the same change; an older app says the version does not fit. |
+| `patches/0009-…` | **The code is not kept**: the computer keeps the pairing code's verifier (`%LOCALAPPDATA%\sonora\link.verifier`) in place of the code. The code is shown when it is made, until Sonora is closed, and `sonora link` prints it only that once; **Make a new code** in the settings replaces it. A code kept by an earlier build is turned into its verifier at start, so a paired phone stays paired, and the phone app needs no change. |
 
 ## What you need first
 
@@ -55,7 +57,7 @@ If the official Sonora is already running, quit it first (**Ctrl+Q**, or **Quit*
 
 ## Pairing with the phone
 
-1. In the desktop app, open **Settings → Playback → Phone** and note the code. If there is no code yet, press **Start pairing** first.
+1. In the desktop app, open **Settings → Playback → Phone** and press **Start pairing**. The code is shown until Sonora is closed and is not kept; **Make a new code** makes another later, and phones paired with the old one then need the new one.
 2. On the first start, Windows Firewall may ask whether Sonora may use the network. Allow it on **private networks**, or the phone cannot reach it.
 3. Put the phone and the computer on the same network. Sonora on the phone finds the computer when it opens and asks whether to link with it: enter the code there, or start from the **Computer link** card on the streaming services page. What the link does is in the [Computer link](../README.md#computer-link) section of the phone app's README.
 

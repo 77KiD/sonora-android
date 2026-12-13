@@ -563,6 +563,8 @@
   "scrobble_api_key": "Clé API",
   "scrobble_not_connected": "Non connecté",
   "karaoke_lyrics": "Karaoké",
-  "karaoke_lyrics_detail": "Mettre les paroles en évidence mot à mot quand la synchronisation est disponible"
+  "karaoke_lyrics_detail": "Mettre les paroles en évidence mot à mot quand la synchronisation est disponible",
+  "lyric_catalogues": "Paroles d'autres services",
+  "lyric_catalogues_detail": "Cherche les paroles sur LRCLIB, lrc.red, Kugou, NetEase et YouTube Music, qui savent ainsi ce que vous écoutez. Désactivé, les paroles ne viennent que du fichier du titre, de votre serveur ou de YouTube."
  }
 }
