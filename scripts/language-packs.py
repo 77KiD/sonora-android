@@ -1,16 +1,21 @@
-"""Sonora's downloadable languages: the packs in languages/ and the index the app reads them from.
+"""Sonora's downloadable languages: the packs in languages/, and the index the app reads them from.
 
 The app carries six languages of its own (app/src/main/res/values*). Every other language is a pack, a JSON file
 in languages/ that the app lists from GitHub and downloads only when a listener picks it, so the app stays small.
 
     python scripts/language-packs.py check     # every pack against the English strings
-    python scripts/language-packs.py index     # write languages/index.json after a pack changed
-    python scripts/language-packs.py publish ../sonora-android-languages   # copy the packs to the public repository
+    python scripts/language-packs.py publish ../sonora-android-languages   # copy the packs to the public repository, with their index
+    python scripts/language-packs.py index     # print the index publish would write
     python scripts/language-packs.py from-xml values-de de Deutsch   # turn an Android strings.xml into a pack
     python scripts/language-packs.py rename    # give every pack the file name file_name() asks for
 
 A pack is {"tag", "name", "strings": {key: text}}. The keys are the names in app/src/main/res/values/strings.xml
 and the text is as the app shows it, with no Android escaping. A key a pack leaves out shows in English.
+
+The index (index.json: each pack's name, file, size, checksum and how much of it is translated) is not kept in this
+repository. It says the same as the packs and the English strings do, so every change to either changed it too, and
+two branches that each added a string could not be merged without redoing it by hand. `publish` writes it straight
+into the public repository, which is the only place the app reads it from.
 """
 from pathlib import Path
 import hashlib
@@ -123,7 +128,8 @@ def check() -> bool:
     return ok
 
 
-def index():
+def index() -> bytes:
+    """The index as the app reads it: made from the packs as they are, never kept beside them."""
     base = english()
     entries = []
     for path in packs():
@@ -139,9 +145,7 @@ def index():
             "strings": sum(1 for key in pack["strings"] if key in base),
             "total": len(base),
         })
-    text = json.dumps({"version": 1, "packs": entries}, ensure_ascii=False, indent=1) + "\n"
-    (PACKS / "index.json").write_text(text, "utf-8", newline="\n")
-    print(f"index.json: {len(entries)} packs")
+    return (json.dumps({"version": 1, "packs": entries}, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
 
 
 def write_pack(tag: str, name: str, words: dict):
@@ -157,25 +161,33 @@ def main(args):
     if args[:1] == ["index"]:
         if not check():
             return 1
-        index()
+        sys.stdout.buffer.write(index())
         return 0
     if args[:1] == ["publish"] and len(args) == 2:
-        # The app reads the packs from a public repository of their own, since this one is private. The packs and
-        # the index go to a checkout of it as they are, byte for byte, so the checksums in the index still hold.
+        # The app reads the packs from a public repository of their own, since this one was private. The packs go
+        # to a checkout of it as they are, byte for byte, and the index is made from those same bytes, so its
+        # checksums hold.
         target = Path(args[1]).resolve()
         if not (target / ".git").exists():
             print(f"{target} is not a checkout of the public repository")
             return 1
         if not check():
             return 1
-        index()
-        names = sorted(path.name for path in PACKS.glob("*.json"))
+        listed = index()
+        names = sorted(path.name for path in packs())
         for name in names:
             (target / name).write_bytes((PACKS / name).read_bytes())
-        for stale in sorted(path.name for path in target.glob("*.json") if path.name not in names):
+        (target / "index.json").write_bytes(listed)
+        for stale in sorted(path.name for path in target.glob("*.json") if path.name not in names + ["index.json"]):
             (target / stale).unlink()
             print(f"removed {stale}")
-        print(f"{len(names)} files copied to {target}: commit and push there")
+        # What was written is what the app will check a download against: read it back as the app does.
+        for entry in json.loads((target / "index.json").read_bytes())["packs"]:
+            data = (target / entry["file"]).read_bytes()
+            if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+                print(f"{entry['file']}: not the file the index names")
+                return 1
+        print(f"{len(names)} packs and index.json written to {target}: commit and push there")
         return 0
     if args[:1] == ["rename"]:
         for path in packs():

@@ -528,6 +528,31 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
             data["opus"].as_bool().unwrap_or(false),
             std::sync::atomic::Ordering::Relaxed,
         );
+        // Signed in, the phone first asks for the 256 kbps stream only a Premium account is offered. A track
+        // that has none is answered so, not failed, and the phone then asks again as it always has.
+        if data["premium"].as_bool().unwrap_or(false) {
+            let found = tokio::time::timeout(Duration::from_secs(45), api.premium_audio(id))
+                .await
+                .context("yt_stream_timeout")?;
+            let format = match found {
+                Ok(format) => format,
+                Err(error) if error.downcast_ref::<ytmusic::NoPremiumStream>().is_some() => {
+                    return Ok(json!({"none": true}));
+                }
+                Err(error) => return Err(error),
+            };
+            return Ok(json!({
+                "url": format.url,
+                "itag": format.itag,
+                "mime": format.mime,
+                "codec": format.codec,
+                "bitrate": format.bitrate,
+                "length": format.content_length,
+                "loudness": format.loudness_db,
+                "duration": format.duration.map(|d| d.as_millis() as u64),
+                "user_agent": format.user_agent,
+            }));
+        }
         let format = match data["ceiling"].as_u64().filter(|ceiling| *ceiling > 0) {
             Some(ceiling) => {
                 tokio::time::timeout(

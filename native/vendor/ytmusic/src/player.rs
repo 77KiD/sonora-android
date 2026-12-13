@@ -24,6 +24,19 @@ impl std::fmt::Display for SignInRequired {
 
 impl std::error::Error for SignInRequired {}
 
+/// Sonora for Android: a track the signed-in client lists no Premium stream for, which is every
+/// track for an account without Premium.
+#[derive(Clone, Copy, Debug)]
+pub struct NoPremiumStream;
+
+impl std::fmt::Display for NoPremiumStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("youtube offers no premium stream for this track")
+    }
+}
+
+impl std::error::Error for NoPremiumStream {}
+
 /// The streams only a Premium account is offered: 256 kbps AAC and Opus.
 const PREMIUM: [u32; 2] = [141, 774];
 
@@ -209,6 +222,22 @@ impl YtMusic {
     }
 
     /// The signed-in client's stream for `video_id` as `choice` picks it, already arriving.
+    /// Sonora for Android: the 256 kbps stream only a Premium account is offered, for a session
+    /// that is signed in. Its url is checked before a track commits to it, as
+    /// [`best_audio`](Self::best_audio) checks. A track with none fails with [`NoPremiumStream`].
+    pub async fn premium_audio(&self, video_id: &str) -> Result<AudioFormat> {
+        anyhow::ensure!(
+            self.is_cookie_auth(),
+            "a premium stream takes a signed-in session"
+        );
+        let format = self.signed_audio(video_id, Choice::Premium).await?;
+        anyhow::ensure!(
+            self.serves(&format).await,
+            "the stream host refused the premium url"
+        );
+        Ok(format)
+    }
+
     async fn open_signed(
         self: &Arc<Self>,
         video_id: &str,
@@ -355,8 +384,8 @@ impl YtMusic {
         choice: Choice,
     ) -> Result<AudioFormat> {
         let response = self.guest_player(video_id, client).await?;
-        let audio: Vec<AudioFormat> = playable(&response, video_id)?
-            .iter()
+        let audio: Vec<AudioFormat> = finest(playable(&response, video_id)?)
+            .into_iter()
             .filter_map(|format| audio_format(format, client))
             .collect();
         log::debug!(
@@ -434,8 +463,8 @@ impl YtMusic {
             _ => self.solver().await?,
         };
         let response = self.ciphered_player(video_id, client, &solver).await?;
-        let audio: Vec<Ciphered> = playable(&response, video_id)?
-            .iter()
+        let audio: Vec<Ciphered> = finest(playable(&response, video_id)?)
+            .into_iter()
             .filter_map(ciphered)
             .collect();
         log::debug!(
@@ -453,8 +482,10 @@ impl YtMusic {
                     .into_iter()
                     .filter(|format| PREMIUM.contains(&format.itag))
                     .collect();
-                choose(premium, None, |format| (&format.mime, format.bitrate))
-                    .with_context(|| format!("{} offers no premium stream", client.name()))?
+                choose(premium, None, |format| (&format.mime, format.bitrate)).ok_or_else(|| {
+                    anyhow::Error::new(NoPremiumStream)
+                        .context(format!("{} offers no premium stream", client.name()))
+                })?
             }
             Choice::Within(ceiling) => {
                 choose(audio, ceiling, |format| (&format.mime, format.bitrate))
@@ -871,6 +902,103 @@ pub(crate) fn choose<T>(formats: Vec<T>, ceiling: Option<u32>, key: impl Fn(&T) 
     }
 }
 
+/// Sonora for Android: the audio streams of a player answer that carry the recording as it was
+/// made, which are the only ones a stream is then chosen among.
+///
+/// YouTube lists more than one stream under the same itag. A video with dubbed or described
+/// sound lists each of its languages, and only one of them is the recording. A stream can also
+/// come a second time with its loud and quiet passages pressed together, which YouTube calls
+/// stable volume: that is made for speech and flattens music. And some clients list a surround
+/// mix beside the stereo one, which a phone only folds back down. Each of the three is left out
+/// wherever the plain one is there to take, so the highest bitrate is never one of them, and a
+/// stream asked for again by its itag is the same file.
+pub(crate) fn finest(formats: &[Value]) -> Vec<&Value> {
+    let mut audio: Vec<&Value> = formats
+        .iter()
+        .filter(|format| {
+            format
+                .get("mimeType")
+                .and_then(Value::as_str)
+                .is_some_and(|mime| mime.starts_with("audio/"))
+        })
+        .collect();
+    let closest = audio.iter().map(|format| track(format)).max();
+    audio.retain(|format| Some(track(format)) == closest);
+    if audio.iter().any(|format| !pressed(format)) {
+        audio.retain(|format| !pressed(format));
+    }
+    if audio.iter().any(|format| stereo(format)) {
+        audio.retain(|format| stereo(format));
+    }
+    audio
+}
+
+/// How close a stream's sound is to the recording: 3 for the track YouTube marks as the original,
+/// 2 for the only track there is or the one it plays by default, 1 for another language and 0
+/// for a dub or a description of the picture, which YouTube can make the default for a listener
+/// whose language it has.
+fn track(format: &Value) -> u8 {
+    let Some(track) = format.get("audioTrack") else {
+        return 2;
+    };
+    let name = track
+        .get("displayName")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_lowercase();
+    let tags = xtags(format);
+    let tagged = |word: &str| tags.windows(word.len()).any(|at| at == word.as_bytes());
+    if tagged("original") || name.contains("original") {
+        return 3;
+    }
+    if tagged("dubbed") || tagged("descriptive") || tagged("secondary") || name.contains("descripti") {
+        return 0;
+    }
+    match track.get("audioIsDefault").and_then(Value::as_bool) {
+        Some(true) => 2,
+        _ => 1,
+    }
+}
+
+/// Whether a stream is the stable volume one, its dynamic range pressed together.
+fn pressed(format: &Value) -> bool {
+    let tags = xtags(format);
+    format.get("isDrc").and_then(Value::as_bool).unwrap_or(false)
+        || tags.windows(3).any(|at| at == b"drc")
+}
+
+/// Whether a stream is in stereo or mono, as every stream that does not say is.
+fn stereo(format: &Value) -> bool {
+    format
+        .get("audioChannels")
+        .and_then(Value::as_u64)
+        .is_none_or(|channels| channels <= 2)
+}
+
+/// What a stream's `xtags` hold: the names and values that tell one stream of an itag from
+/// another, such as `acont` `original` and `drc` `1`. They come as a small message in base64,
+/// and the words in it are read as they stand.
+fn xtags(format: &Value) -> Vec<u8> {
+    use base64::Engine;
+    let Some(text) = format.get("xtags").and_then(Value::as_str) else {
+        return Vec::new();
+    };
+    let engine = base64::engine::GeneralPurpose::new(
+        &base64::alphabet::URL_SAFE,
+        base64::engine::GeneralPurposeConfig::new()
+            .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+    );
+    let normalized: String = text
+        .chars()
+        .map(|c| match c {
+            '+' => '-',
+            '/' => '_',
+            other => other,
+        })
+        .collect();
+    engine.decode(normalized).unwrap_or_default()
+}
+
 /// The streams a player answer offered, as `itag@kbps` pairs for a log line.
 fn offered(formats: impl Iterator<Item = (u32, u32)>) -> String {
     formats
@@ -1043,6 +1171,84 @@ mod tests {
         assert_eq!(parsed.codec, "mp4a.40.2");
         assert_eq!(parsed.duration, Some(Duration::from_secs(185)));
         assert_eq!(parsed.content_length, Some(3_200_000));
+    }
+
+    fn stream(itag: u32, bitrate: u32, more: Value) -> Value {
+        let mut format = json!({
+            "itag": itag,
+            "mimeType": "audio/webm; codecs=\"opus\"",
+            "url": format!("https://example.com/{itag}/{bitrate}"),
+            "bitrate": bitrate,
+        });
+        for (key, value) in more.as_object().unwrap() {
+            format[key] = value.clone();
+        }
+        format
+    }
+
+    fn rates(formats: &[&Value]) -> Vec<u64> {
+        formats
+            .iter()
+            .map(|format| format["bitrate"].as_u64().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn leaves_plain_streams_alone() {
+        let formats = vec![
+            stream(251, 160_000, json!({})),
+            stream(250, 70_000, json!({})),
+            json!({"itag": 137, "mimeType": "video/mp4; codecs=\"avc1\"", "bitrate": 4_000_000}),
+        ];
+        assert_eq!(rates(&finest(&formats)), vec![160_000, 70_000]);
+    }
+
+    #[test]
+    fn leaves_out_stable_volume() {
+        // CggKA2RyYxIBMQ is the message {drc: 1}.
+        let formats = vec![
+            stream(251, 161_000, json!({"isDrc": true, "xtags": "CggKA2RyYxIBMQ"})),
+            stream(251, 160_000, json!({})),
+            stream(251, 162_000, json!({"xtags": "CggKA2RyYxIBMQ"})),
+        ];
+        assert_eq!(rates(&finest(&formats)), vec![160_000]);
+    }
+
+    #[test]
+    fn plays_stable_volume_when_it_is_all_there_is() {
+        let formats = vec![stream(251, 161_000, json!({"isDrc": true}))];
+        assert_eq!(rates(&finest(&formats)), vec![161_000]);
+    }
+
+    #[test]
+    fn takes_the_original_over_a_default_dub() {
+        // The messages {acont: dubbed-auto, lang: zh-Hant} and {acont: original, lang: en}.
+        let dubbed = "ChQKBWFjb250EgtkdWJiZWQtYXV0bwoPCgRsYW5nEgd6aC1IYW50";
+        let original = "ChEKBWFjb250EghvcmlnaW5hbAoKCgRsYW5nEgJlbg";
+        let formats = vec![
+            stream(251, 170_000, json!({"xtags": dubbed, "audioTrack": {"displayName": "中文（台灣）", "id": "zh-Hant.10", "audioIsDefault": true}})),
+            stream(251, 160_000, json!({"xtags": original, "audioTrack": {"displayName": "English (United States) original", "id": "en-US.4", "audioIsDefault": false}})),
+        ];
+        assert_eq!(rates(&finest(&formats)), vec![160_000]);
+    }
+
+    #[test]
+    fn takes_the_default_track_when_none_is_marked() {
+        let formats = vec![
+            stream(251, 170_000, json!({"audioTrack": {"displayName": "Deutsch", "id": "de.3", "audioIsDefault": false}})),
+            stream(251, 160_000, json!({"audioTrack": {"displayName": "English", "id": "en.3", "audioIsDefault": true}})),
+            stream(251, 165_000, json!({"audioTrack": {"displayName": "English descriptive", "id": "en.2", "audioIsDefault": false}})),
+        ];
+        assert_eq!(rates(&finest(&formats)), vec![160_000]);
+    }
+
+    #[test]
+    fn takes_stereo_over_surround() {
+        let formats = vec![
+            stream(258, 384_000, json!({"audioChannels": 6})),
+            stream(140, 130_000, json!({"audioChannels": 2})),
+        ];
+        assert_eq!(rates(&finest(&formats)), vec![130_000]);
     }
 
     #[test]
