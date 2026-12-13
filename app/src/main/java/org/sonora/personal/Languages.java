@@ -31,9 +31,9 @@ import java.util.Map;
 
 /**
  * The languages Sonora does not carry itself. The app is written in six languages; every other one is a pack,
- * written in the repository's languages/ folder and listed in its index.json, which a listener downloads from
- * GitHub only when they pick it. A pack is a file of the app's strings by name, so the app stays the size of six
- * languages.
+ * written in the repository's languages/ folder and listed in the index published with them, which a listener
+ * downloads from GitHub only when they pick it. A pack is a file of the app's strings by name, so the app stays the
+ * size of six languages.
  *
  * An installed pack whose language is the one the app runs in stands in for the English strings: every screen and
  * service hands out {@link PackResources} in place of its own, and a string the pack leaves out stays English.
@@ -44,7 +44,7 @@ final class Languages {
     /**
      * Where the packs are published: a repository of their own that anyone can read, as GitHub serves it. The app's
      * repository is private, and GitHub hands a private repository's files to nobody who is not signed in to it, so
-     * the packs in languages/ are copied there with `scripts/language-packs.py publish`.
+     * the packs in languages/ are copied there with `scripts/language-packs.py publish`, which writes their index too.
      */
     static final String SOURCE="https://raw.githubusercontent.com/77KiD/sonora-android-languages/main/";
     /** The languages the app carries itself, which no pack replaces. */

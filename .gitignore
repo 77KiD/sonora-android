@@ -23,3 +23,6 @@ app/src/main/jniLibs/
 
 # Sonora 13K: a separate small build kept beside the app, with its own signing key
 /tiny13k/
+
+# The language packs' index is written into the public repository when they are published, never kept here
+/languages/index.json
