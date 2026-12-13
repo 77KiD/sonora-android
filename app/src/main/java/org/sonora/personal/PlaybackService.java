@@ -1366,7 +1366,9 @@ public final class PlaybackService extends Service {
     }
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
-        Scrobbler.ended(this);savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
+        Scrobbler.ended(this);
+        if(forgotten)forget();else savePlace();
+        video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);showsNone();
         SoloistBridge.block(false);
@@ -1380,13 +1382,20 @@ public final class PlaybackService extends Service {
     // comes back is only heard of through onRebind, which it calls when onUnbind answered true.
     @Override public boolean onUnbind(Intent intent){carBound=false;return true;}
     @Override public void onRebind(Intent intent){carBound=true;}
-    /** Swiping Sonora away from the recent apps closes a player that is paused, as other players do; one that plays
-     *  goes on. */
+    /** Swiping Sonora away from the recent apps stops what plays and closes the player, and nothing of it is kept:
+     *  Sonora opens the next time with no song waiting. */
     @Override public void onTaskRemoved(Intent root){
         super.onTaskRemoved(root);
-        // A song a call or another app holds back is not paused: it goes on when they are done.
-        if(!playing&&!loading&&!skipping&&!carBound&&interruptedAt==0&&!resumeOnFocus&&!Casting.connected())close("swiped away while paused");
+        // The car shows and steers the player by itself, with no window of Sonora's: it keeps it.
+        if(carBound)return;
+        main.removeCallbacks(resumeSoon);resumeOnFocus=false;interruptedAt=0;
+        if(playing||loading||skipping)pause();
+        // At once, and written through: Android often ends the app right after this, before onDestroy.
+        forgotten=true;forget();close("swiped away");
     }
+    /** Set when Sonora was swiped away: the player then ends without keeping the song, its place and the queue. */
+    private boolean forgotten;
+    private void forget(){getSharedPreferences("playback",0).edit().clear().commit();getSharedPreferences("playback_queue",0).edit().clear().commit();placeStamp="";}
     /** Android asks for memory back: what a paused player can do without is let go. */
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
