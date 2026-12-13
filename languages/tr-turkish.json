@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s hazır. Spotify bu sürümü %2$d gün içinde durduracak, bu yüzden o zamandan önce yeniden indir.",
   "soloist_phone_state_starting": "Soloist başlatılıyor…",
   "soloist_phone_state_login": "Soloist oturum açılmasını bekliyor: bu telefondaki Spotify uygulamasında cihaz listesini aç ve “Sonora Phone Soloist” seçeneğini seç. Telefonun Wi-Fi'ye bağlı olması gerekir.",
+  "soloist_phone_state_signing": "Soloist, Sonora'nın kullandığı Spotify hesabıyla oturum açıyor…",
+  "soloist_phone_state_relogin": "Soloist'te Spotify uygulaması olmadan oturum açmak için Sonora'da Spotify oturumunu kapatıp bir kez yeniden açın: bir izin daha gerekiyor. Ya da Spotify uygulamasındaki cihaz listesinden “Sonora Phone Soloist”i seçin.",
   "soloist_phone_state_running": "Soloist çalışıyor. Onun üzerinden çalmak için Spotify cihazları arasından “Sonora Phone Soloist” seçeneğini seç.",
   "soloist_phone_state_stopped": "Soloist durdu (kod %1$d). Nedenini görmek için günlüğünü kopyala.",
   "soloist_phone_state_expired": "Bu Soloist sürümünün süresi doldu. Yeniden indir.",

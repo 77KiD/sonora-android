@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s je připravený. Spotify tuto verzi zastaví za %2$d dní, proto si ji do té doby stáhni znovu.",
   "soloist_phone_state_starting": "Spouštění Soloistu…",
   "soloist_phone_state_login": "Soloist čeká na přihlášení: v aplikaci Spotify v tomto telefonu otevři seznam zařízení a vyber „Sonora Phone Soloist“. Telefon musí být připojený k Wi-Fi.",
+  "soloist_phone_state_signing": "Soloist se přihlašuje účtem Spotify, který používá Sonora…",
+  "soloist_phone_state_relogin": "Chcete-li Soloist přihlásit bez aplikace Spotify, odhlaste se v Sonoře ze Spotify a jednou se znovu přihlaste: je potřeba jedno oprávnění navíc. Nebo vyberte „Sonora Phone Soloist“ v seznamu zařízení v aplikaci Spotify.",
   "soloist_phone_state_running": "Soloist běží. Pro přehrávání přes něj vyber v zařízeních Spotify „Sonora Phone Soloist“.",
   "soloist_phone_state_stopped": "Soloist se zastavil (kód %1$d). Příčinu zjistíš, když zkopíruješ jeho protokol.",
   "soloist_phone_state_expired": "Platnost této verze Soloistu vypršela. Stáhni ji znovu.",

@@ -1167,7 +1167,7 @@ public final class PlaybackService extends Service {
         video("close");
         // A Soloist the user runs here but has not signed in is why its song did not play.
         boolean unsigned=reason.equals("spotify_remote_unavailable")&&Soloist.running()&&Soloist.state()==Soloist.State.WAITING_LOGIN;
-        publish(reason.endsWith("spotify_app_offline")?R.string.spotify_open_app:unsigned?R.string.soloist_phone_state_login:R.string.playback_error);
+        publish(reason.endsWith("spotify_app_offline")?R.string.spotify_open_app:unsigned?Soloist.loginText(this):R.string.playback_error);
         if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private final Runnable tick=new Runnable(){@Override public void run(){

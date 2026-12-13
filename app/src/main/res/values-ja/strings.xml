@@ -200,6 +200,8 @@
     <string name="soloist_phone_state_ready">Soloist %1$s の準備ができました。Spotify はこのビルドを %2$d 日後に停止するため、それまでに再ダウンロードしてください。</string>
     <string name="soloist_phone_state_starting">Soloist を起動しています…</string>
     <string name="soloist_phone_state_login">Soloist はログインを待っています。この端末の Spotify アプリでデバイス一覧を開き、「Sonora Phone Soloist」を選んでください。端末が Wi-Fi に接続されている必要があります。</string>
+    <string name="soloist_phone_state_signing">Sonora の Spotify アカウントで Soloist にログインしています…</string>
+    <string name="soloist_phone_state_relogin">Spotify アプリを使わずに Soloist にログインするには、Sonora で Spotify から一度ログアウトして再度ログインしてください（権限が 1 つ追加で必要です）。または Spotify アプリのデバイス一覧で「Sonora Phone Soloist」を選んでください。</string>
     <string name="soloist_phone_state_running">Soloist が動作中です。Spotify のデバイス一覧で「Sonora Phone Soloist」を選ぶと、Soloist で再生されます。</string>
     <string name="soloist_phone_state_stopped">Soloist が停止しました（コード %1$d）。ログをコピーすると原因を確認できます。</string>
     <string name="soloist_phone_state_expired">この Soloist のビルドは期限切れです。再ダウンロードしてください。</string>

@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s està a punt. Spotify aturarà aquesta versió d'aquí a %2$d dies, així que torna-la a baixar abans.",
   "soloist_phone_state_starting": "S'està iniciant Soloist…",
   "soloist_phone_state_login": "Soloist espera que iniciïs la sessió: a l'aplicació de Spotify d'aquest telèfon, obre la llista de dispositius i tria «Sonora Phone Soloist». El telèfon ha d'estar connectat a una Wi-Fi.",
+  "soloist_phone_state_signing": "S'està iniciant la sessió de Soloist amb el compte de Spotify que fa servir Sonora…",
+  "soloist_phone_state_relogin": "Per iniciar la sessió de Soloist sense l'app de Spotify, tanca la sessió de Spotify a Sonora i torna-la a iniciar una vegada: cal un permís més. O tria «Sonora Phone Soloist» a la llista de dispositius de l'app de Spotify.",
   "soloist_phone_state_running": "Soloist s'està executant. Tria «Sonora Phone Soloist» als dispositius de Spotify per reproduir-hi.",
   "soloist_phone_state_stopped": "Soloist s'ha aturat (codi %1$d). Copia'n el registre per veure'n el motiu.",
   "soloist_phone_state_expired": "Aquesta versió de Soloist ha caducat. Torna-la a baixar.",

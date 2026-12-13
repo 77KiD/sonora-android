@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s готов. Spotify отключит эту сборку через %2$d дн., поэтому скачайте её заново до этого срока.",
   "soloist_phone_state_starting": "Запуск Soloist…",
   "soloist_phone_state_login": "Soloist ждёт входа: в приложении Spotify на этом телефоне откройте список устройств и выберите «Sonora Phone Soloist». Телефон должен быть подключён к Wi-Fi.",
+  "soloist_phone_state_signing": "Soloist входит под аккаунтом Spotify, которым пользуется Sonora…",
+  "soloist_phone_state_relogin": "Чтобы Soloist вошёл без приложения Spotify, выйдите из Spotify в Sonora и войдите ещё раз: нужно ещё одно разрешение. Или выберите «Sonora Phone Soloist» в списке устройств в приложении Spotify.",
   "soloist_phone_state_running": "Soloist работает. Выберите «Sonora Phone Soloist» в устройствах Spotify, чтобы воспроизводить через него.",
   "soloist_phone_state_stopped": "Soloist остановился (код %1$d). Скопируйте его журнал, чтобы узнать причину.",
   "soloist_phone_state_expired": "Срок действия этой сборки Soloist истёк. Скачайте её заново.",

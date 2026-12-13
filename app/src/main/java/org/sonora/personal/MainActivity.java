@@ -2215,7 +2215,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             String text;
             if(downloading.get())text=status.getText().toString();
             else if(!installed)text=getString(R.string.soloist_phone_state_missing);
-            else if(running&&state==Soloist.State.WAITING_LOGIN)text=getString(R.string.soloist_phone_state_login);
+            else if(running&&state==Soloist.State.WAITING_LOGIN)text=getString(Soloist.loginText(this));
             else if(running&&state==Soloist.State.RUNNING)text=getString(R.string.soloist_phone_state_running);
             else if(running)text=getString(R.string.soloist_phone_state_starting);
             else if(Soloist.expired())text=getString(R.string.soloist_phone_state_expired);

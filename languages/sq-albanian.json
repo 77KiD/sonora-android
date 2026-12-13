@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s është gati. Spotify do ta ndalojë këtë version pas %2$d ditësh, ndaj shkarkoje përsëri para kësaj.",
   "soloist_phone_state_starting": "Po niset Soloist…",
   "soloist_phone_state_login": "Soloist pret të hysh: në aplikacionin Spotify në këtë telefon, hap listën e pajisjeve dhe zgjidh “Sonora Phone Soloist”. Telefoni duhet të jetë i lidhur me Wi-Fi.",
+  "soloist_phone_state_signing": "Soloist po hyn me llogarinë e Spotify që përdor Sonora…",
+  "soloist_phone_state_relogin": "Për ta futur Soloist pa aplikacionin Spotify, dilni nga Spotify te Sonora dhe hyni sërish një herë: nevojitet edhe një leje. Ose zgjidhni “Sonora Phone Soloist” nga lista e pajisjeve në aplikacionin Spotify.",
   "soloist_phone_state_running": "Soloist po punon. Zgjidh “Sonora Phone Soloist” te pajisjet e Spotify për të luajtur përmes tij.",
   "soloist_phone_state_stopped": "Soloist u ndal (kodi %1$d). Kopjo regjistrin e tij për të parë arsyen.",
   "soloist_phone_state_expired": "Ky version i Soloist ka skaduar. Shkarkoje përsëri.",

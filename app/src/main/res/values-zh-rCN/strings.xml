@@ -200,6 +200,8 @@
     <string name="soloist_phone_state_ready">Soloist %1$s 已就绪。Spotify 会在 %2$d 天后停用这个版本，请在此之前重新下载。</string>
     <string name="soloist_phone_state_starting">正在启动 Soloist…</string>
     <string name="soloist_phone_state_login">Soloist 正在等待登录：在这部手机的 Spotify App 中打开设备列表，选择“Sonora Phone Soloist”。手机需要连接 Wi-Fi。</string>
+    <string name="soloist_phone_state_signing">正在用 Sonora 的 Spotify 账号登录 Soloist…</string>
+    <string name="soloist_phone_state_relogin">要让 Soloist 不经 Spotify App 直接登录，请在 Sonora 退出 Spotify 再登录一次（需要多一项权限）。也可以在 Spotify App 的设备列表选择“Sonora Phone Soloist”。</string>
     <string name="soloist_phone_state_running">Soloist 正在运行。在 Spotify 设备列表中选择“Sonora Phone Soloist”，即可改由它播放。</string>
     <string name="soloist_phone_state_stopped">Soloist 已停止（代码 %1$d）。复制日志可以查看原因。</string>
     <string name="soloist_phone_state_expired">这个 Soloist 版本已过期，请重新下载。</string>
