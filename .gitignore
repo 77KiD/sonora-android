@@ -26,3 +26,6 @@ app/src/main/jniLibs/
 
 # The language packs' index is written into the public repository when they are published, never kept here
 /languages/index.json
+
+# Python leaves these beside the scripts it runs
+__pycache__/
