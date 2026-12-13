@@ -168,7 +168,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 
 ## 儲存
 
-各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。
+各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 存成 App `noBackupFilesDir` 裡的檔案；檔案以專屬金鑰加密（AES-256-GCM），金鑰和 Keystore 加密的登入資料放在一起。
 
 ## 建置
 

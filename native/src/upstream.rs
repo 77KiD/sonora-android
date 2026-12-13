@@ -338,6 +338,16 @@ async fn browse_more(command: &str, data: &Value) -> Result<Option<Value>> {
     Ok(None)
 }
 
+/// The key the app sends for the cookie file, from its base64. What was sent is in no error.
+fn cookie_key(text: &str) -> Result<[u8; ytmusic::client::SEAL_KEY]> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .context("yt_cookie_key")
+}
+
 pub async fn read(command: &str, data: &Value) -> Result<Value> {
     if let Some(answer) = browse_more(command, data).await? {
         return Ok(answer);
@@ -398,7 +408,13 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
                 Err(e) => return Err(e.into()),
             }
         }
-        let api = Arc::new(api.persist_cookies(path));
+        // The cookies Google rotates to are kept encrypted under a key the app guards with the phone's
+        // Keystore, as it guards the sign-in itself. A file an earlier version left in clear is replaced.
+        let api = match data["cookie_key"].as_str() {
+            Some(key) => api.persist_cookies_sealed(path, cookie_key(key)?),
+            None => api.persist_cookies(path),
+        };
+        let api = Arc::new(api);
         if !fresh {
             let _ = tokio::time::timeout(Duration::from_secs(8), api.rotate_cookies()).await;
         }
@@ -729,4 +745,22 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
         return Ok(json!({"tracks":tracks.into_iter().filter_map(track).collect::<Vec<_>>()}));
     }
     bail!("unknown upstream command")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cookie_key_is_thirty_two_bytes_of_base64_and_nothing_else() {
+        use base64::Engine as _;
+        let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        assert_eq!(cookie_key(&encode(&[9u8; 32])).unwrap(), [9u8; 32]);
+        assert!(cookie_key(&encode(&[9u8; 31])).is_err());
+        assert!(cookie_key(&encode(&[9u8; 33])).is_err());
+        assert!(cookie_key("").is_err());
+        // What was sent is in no error, so it reaches no log.
+        let refused = format!("{:#}", cookie_key("not a key at all").unwrap_err());
+        assert!(!refused.contains("not a key"));
+    }
 }

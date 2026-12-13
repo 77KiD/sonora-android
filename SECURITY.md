@@ -51,7 +51,7 @@ Open an [issue](https://github.com/77KiD/sonora-android/issues). For something t
 - A sign-in page may only go to the service's own hosts; other addresses are not loaded.
 - Sign-in windows cannot be captured in screenshots or recordings.
 - No JavaScript interface is added to a sign-in page.
-- What a sign-in yields is kept encrypted with a key in the Android Keystore (YouTube's exception is item 9).
+- What a sign-in yields is kept encrypted with a key in the Android Keystore (how YouTube's rotating cookie is, is item 9).
 - It is sent only to that service's own servers. The source shows this; for a prebuilt APK it comes back to the trust of item 1.
 
 **What you can do**:
@@ -138,9 +138,15 @@ The app uses `ytmusic-rs`, written in Rust, and QuickJS, written in C, through J
 
 ## Low to medium
 
-### 9. YouTube's rotating cookie is not encrypted with the Keystore
+### 9. YouTube's rotating cookie
 
-Other services' credentials are encrypted with the Android Keystore. YouTube's rotating cookie is kept by `ytmusic-rs` in the app's private folder, guarded by Android's private folders and the phone's storage encryption alone. Other apps cannot read it on a phone that is not rooted; on a rooted phone they can.
+Google replaces a YouTube sign-in's cookies every few minutes, and `ytmusic-rs` keeps the newest ones in a file in the app's private folder. That file is **now encrypted** (AES-256-GCM) under a key of its own, and the key is kept with the sign-in itself, which the Android Keystore encrypts. So the file is worth nothing without the Keystore's key, as with every other service's credentials.
+
+- A file an earlier version left in clear is read once and replaced by an encrypted one, so you stay signed in. If that write fails, the clear file stays and is replaced the next time.
+- Signing out throws the key away, and what is left of the file cannot be read.
+- A new sign-in gets a new key.
+
+**What this does not remove**: while Sonora runs, the cookies and the key are in its memory, and on a rooted phone another program can read a running app's memory or ask the Keystore in the app's name. Going back to a version of Sonora from before this change signs YouTube out, as that version cannot read the file.
 
 **What you can do**: do not sign in to a main Google account on a rooted phone.
 

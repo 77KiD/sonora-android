@@ -34,7 +34,8 @@ md-5 = "0.11"
 percent-encoding = "2.3"
 serde = { version = "1", features = ["derive"] }
 
-# The library as Sonora pins it, with one addition: it can be told to take Opus ahead of AAC (vendor/ytmusic/src/player.rs).
+# The library as Sonora pins it, with two additions: it can be told to take Opus ahead of AAC (vendor/ytmusic/src/player.rs),
+# and to keep its cookie file encrypted under a key the app hands it (vendor/ytmusic/src/client.rs).
 [patch."https://github.com/sonorahq/ytmusic-rs"]
 ytmusic = { path = "vendor/ytmusic" }
 

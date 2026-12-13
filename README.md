@@ -170,7 +170,7 @@ Copy `Sonora-Personal-<version>-release.apk` to the phone and install it over th
 
 ## Storage
 
-Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are managed directly by `ytmusic-rs` in the app's `noBackupFilesDir`, relying on Android's private app directory and the device's storage protection.
+Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are kept by `ytmusic-rs` in a file in the app's `noBackupFilesDir`; the file is encrypted (AES-256-GCM) under a key of its own, which is kept with the sign-in that the Keystore encrypts.
 
 ## Build
 

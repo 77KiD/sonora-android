@@ -51,7 +51,7 @@
 - 登入頁只允許前往該服務自己的網域，其他網址不會載入。
 - 登入畫面設為不可截圖與錄影。
 - 登入頁沒有注入任何 JavaScript 介面。
-- 取得的登入憑證以 Android Keystore 的金鑰加密保存（YouTube 的例外見第 9 項）。
+- 取得的登入憑證以 Android Keystore 的金鑰加密保存（YouTube 輪替 cookie 的做法見第 9 項）。
 - 登入憑證只送往該服務自己的伺服器。這一點可以從原始碼確認，但對預編譯 APK 只能回到第 1 項的信任問題。
 
 **你可以做的**：
@@ -138,9 +138,15 @@ App 以 JNI 使用 Rust 寫的 `ytmusic-rs` 與 C 寫的 QuickJS，並解析來�
 
 ## 低至中風險
 
-### 9. YouTube 的輪替 cookie 沒有以 Keystore 加密
+### 9. YouTube 的輪替 cookie
 
-其他服務的憑證以 Android Keystore 加密，YouTube 的輪替 cookie 則由 `ytmusic-rs` 直接存放在 App 的私有目錄，只靠 Android 的私有目錄權限與裝置加密保護。在未 Root 的手機上其他 App 讀不到；已 Root 或被提權的手機上則讀得到。
+Google 每隔幾分鐘就會更換 YouTube 登入的 cookie，`ytmusic-rs` 把最新的一份存成 App 私有目錄裡的檔案。這個檔案**現在已加密**（AES-256-GCM），用的是它專屬的金鑰，而這把金鑰和登入資料放在一起，由 Android Keystore 加密保存。因此少了 Keystore 的金鑰，這個檔案毫無用處，和其他服務的憑證一樣。
+
+- 舊版留下的明文檔案會被讀取一次，隨即換成加密的檔案，所以不必重新登入。萬一寫入失敗，明文檔案會保留，下次再換。
+- 登出時金鑰會被丟棄，留下的檔案無法解讀。
+- 每次重新登入都會換一把新金鑰。
+
+**這項修改消除不了的**：Sonora 執行期間，cookie 與金鑰都在它的記憶體裡；在已 Root 的手機上，其他程式可以讀取執行中 App 的記憶體，或以 App 的名義要求 Keystore 解密。退回這項修改之前的 Sonora 版本會讓 YouTube 登出，因為舊版讀不懂這個檔案。
 
 **你可以做的**：不要在已 Root 的手機上登入主力 Google 帳號。
 
