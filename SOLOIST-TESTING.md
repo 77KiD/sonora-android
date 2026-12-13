@@ -18,6 +18,18 @@ soloist17 是整合測試版：除了 Soloist 分支，還含 App 內更新（PR
 8. **到期提醒**（可選）：把手機日期調到 Soloist 到期前 5 天內再開啟 Sonora，應跳出提醒通知，上面有「重新下載」按鈕。測完把日期調回來。
 9. **電腦連動**（需先重建電腦版）：在電腦上從 `claude/security-hardening` 執行 `desktop-extras\install.ps1`。已配對的手機不必重新配對；確認手機仍能看到電腦正在播什麼、互相推送。電腦版的配對碼現在只在產生時顯示，要再配對另一支手機得按「Make a new code」，原本的手機會被解除配對。
 
+## 使用 Spotify 需要的三個登入
+
+Soloist 只是播放器，取代的是「由 Spotify App 出聲」這一段；它的控制介面只有播放、暫停、跳轉、音量與佇列，讀不到播放清單、喜歡的歌曲，也不能搜尋。所以下面三項缺一不可：
+
+| # | 項目 | 在哪裡做 | 會不會自動 |
+|---|---|---|---|
+| 1 | Sonora 自己的 Spotify 登入（需要使用者的 Client ID） | 帳號頁「串流服務」點 Spotify 的「登入」，在 Spotify 網頁同意授權 | 不會。登出後要手動再登入；媒體庫、搜尋和播放指令都靠它 |
+| 2 | Soloist 的 API 金鑰 | Soloist 設定畫面，金鑰向 Spotify 開發者網站的 Soloist 頁面申請 | 存一次即可 |
+| 3 | Soloist 登入帳號 | soloist22 起由 Sonora 用第 1 項的帳號自動完成；失敗時從 Spotify App 的裝置清單選「Sonora Phone Soloist」 | 會。登入資料保存在手機，更新 App 後仍在（已驗證） |
+
+另外需要 Spotify Premium。第 1 項是在 soloist22 加了 `streaming` 權限，所以舊的登入要登出再登入一次，Sonora 才能自己完成第 3 項。
+
 ## 已驗證
 
 測試手機：Android API 37、arm64，一支。
@@ -33,6 +45,9 @@ soloist17 是整合測試版：除了 Soloist 分支，還含 App 內更新（PR
 | 暫停後繼續有聲音 | soloist13 | 使用者回報，無記錄 |
 | 手動下一首 | soloist13 | 使用者回報，無記錄 |
 | 拖動後不再頓一下 | soloist13 | 使用者回報，無記錄 |
+| 更新測試版後 Soloist 的登入保留 | soloist22 | 記錄（`Session restored from store`、`logged in as`），不需要 Spotify App |
+| 用行動網路（4G）時啟動並登入 | soloist22 | 記錄與截圖 |
+| 登入後放開群播 | soloist22 | 記錄（`multicast is no longer let in: Soloist is signed in`） |
 
 ## 未驗證：手機與電腦互相推送
 
