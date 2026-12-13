@@ -82,6 +82,7 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 - **Deezer 的音訊**和電腦版一樣由 Sonora 自己取得、解開後播放，只在播放期間暫存於 App 的私有快取，不保存、不能下載。這不是 Deezer 開放給第三方 App 的方式，可能違反其使用條款，也可能隨時失效，請自行評估。
 - **Spotify 音訊**受保護，本 App 不解密也不保存，一律交給手機上的官方 Spotify App 播放，設定見 [SPOTIFY-SETUP.md](SPOTIFY-SETUP.md)。曾試過照電腦版的方式自己登入並播放，但 Spotify 拒絕發放音訊金鑰，已退回這個做法，原因見該文件。
 - **YouTube 的 SABR**：有些歌 YouTube 不再給串流網址，只能用它的 SABR 協定分段取得。這時 Sonora 照 yt-dlp 的做法只取音軌，先試不需要 PO token 的 TV 與嵌入式播放器用戶端，最後才用登入的帳號；整首下載到 App 的私有空間後再播。
+- **YouTube 的音質**：選「高」或「無損」時，登入 YouTube Premium 的帳號會拿到只有 Premium 才有的 256 kbps Opus 串流（沒有 Opus 時是 256 kbps AAC），其他人拿到 160 kbps Opus。Sonora 只在保留原始錄音的串流之間挑選：YouTube 同時列出配音或口述影像音軌、「穩定音量」版本（動態被壓縮，是為說話內容設計的）或環繞聲混音時，只要有原本的立體聲版本就不會選它們。若帳號前三首歌都沒有 Premium 串流，在 App 重新啟動前不會再詢問。
 - 播放的若是試聽片段，播放列會標示「試聽片段」。
 - 下載只限 YouTube 與自己的伺服器。
 - 播放清單編輯是建立、改名、刪除，以及加入或移除歌曲；只有自己建立的清單能改，別人的清單會被服務拒絕。

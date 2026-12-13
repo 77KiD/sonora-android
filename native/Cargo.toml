@@ -34,7 +34,9 @@ md-5 = "0.11"
 percent-encoding = "2.3"
 serde = { version = "1", features = ["derive"] }
 
-# The library as Sonora pins it, with one addition: it can be told to take Opus ahead of AAC (vendor/ytmusic/src/player.rs).
+# The library as Sonora pins it, with three additions (vendor/ytmusic/src/player.rs): it can be told to take Opus
+# ahead of AAC, it chooses only among the streams that carry the recording as it was made (finest), and it hands
+# out the Premium stream on its own (premium_audio).
 [patch."https://github.com/sonorahq/ytmusic-rs"]
 ytmusic = { path = "vendor/ytmusic" }
 
