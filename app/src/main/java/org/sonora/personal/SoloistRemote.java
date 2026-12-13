@@ -76,10 +76,10 @@ final class SoloistRemote{
                 Thread reader=new Thread(()->read(opened,in),"soloist-api");reader.setDaemon(true);reader.start();
                 Thread asker=new Thread(()->ask(opened),"soloist-api-state");asker.setDaemon(true);asker.start();
                 ok=true;
-                Soloist.note("api: connected on port "+port);
+                note("api: connected on port "+port);
             }catch(Exception e){
                 try{opened.close();}catch(IOException ignored){}
-                Soloist.note("api: cannot connect on port "+port+": "+e);
+                note("api: cannot connect on port "+port+": "+e);
             }
             synchronized(LOCK){connecting=false;}
             boolean result=ok;
@@ -90,7 +90,8 @@ final class SoloistRemote{
 
     static void disconnect(){
         Socket s;
-        synchronized(LOCK){s=socket;socket=null;out=null;}
+        // Another Soloist may answer where this one did not, and Spotify may list it under another id.
+        synchronized(LOCK){s=socket;socket=null;out=null;active=false;deaf=false;probed=false;device="";waiting.clear();taken=null;refused=null;}
         if(s!=null)try{s.close();}catch(IOException ignored){}
     }
 
@@ -138,7 +139,7 @@ final class SoloistRemote{
             }
         }catch(Exception e){
             boolean current;synchronized(LOCK){current=socket==mine;}
-            if(current)Soloist.note("api: connection lost: "+e);
+            if(current)note("api: connection lost: "+e);
         }
         synchronized(LOCK){if(socket==mine){socket=null;out=null;}}
         try{mine.close();}catch(IOException ignored){}
@@ -160,13 +161,20 @@ final class SoloistRemote{
         }
     }
 
+    /** A line for Soloist's log, with the time as Soloist writes it, so it can be set against Soloist's own lines. */
+    private static void note(String text){
+        java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("HH:mm:ss.SSS",java.util.Locale.ROOT);
+        clock.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        Soloist.note(clock.format(new java.util.Date())+" "+text);
+    }
+
     private static boolean command(JSONObject more,String name){
         try{
             JSONObject message=new JSONObject().put("type","command").put("command",name);
             java.util.Iterator<String> keys=more.keys();
             while(keys.hasNext()){String key=keys.next();message.put(key,more.get(key));}
             String text=message.toString();
-            if(!name.equals("get_state"))Soloist.note("api sent: "+text);
+            if(!name.equals("get_state"))note("api sent: "+text);
             return frame(null,1,text.getBytes(StandardCharsets.UTF_8));
         }catch(Exception e){return false;}
     }
@@ -176,48 +184,119 @@ final class SoloistRemote{
         int count;
         synchronized(logged){count=logged.getOrDefault(kind,0);logged.put(kind,count+1);}
         // Short messages tell what happens and are all kept; long ones are kept whole once, then a few times in brief.
-        if(text.length()<=200){if(count<200)Soloist.note("api "+kind+": "+text);return;}
-        if(count==0)Soloist.note("api "+kind+": "+(text.length()>1500?text.substring(0,1500)+"…":text));
-        else if(count<12)Soloist.note("api "+kind+": "+text.substring(0,200)+"…");
+        if(text.length()<=200){if(count<200)note("api "+kind+": "+text);return;}
+        if(count==0)note("api "+kind+": "+(text.length()>1500?text.substring(0,1500)+"…":text));
+        else if(count<12)note("api "+kind+": "+text.substring(0,200)+"…");
     }
 
     // ---- Commands, as SpotifyRemote offers them ------------------------------------------------------
+    //
+    // Soloist answers a command for what plays with command_result or error. On a phone it was seen to leave them
+    // all unanswered and undone, while get_state was answered and a command from Spotify itself was obeyed. So a
+    // command that stays unanswered is given to Spotify's Web API, which sends it to Soloist as the Spotify app
+    // would, and after one such silence the rest go that way at once.
 
     /** Whether Soloist is the device the account plays on. Its commands do nothing while another one, or none, is. */
     private static boolean active;
-    /** Counts the plays asked for: a newer one takes the place of one still waiting. */
+    /** Counts what was asked for: a newer play or pause takes the place of one still waiting. */
     private static int turn;
     /** Run when Soloist shows it took the play that waits, or refuses it. */
     private static Runnable taken,refused;
+    /** Whether Soloist left a command unanswered, and whether it was tried with one that changes nothing. */
+    private static boolean deaf,probed;
+    /** The commands Soloist has not answered yet, oldest first: what to run when it does, and when it refuses. */
+    private static final java.util.ArrayDeque<Runnable[]> waiting=new java.util.ArrayDeque<>();
+    /** Soloist's id among the account's devices, as Spotify's Web API names it. */
+    private static String device="";
+    /** How loud Soloist says it plays. */
+    private static long volume=100;
+    /** How long Soloist has to answer a command. */
+    private static final long ANSWER=2000;
+
+    /** A change asked of Spotify for the Soloist it lists under `id`. */
+    private interface Through{void go(android.content.Context app,String id)throws Exception;}
+
+    private static boolean web(){android.content.Context app=Soloist.context();return app!=null&&SpotifyWeb.ready(app);}
 
     /**
-     * Plays a song, from a place in it when one is given; done hears whether Soloist took it. Soloist is first made
-     * the account's active device, without which it was seen to let a play pass in silence, and the play counts as
-     * taken once Soloist tells of a song or of sound. A Soloist that stays silent is asked once more through
-     * Spotify's Web API, the way a Spotify app's device list starts it.
+     * Asks Soloist for a change to what plays, and Spotify when Soloist does not answer or refuses. `mine` is the
+     * turn the change belongs to, or -1: one a newer play or pause overtook is not handed to Spotify late.
+     */
+    private static void ask(String name,JSONObject more,Through through,int mine,Consumer<Boolean> done){
+        boolean skip;synchronized(LOCK){skip=deaf;}
+        boolean web=through!=null&&web();
+        if(skip&&web){spotify(name,through,done);return;}
+        boolean[] over={false};
+        Runnable yes=()->main.post(()->{if(over[0])return;over[0]=true;done.accept(true);});
+        Runnable no=()->main.post(()->{
+            if(over[0])return;over[0]=true;
+            boolean current;synchronized(LOCK){current=mine<0||turn==mine;}
+            if(web&&current)spotify(name,through,done);else done.accept(false);
+        });
+        Runnable[] entry={yes,no};
+        synchronized(LOCK){waiting.add(entry);}
+        if(!command(more,name)){synchronized(LOCK){waiting.remove(entry);}no.run();return;}
+        main.postDelayed(()->{
+            if(over[0])return;
+            boolean first;synchronized(LOCK){waiting.remove(entry);first=!deaf;deaf=true;}
+            if(first)note("api: Soloist left "+name+" unanswered, commands go through Spotify from here on");
+            no.run();
+        },ANSWER);
+    }
+    /** Gives a change to Spotify's Web API, which sends it on to this phone's Soloist. */
+    private static void spotify(String name,Through through,Consumer<Boolean> done){
+        android.content.Context app=Soloist.context();
+        if(app==null){main.post(()->done.accept(false));return;}
+        Thread worker=new Thread(()->{
+            boolean ok=false;
+            try{
+                String id=listed(app);
+                if(id.isEmpty())note("api: Spotify does not list this phone's Soloist among the account's devices");
+                else{through.go(app,id);ok=true;note("api: "+name+" went through Spotify");}
+            }catch(Exception e){
+                int code=SpotifyWeb.status(e);
+                if(code==404)synchronized(LOCK){device="";}
+                note("api: Spotify would not pass on "+name+": "+(code>0?"HTTP "+code:e.getClass().getSimpleName()));
+            }
+            boolean result=ok;main.post(()->done.accept(result));
+        },"soloist-api-spotify");
+        worker.setDaemon(true);worker.start();
+    }
+    /** Soloist's id among the devices Spotify lists for the account, or nothing when it is not among them. */
+    private static String listed(android.content.Context app)throws Exception{
+        String id;synchronized(LOCK){id=device;}
+        if(!id.isEmpty())return id;
+        JSONArray devices=SpotifyWeb.devices(app);
+        for(int i=0;i<devices.length();i++){JSONObject one=devices.optJSONObject(i);if(Soloist.device(one))id=one.optString("id");}
+        synchronized(LOCK){device=id;}
+        return id;
+    }
+    /** Tries Soloist with a command that changes nothing, so the first pause does not wait to learn it goes unanswered. */
+    private static void probe(){
+        long loud;synchronized(LOCK){if(probed||deaf)return;probed=true;loud=volume;}
+        try{ask("set_volume",new JSONObject().put("volume",loud),null,-1,ok->{});}catch(Exception ignored){}
+    }
+
+    /**
+     * Plays a song, from a place in it when one is given; done hears whether Soloist took it, which it shows by
+     * telling of a song or of sound. A Soloist that is not the account's active device lets a play pass in silence,
+     * so Spotify starts the song on it, which also makes it the active device. A song Soloist holds paused at that
+     * place goes on instead of starting again.
      */
     static void play(String song,long at,Consumer<Boolean> done){
-        int mine;boolean is;
-        synchronized(LOCK){mine=++turn;is=active;taken=null;refused=null;}
-        if(is){send(song,at,done,mine);return;}
-        Soloist.note("api: Soloist is not the active device, asked to become it");
-        command(new JSONObject(),"activate");
-        await(song,at,done,mine,android.os.SystemClock.elapsedRealtime()+2500);
-    }
-    private static void await(String song,long at,Consumer<Boolean> done,int mine,long until){
-        boolean is,current;
-        synchronized(LOCK){is=active;current=turn==mine;}
-        if(!current){main.post(()->done.accept(false));return;}
-        if(is){send(song,at,done,mine);return;}
-        if(android.os.SystemClock.elapsedRealtime()>until){
-            // A Soloist that is not the active device was seen to leave a play unanswered, so Spotify is asked to
-            // start the song on it, which also makes it the active device. Without Spotify's Web API it is asked all the same.
-            android.content.Context app=Soloist.context();
-            Soloist.note("api: Soloist did not become the active device");
-            if(app!=null&&SpotifyWeb.ready(app))cloud(song,at,done,mine);else send(song,at,done,mine);
+        int mine;boolean is,held,skip;
+        synchronized(LOCK){
+            mine=++turn;is=active;skip=deaf;taken=null;refused=null;
+            held=is&&paused&&song.equals(uri)&&duration>0&&at>0&&Math.abs(place(System.currentTimeMillis())-at)<2000;
+        }
+        if(held){
+            ask("play",new JSONObject(),(app,id)->SpotifyWeb.resume(app,id),mine,ok->{if(ok)done.accept(true);else start(song,at,done,mine,is,skip);});
             return;
         }
-        main.postDelayed(()->await(song,at,done,mine,until),150);
+        start(song,at,done,mine,is,skip);
+    }
+    private static void start(String song,long at,Consumer<Boolean> done,int mine,boolean is,boolean skip){
+        if(web()&&(!is||skip))cloud(song,at,done,mine);else send(song,at,done,mine);
     }
     /** Waits for Soloist to show the play was taken: yes then, no when it refuses or stays silent for the time given. */
     private static boolean expect(int mine,long patience,String silence,Runnable yes,Runnable no){
@@ -232,13 +311,17 @@ final class SoloistRemote{
             if(turn!=mine)return false;
             taken=once;refused=never;
         }
-        main.postDelayed(()->{if(!answered[0]){Soloist.note(silence);never.run();}},patience);
+        main.postDelayed(()->{if(!answered[0]){note(silence);never.run();}},patience);
         return true;
     }
     private static void send(String song,long at,Consumer<Boolean> done,int mine){
-        boolean waiting=expect(mine,4000,"api: Soloist did not start the song",
+        boolean waiting=expect(mine,3000,"api: Soloist did not start the song",
             ()->{if(at>1000)main.postDelayed(()->seek(at),300);done.accept(true);},
-            ()->cloud(song,at,done,mine));
+            ()->{
+                boolean first;synchronized(LOCK){first=!deaf;deaf=true;}
+                if(first)note("api: Soloist left play unanswered, commands go through Spotify from here on");
+                if(web())cloud(song,at,done,mine);else done.accept(false);
+            });
         if(!waiting){main.post(()->done.accept(false));return;}
         boolean sent;
         try{sent=command(new JSONObject().put("uri",song),"play");}catch(Exception e){sent=false;}
@@ -247,20 +330,19 @@ final class SoloistRemote{
     private static void cloud(String song,long at,Consumer<Boolean> done,int mine){
         android.content.Context app=Soloist.context();
         boolean current;synchronized(LOCK){current=turn==mine;}
-        if(!current||app==null||!SpotifyWeb.ready(app)){done.accept(false);return;}
+        if(!current||app==null||!SpotifyWeb.ready(app)){main.post(()->done.accept(false));return;}
         Thread worker=new Thread(()->{
             try{
-                String id="";
-                JSONArray devices=SpotifyWeb.devices(app);
-                for(int i=0;i<devices.length();i++){JSONObject device=devices.optJSONObject(i);if(Soloist.device(device))id=device.optString("id");}
-                if(id.isEmpty()){Soloist.note("api: Spotify does not list this phone's Soloist among the account's devices");main.post(()->done.accept(false));return;}
-                boolean waiting=expect(mine,6000,"api: Soloist did not start the song Spotify sent it",()->done.accept(true),()->done.accept(false));
+                String id=listed(app);
+                if(id.isEmpty()){note("api: Spotify does not list this phone's Soloist among the account's devices");main.post(()->done.accept(false));return;}
+                boolean waiting=expect(mine,8000,"api: Soloist did not start the song Spotify sent it",()->done.accept(true),()->done.accept(false));
                 if(!waiting){main.post(()->done.accept(false));return;}
-                Soloist.note("api: Spotify is asked to start the song on Soloist");
+                note("api: Spotify is asked to start the song on Soloist");
                 SpotifyWeb.play(app,id,java.util.Collections.singletonList(song),0,at);
             }catch(Exception e){
                 int code=SpotifyWeb.status(e);
-                Soloist.note("api: Spotify would not start the song on Soloist: "+(code>0?"HTTP "+code:e.getClass().getSimpleName()));
+                if(code==404)synchronized(LOCK){device="";}
+                note("api: Spotify would not start the song on Soloist: "+(code>0?"HTTP "+code:e.getClass().getSimpleName()));
                 Runnable no;synchronized(LOCK){no=turn==mine?refused:null;}
                 if(no!=null)no.run();else main.post(()->done.accept(false));
             }
@@ -269,13 +351,27 @@ final class SoloistRemote{
     }
     /** Commands for what plays are only for a Soloist that is the one playing: on another device they would act there. */
     private static boolean mine(){synchronized(LOCK){return active;}}
-    static boolean pause(){return !mine()||command(new JSONObject(),"pause");}
-    static boolean resume(){return mine()&&command(new JSONObject(),"play");}
-    static boolean seek(long at){if(!mine())return false;try{return command(new JSONObject().put("position_ms",at),"seek");}catch(Exception e){return false;}}
+    // These say the change was asked for. Whether it took shows in what Soloist tells next.
+    static boolean pause(){
+        if(!mine())return true;
+        int mine;synchronized(LOCK){mine=++turn;taken=null;refused=null;}
+        ask("pause",new JSONObject(),(app,id)->SpotifyWeb.pause(app,id),mine,ok->{});
+        return true;
+    }
+    static boolean resume(){
+        if(!mine())return false;
+        int mine;synchronized(LOCK){mine=++turn;taken=null;refused=null;}
+        ask("play",new JSONObject(),(app,id)->SpotifyWeb.resume(app,id),mine,ok->{});
+        return true;
+    }
+    static boolean seek(long at){
+        if(!mine())return false;
+        try{ask("seek",new JSONObject().put("position_ms",at),(app,id)->SpotifyWeb.seek(app,id,at),-1,ok->{});return true;}catch(Exception e){return false;}
+    }
     static void queue(String song,Consumer<Boolean> done){
-        boolean sent;
-        try{sent=mine()&&command(new JSONObject().put("uri",song),"add_to_queue");}catch(Exception e){sent=false;}
-        boolean result=sent;main.post(()->done.accept(result));
+        if(!mine()){main.post(()->done.accept(false));return;}
+        try{ask("add_to_queue",new JSONObject().put("uri",song),(app,id)->SpotifyWeb.queue(app,id,song),-1,done);}
+        catch(Exception e){main.post(()->done.accept(false));}
     }
 
     // ---- What Soloist tells -----------------------------------------------------------------------------
@@ -306,11 +402,19 @@ final class SoloistRemote{
             if(message.has("is_active"))active=message.optBoolean("is_active");
         }
         if(type.equals("auth_state")){if(message.has("logged_in"))Soloist.signedIn(message.optBoolean("logged_in"));return;}
-        if(type.equals("error")){
-            Runnable no;synchronized(LOCK){no=refused;refused=null;taken=null;}
-            if(no!=null)no.run();
+        if(type.equals("command_result")){
+            Runnable[] answered;synchronized(LOCK){answered=waiting.poll();}
+            if(answered!=null)answered[0].run();
             return;
         }
+        if(type.equals("error")){
+            // A command that waits for its answer is the one refused; without one it is the play under way.
+            Runnable[] answered;Runnable no=null;
+            synchronized(LOCK){answered=waiting.poll();if(answered==null){no=refused;refused=null;taken=null;}}
+            if(answered!=null)answered[1].run();else if(no!=null)no.run();
+            return;
+        }
+        if(!was&&mine())main.post(SoloistRemote::probe);
         SpotifyRemote.State state;
         Runnable yes=null;
         synchronized(LOCK){
@@ -331,6 +435,7 @@ final class SoloistRemote{
                 Long d=number(track,"duration_ms","duration");if(d!=null&&d>0)duration=d;
             }
             long now=System.currentTimeMillis();
+            Object loud=message.opt("volume");if(loud instanceof Number)volume=((Number)loud).longValue();
             Boolean stopped=stopped(message);
             String status=message.opt("status") instanceof String?message.optString("status"):"";
             Long p=number(message,"position_ms");

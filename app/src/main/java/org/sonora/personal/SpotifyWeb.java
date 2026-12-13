@@ -237,6 +237,12 @@ final class SpotifyWeb {
         JSONObject body=new JSONObject().put("uris",songs).put("offset",new JSONObject().put("position",Math.max(0,Math.min(offset,songs.length()-1)))).put("position_ms",Math.max(0,positionMs));
         send(context,"PUT","/me/player/play?device_id="+enc(device),body);
     }
+    // What a Spotify app's own buttons do to a device the account plays on.
+    static void pause(Context context,String device)throws Exception{send(context,"PUT","/me/player/pause?device_id="+enc(device),null);}
+    static void resume(Context context,String device)throws Exception{send(context,"PUT","/me/player/play?device_id="+enc(device),null);}
+    static void seek(Context context,String device,long positionMs)throws Exception{send(context,"PUT","/me/player/seek?position_ms="+Math.max(0,positionMs)+"&device_id="+enc(device),null);}
+    /** Puts a song after the one playing on a device. */
+    static void queue(Context context,String device,String uri)throws Exception{send(context,"POST","/me/player/queue?uri="+enc(uri)+"&device_id="+enc(device),null);}
     static void volume(Context context,String device,int percent)throws Exception{
         send(context,"PUT","/me/player/volume?volume_percent="+Math.max(0,Math.min(100,percent))+"&device_id="+enc(device),null);
     }
