@@ -102,6 +102,8 @@ final class SoloistBridge {
         volatile int flushes;
         /** How much went into the track, how often Soloist was told the sound ran dry, and what was last said of the volume. */
         long given;int dry,told;boolean silent;
+        /** When the track was last set playing: it starts empty, and running dry in that moment is not Soloist's doing. */
+        volatile long startedAt;
 
         Sound(String header,InputStream in,OutputStream out)throws IOException{
             this.in=in;this.out=out;
@@ -141,7 +143,7 @@ final class SoloistBridge {
                             case 'D':queue.addLast(payload);received+=size;notifyAll();break;
                             case 'C':
                                 corked=size>0&&payload[0]!=0;
-                                if(corked)track.pause();else track.play();
+                                if(corked)track.pause();else{startedAt=System.nanoTime();track.play();}
                                 Soloist.timed("sound: "+(corked?"paused":"playing")+", "+counts());
                                 notifyAll();break;
                             case 'F':
@@ -151,7 +153,7 @@ final class SoloistBridge {
                                 // The pause lets go of a write that waits for room, and the gate keeps what it held out of the emptied track.
                                 track.pause();
                                 synchronized(gate){track.flush();base=received;headBase=head();}
-                                if(playing)track.play();
+                                if(playing){startedAt=System.nanoTime();track.play();}
                                 notifyAll();break;
                             case 'V':
                                 if(size==4){
@@ -223,7 +225,8 @@ final class SoloistBridge {
                 }
                 try{
                     ByteBuffer b=ByteBuffer.wrap(message).order(ByteOrder.LITTLE_ENDIAN);b.put((byte)'P');b.putInt(8);b.putLong(played);
-                    boolean ran=under>underruns&&!corked;
+                    // A track set playing has nothing in it for a moment; telling Soloist of that makes it stop and start again.
+                    boolean ran=under>underruns&&!corked&&System.nanoTime()-startedAt>300_000_000L;
                     synchronized(out){out.write(message);if(ran){out.write(new byte[]{'U',0,0,0,0});}out.flush();}
                     if(ran){int count;synchronized(this){count=++dry;}if(count<=5)Soloist.timed("sound: ran dry, Soloist is told");}
                     underruns=under;
