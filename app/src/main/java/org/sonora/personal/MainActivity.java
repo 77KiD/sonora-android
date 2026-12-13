@@ -482,7 +482,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         boolean keepable=false;if(!page.equals("downloads"))for(Track t:tracks)if(Offline.can(this,t)){keepable=true;break;}
         if(keepable){Glyph keep=icon("download",R.string.download_all,()->downloadAll(tracks));GradientDrawable around=round(BG,19);around.setStroke(dp(1),BORDER);keep.setBackground(around);
             LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(dp(38),dp(38));kp.leftMargin=dp(10);buttons.addView(keep,kp);}
-        if(extra!=null){buttons.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));buttons.addView(extra,new LinearLayout.LayoutParams(-2,dp(38)));}
+        // What is left of the row is the extra button's, at its end: a long label (the sort order's) is cut short with
+        // an ellipsis there instead of running off the screen.
+        if(extra!=null){
+            if(extra instanceof TextView label){label.setSingleLine(true);label.setEllipsize(TextUtils.TruncateAt.END);}
+            FrameLayout room=new FrameLayout(this);room.setPadding(dp(10),0,0,0);
+            room.addView(extra,new FrameLayout.LayoutParams(-2,dp(38),Gravity.END|Gravity.CENTER_VERTICAL));
+            buttons.addView(room,new LinearLayout.LayoutParams(0,-2,1));
+        }
         if(landscape)info.addView(buttons);else rows.addView(buttons);
     }
     private void playAll(List<Track> tracks,boolean shuffled){
