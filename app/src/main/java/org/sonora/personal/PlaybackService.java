@@ -224,7 +224,7 @@ public final class PlaybackService extends Service {
     /** Whether the player is idle in a way that may close it: paused, out of sight, with no car, cast or other app's
      *  interruption still waiting on it. */
     private boolean idleOutOfSight(){
-        return !playing&&!loading&&!skipping&&!watched&&!carBound&&interruptedAt==0&&!Casting.connected();
+        return !playing&&!loading&&!skipping&&!watched&&!carBound&&interruptedAt==0&&!resumeOnFocus&&!Casting.connected();
     }
     /** Closes the player as the notification's own dismissal does. */
     private void close(String why){
@@ -1382,7 +1382,8 @@ public final class PlaybackService extends Service {
      *  goes on. */
     @Override public void onTaskRemoved(Intent root){
         super.onTaskRemoved(root);
-        if(!playing&&!loading&&!skipping&&!carBound&&!Casting.connected())close("swiped away while paused");
+        // A song a call or another app holds back is not paused: it goes on when they are done.
+        if(!playing&&!loading&&!skipping&&!carBound&&interruptedAt==0&&!resumeOnFocus&&!Casting.connected())close("swiped away while paused");
     }
     /** Android asks for memory back: what a paused player can do without is let go. */
     @Override public void onTrimMemory(int level){
