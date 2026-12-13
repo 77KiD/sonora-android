@@ -11,6 +11,10 @@
  * Android also filters the system calls an app may make, and stops it with SIGSYS on one it does not allow. glibc tries
  * some newer calls first (clone3, faccessat2, rseq) and goes back to older ones when the kernel says it lacks them, so
  * a blocked call is answered here as missing (ENOSYS) instead.
+ *
+ * Soloist joins its mDNS groups on "any" interface, which the kernel picks through the main routing table. Android
+ * routes per network instead, so that pick can fail or land on mobile data, and the questions Spotify apps ask on the
+ * Wi-Fi then never arrive. Such a join is repeated here on every interface the app lists.
  */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -225,4 +229,51 @@ EXPORT void freeifaddrs(struct ifaddrs *list) {
         free((struct entry *)list); /* ifa is the first member */
         list = next;
     }
+}
+
+static void told(const char *what, const char *group, const char *where, int failed, int why) {
+    if (failed) dprintf(2, "sonora: multicast group %s could not be joined on %s: error %d\n", group, where, why);
+    else dprintf(2, "sonora: multicast group %s %s on %s\n", group, what, where);
+}
+
+EXPORT int setsockopt(int fd, int level, int name, const void *value, socklen_t size) {
+    static int (*real)(int, int, int, const void *, socklen_t);
+    if (!real) real = (int (*)(int, int, int, const void *, socklen_t))dlsym(RTLD_NEXT, "setsockopt");
+    int result = real(fd, level, name, value, size);
+    int why = errno;
+    struct ip_mreq four;
+    struct ipv6_mreq six;
+    int v4 = level == IPPROTO_IP && name == IP_ADD_MEMBERSHIP && value && size >= sizeof four;
+    int v6 = level == IPPROTO_IPV6 && name == IPV6_JOIN_GROUP && value && size >= sizeof six;
+    if (v4) memcpy(&four, value, sizeof four);
+    if (v6) memcpy(&six, value, sizeof six);
+    if (!(v4 && four.imr_interface.s_addr == htonl(INADDR_ANY)) && !(v6 && six.ipv6mr_interface == 0)) {
+        errno = why;
+        return result;
+    }
+    char group[INET6_ADDRSTRLEN] = "";
+    inet_ntop(v4 ? AF_INET : AF_INET6, v4 ? (void *)&four.imr_multiaddr : (void *)&six.ipv6mr_multiaddr, group, sizeof group);
+    told("joined", group, "the interface Linux picked", result, why);
+    struct ifaddrs *list = NULL;
+    if (getifaddrs(&list)) list = NULL;
+    for (struct ifaddrs *i = list; i; i = i->ifa_next) {
+        if (!i->ifa_addr || i->ifa_addr->sa_family != (v4 ? AF_INET : AF_INET6)) continue;
+        if (!(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_MULTICAST) || (i->ifa_flags & IFF_LOOPBACK)) continue;
+        int joined;
+        if (v4) {
+            four.imr_interface = ((struct sockaddr_in *)i->ifa_addr)->sin_addr;
+            joined = real(fd, level, name, &four, sizeof four);
+        } else {
+            if (!(six.ipv6mr_interface = if_nametoindex(i->ifa_name))) continue;
+            joined = real(fd, level, name, &six, sizeof six);
+        }
+        int reason = errno;
+        /* EADDRINUSE: Linux had picked this very interface. */
+        int already = joined && reason == EADDRINUSE;
+        told(already ? "was already joined" : "joined", group, i->ifa_name, joined && !already, reason);
+        if (!joined || already) result = 0;
+    }
+    if (list) freeifaddrs(list);
+    errno = why;
+    return result;
 }

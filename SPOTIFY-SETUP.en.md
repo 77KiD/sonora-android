@@ -40,7 +40,9 @@ Soloist is Spotify's player for Linux and does not run on Android by itself. Thi
 3. The first time it has to be signed in: with the phone on Wi-Fi, pick "Sonora Phone Soloist" in the Spotify app's device list.
 4. From then on, pick "Sonora Phone Soloist" under Sonora's **Spotify Connect devices**, and the phone's Spotify queue plays through the Soloist on this phone.
 
-Spotify lets each Soloist build run for 90 days, so download it again on the same page before then. This has not been tried on a real phone yet: when something goes wrong, tap **Copy log** and attach the log to your report.
+Spotify lets each Soloist build run for 90 days, so download it again on the same page before then. On a real phone this has only been seen to start and wait for sign-in; signing in and playing are not verified yet. When something goes wrong, tap **Copy log** and attach the log to your report.
+
+Signing in depends on a Spotify app finding Soloist on the Wi-Fi. Soloist announces itself with its own mDNS, and Sonora announces it a second time through Android's service discovery and writes what it checked into the log when Soloist starts (the lines that begin with `discovery:`). If the device list does not show it, pick it from the Spotify app of another device on the same Wi-Fi, such as a computer; once signed in, Soloist remembers.
 
 
 ## Common issues

@@ -40,7 +40,9 @@ Soloist 是 Spotify 給 Linux 的播放程式，原本不能在 Android 上執�
 3. 第一次要登入：手機連上 Wi-Fi，在 Spotify App 的裝置清單選「Sonora Phone Soloist」。
 4. 之後在 Sonora 的「Spotify Connect 裝置」選「Sonora Phone Soloist」，手機上的 Spotify 佇列就會改由這支手機上的 Soloist 播放。
 
-Spotify 每個 Soloist 版本只能用 90 天，到期前要在同一頁重新下載。這項功能還沒在真的手機上驗證過；出問題時按**複製記錄**，把記錄附在回報裡。
+Spotify 每個 Soloist 版本只能用 90 天，到期前要在同一頁重新下載。這項功能在真的手機上只驗證到啟動並等待登入，登入與播放還沒驗證過；出問題時按**複製記錄**，把記錄附在回報裡。
+
+登入只能靠 Spotify App 在 Wi-Fi 上找到 Soloist。Soloist 會用自己的 mDNS 宣告，Sonora 也會透過 Android 的服務探索再宣告一次，並在啟動時把檢查結果寫進記錄（以 `discovery:` 開頭的幾行）。裝置清單裡找不到時，可以改用同一個 Wi-Fi 上另一台裝置（例如電腦）的 Spotify App 來選它；登入一次之後 Soloist 會記住。
 
 
 ## 常見狀況

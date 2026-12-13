@@ -269,13 +269,15 @@ final class Soloist {
             exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;
             note("starting Soloist");
             Process started=builder.start();process=started;
-            Thread reader=new Thread(()->read(started,key),"soloist-log");reader.setDaemon(true);reader.start();
+            Context app=c.getApplicationContext();
+            Thread reader=new Thread(()->read(app,started,key),"soloist-log");reader.setDaemon(true);reader.start();
         }
         changed();
     }
 
     private static final Pattern COLOR=Pattern.compile("\u001b\\[[0-9;]*m");
-    private static void read(Process p,String key){
+    private static final Pattern ENDPOINT=Pattern.compile("Started ZeroConf service on port (\\d+) path (/\\S*)");
+    private static void read(Context app,Process p,String key){
         try(BufferedReader r=new BufferedReader(new InputStreamReader(p.getInputStream(),StandardCharsets.UTF_8))){
             String line;
             while((line=r.readLine())!=null){
@@ -287,11 +289,15 @@ final class Soloist {
                 if(line.contains("waiting for login")||line.contains("pairing mode")||line.endsWith("logged out"))next=State.WAITING_LOGIN;
                 else if(line.contains("logged in as ")||line.contains("Session restored from store"))next=State.RUNNING;
                 if(line.contains("login failed")){keyRefused=true;changed();}
+                // Spotify apps sign Soloist in through this endpoint, once they have found it on the network.
+                Matcher endpoint=ENDPOINT.matcher(line);
+                if(endpoint.find())try{SoloistDiscovery.start(app,Integer.parseInt(endpoint.group(1)),endpoint.group(2));}catch(RuntimeException e){note("discovery: "+e);}
                 if(next!=null&&next!=state){state=next;changed();}
             }
         }catch(IOException ignored){}
         int code;try{code=p.waitFor();}catch(InterruptedException e){code=-1;}
         synchronized(LOCK){if(process==p)process=null;}
+        SoloistDiscovery.stop();
         exitCode=code;state=State.STOPPED;note("Soloist stopped with code "+code);
         changed();
     }
