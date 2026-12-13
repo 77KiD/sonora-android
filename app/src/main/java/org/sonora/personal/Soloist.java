@@ -152,6 +152,8 @@ final class Soloist {
             stop();
             if(!partial.renameTo(program(c)))throw new IOException("cannot install");
             version=null;exitCode=Integer.MIN_VALUE;
+            // What was known of the old build's last day is not true of this one: version() reads the new one's.
+            SoloistReminder.forget(c);
             note("downloaded Soloist, "+program(c).length()+" bytes");
         }finally{connection.disconnect();}
         changed();
@@ -248,6 +250,11 @@ final class Soloist {
     /** The installed build's version and the days left before Spotify stops it, or null. Blocks. */
     static String version(Context c){
         if(version!=null||!installed(c)||!supported(c))return version;
+        // One at a time: the settings, the service and the reminder may all ask as Sonora opens.
+        synchronized(VERSION_LOCK){return version!=null?version:readVersion(c);}
+    }
+    private static final Object VERSION_LOCK=new Object();
+    private static String readVersion(Context c){
         try{
             prepare(c);
             ProcessBuilder builder=new ProcessBuilder(command(c,"--version")).redirectErrorStream(true);environment(c,builder.environment());
@@ -257,18 +264,24 @@ final class Soloist {
             note("--version: "+out);
             int left=daysLeft(out);if(left>=0)note("Spotify stops this build in "+left+" days");
             version=out.isEmpty()?null:out;
+            // The reminders of its last days are set from this, and come whether or not Sonora is open then.
+            if(version!=null)SoloistReminder.learned(c,expiresAt(version),shortVersion(version));
         }catch(Exception e){note("--version failed: "+e);}
         return version;
     }
 
-    /** Days left of the build `version` names, from its build date, or -1. */
-    static int daysLeft(String version){
+    /** When Spotify stops the build `version` names, from its build date, in milliseconds: or -1. */
+    static long expiresAt(String version){
         if(version==null)return -1;
         Matcher m=Pattern.compile("\\((20\\d{2})(\\d{2})(\\d{2})\\)").matcher(version);if(!m.find())return -1;
         Calendar built=Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));built.clear();
         built.set(Integer.parseInt(m.group(1)),Integer.parseInt(m.group(2))-1,Integer.parseInt(m.group(3)));
-        long left=built.getTimeInMillis()+LIFE_DAYS*86400000L-System.currentTimeMillis();
-        return (int)Math.max(0,left/86400000L);
+        return built.getTimeInMillis()+LIFE_DAYS*86400000L;
+    }
+    /** Days left of the build `version` names, or -1. */
+    static int daysLeft(String version){
+        long at=expiresAt(version);
+        return at<0?-1:(int)Math.max(0,(at-System.currentTimeMillis())/86400000L);
     }
     static String shortVersion(String version){
         if(version==null)return "?";Matcher m=Pattern.compile("soloist (\\S+)").matcher(version);return m.find()?m.group(1):version;

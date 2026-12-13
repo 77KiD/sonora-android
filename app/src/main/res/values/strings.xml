@@ -193,7 +193,7 @@
     <string name="soloist_started">Playing on Soloist on the computer.</string>
     <string name="soloist_refused">Spotify refused to start Soloist. This needs Spotify Premium.</string>
     <string name="soloist_failed">Couldn\'t start Soloist on the computer.</string>
-    <string name="soloist_phone">Soloist on this phone (experimental)</string>
+    <string name="soloist_phone">Run Soloist on this device (experimental feature)</string>
     <string name="soloist_phone_detail">Runs Spotify\'s own Soloist player inside Sonora, so this phone plays Spotify in full quality without the Spotify app doing the playing. It needs Spotify Premium and a Soloist API key from Spotify\'s developer dashboard. Experimental: it may not run on every phone.</string>
     <string name="soloist_phone_key_hint">Soloist API key</string>
     <string name="soloist_phone_get_key">Get an API key</string>
@@ -219,6 +219,13 @@
     <string name="soloist_phone_failed">Soloist: %1$s</string>
     <string name="soloist_phone_notification">Soloist is running on this phone</string>
     <string name="soloist_phone_playing">Playing on this phone\'s Soloist.</string>
+    <string name="soloist_phone_warning_title">Warning: experimental feature</string>
+    <string name="soloist_phone_warning">Spotify built Soloist for Linux computers, not for Android. Sonora runs it on this device with a runtime of its own, so:\n\n• It may not start, may stop while playing, or may stop working after an update of Soloist, Android or Sonora.\n• While it runs it keeps Wi-Fi awake, which uses more battery.\n• Spotify stops each Soloist build 90 days after it was built. It has to be downloaded again before then; Sonora reminds you 5, 3 and 1 day before.\n• Soloist is Spotify\'s program: using it means accepting Spotify\'s terms, and it needs Spotify Premium and your own Soloist API key.\n\nIt has been tried on few devices. Use it at your own judgement.</string>
+    <string name="soloist_phone_warning_accept">I understand, continue</string>
+    <string name="soloist_phone_warning_short">⚠ Experimental feature: it may be unstable, and each Soloist build stops after 90 days. Tap to read the warning.</string>
+    <string name="soloist_phone_expiry_channel">Soloist expiry reminders</string>
+    <string name="soloist_phone_expiry_title">Soloist stops soon. Days left: %1$d</string>
+    <string name="soloist_phone_expiry_text">After that Spotify stops the Soloist build on this device (%1$s), and it plays nothing until it is downloaded again. Tap to download it again.</string>
     <string name="go_album">Go to album</string>
     <string name="go_artist">Go to artist</string>
     <string name="catalog_none">Nothing was found for this on the service or in your library</string>

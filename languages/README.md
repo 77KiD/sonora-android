@@ -15,21 +15,21 @@ These are the sources of the packs. What the app downloads is the copy published
 
 | Tag | File | Language | In English | Translated |
 |---|---|---|---|---|
-| `ca` | `ca-catalan.json` | Català | Catalan | 592 / 592 |
-| `cs` | `cs-czech.json` | Čeština | Czech | 592 / 592 |
-| `de` | `de-german.json` | Deutsch | German | 592 / 592 |
-| `fa` | `fa-persian.json` | فارسی | Persian | 592 / 592 |
-| `fr` | `fr-french.json` | Français | French | 592 / 592 |
-| `id` | `id-indonesian.json` | Bahasa Indonesia | Indonesian | 592 / 592 |
-| `it` | `it-italian.json` | Italiano | Italian | 592 / 592 |
-| `pl` | `pl-polish.json` | Polski | Polish | 592 / 592 |
-| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | Portuguese (Brazil) | 592 / 592 |
-| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | Portuguese (Portugal) | 592 / 592 |
-| `ru` | `ru-russian.json` | Русский | Russian | 592 / 592 |
-| `sq` | `sq-albanian.json` | Shqip | Albanian | 592 / 592 |
-| `tr` | `tr-turkish.json` | Türkçe | Turkish | 592 / 592 |
-| `uk` | `uk-ukrainian.json` | Українська | Ukrainian | 592 / 592 |
-| `vi` | `vi-vietnamese.json` | Tiếng Việt | Vietnamese | 592 / 592 |
+| `ca` | `ca-catalan.json` | Català | Catalan | 599 / 599 |
+| `cs` | `cs-czech.json` | Čeština | Czech | 599 / 599 |
+| `de` | `de-german.json` | Deutsch | German | 599 / 599 |
+| `fa` | `fa-persian.json` | فارسی | Persian | 599 / 599 |
+| `fr` | `fr-french.json` | Français | French | 599 / 599 |
+| `id` | `id-indonesian.json` | Bahasa Indonesia | Indonesian | 599 / 599 |
+| `it` | `it-italian.json` | Italiano | Italian | 599 / 599 |
+| `pl` | `pl-polish.json` | Polski | Polish | 599 / 599 |
+| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | Portuguese (Brazil) | 599 / 599 |
+| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | Portuguese (Portugal) | 599 / 599 |
+| `ru` | `ru-russian.json` | Русский | Russian | 599 / 599 |
+| `sq` | `sq-albanian.json` | Shqip | Albanian | 599 / 599 |
+| `tr` | `tr-turkish.json` | Türkçe | Turkish | 599 / 599 |
+| `uk` | `uk-ukrainian.json` | Українська | Ukrainian | 599 / 599 |
+| `vi` | `vi-vietnamese.json` | Tiếng Việt | Vietnamese | 599 / 599 |
 
 ## Adding or changing a language
 

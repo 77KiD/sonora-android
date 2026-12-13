@@ -183,7 +183,7 @@
     <string name="soloist_started">Reproduciendo en Soloist en el ordenador.</string>
     <string name="soloist_refused">Spotify se negó a iniciar Soloist. Requiere Spotify Premium.</string>
     <string name="soloist_failed">No se pudo iniciar Soloist en el ordenador.</string>
-    <string name="soloist_phone">Soloist en este teléfono (experimental)</string>
+    <string name="soloist_phone">Ejecutar Soloist en este dispositivo (función experimental)</string>
     <string name="soloist_phone_detail">Ejecuta el reproductor Soloist de Spotify dentro de Sonora, para que este teléfono reproduzca Spotify con calidad completa sin que la app de Spotify se encargue de la reproducción. Requiere Spotify Premium y una clave de API de Soloist del panel para desarrolladores de Spotify. Experimental: puede que no funcione en todos los teléfonos.</string>
     <string name="soloist_phone_key_hint">Clave de API de Soloist</string>
     <string name="soloist_phone_get_key">Obtener una clave de API</string>
@@ -209,6 +209,13 @@
     <string name="soloist_phone_failed">Soloist: %1$s</string>
     <string name="soloist_phone_notification">Soloist se está ejecutando en este teléfono</string>
     <string name="soloist_phone_playing">Reproduciendo en el Soloist de este teléfono.</string>
+    <string name="soloist_phone_warning_title">Advertencia: función experimental</string>
+    <string name="soloist_phone_warning">Spotify creó Soloist para ordenadores con Linux, no para Android. Sonora lo ejecuta en este dispositivo con un entorno propio, así que:\n\n• Puede que no se inicie, que se detenga mientras reproduce o que deje de funcionar tras una actualización de Soloist, Android o Sonora.\n• Mientras se ejecuta mantiene el Wi-Fi activo, lo que gasta más batería.\n• Spotify detiene cada versión de Soloist 90 días después de crearla. Hay que descargarla de nuevo antes; Sonora te avisa 5, 3 y 1 día antes.\n• Soloist es un programa de Spotify: usarlo implica aceptar los términos de Spotify, y requiere Spotify Premium y tu propia clave de API de Soloist.\n\nSe ha probado en pocos dispositivos. Úsalo bajo tu propio criterio.</string>
+    <string name="soloist_phone_warning_accept">Lo entiendo, continuar</string>
+    <string name="soloist_phone_warning_short">⚠ Función experimental: puede ser inestable, y cada versión de Soloist se detiene a los 90 días. Toca para leer la advertencia.</string>
+    <string name="soloist_phone_expiry_channel">Avisos de caducidad de Soloist</string>
+    <string name="soloist_phone_expiry_title">Soloist caduca pronto. Días restantes: %1$d</string>
+    <string name="soloist_phone_expiry_text">Después, Spotify detendrá la versión de Soloist de este dispositivo (%1$s) y no reproducirá nada hasta que se descargue de nuevo. Toca para descargarla de nuevo.</string>
     <string name="go_album">Ir al álbum</string>
     <string name="go_artist">Ir al artista</string>
     <string name="catalog_none">No se encontró nada en el servicio ni en tu biblioteca</string>

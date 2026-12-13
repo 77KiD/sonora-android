@@ -105,6 +105,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         selectSource(source);account.attach(this);account.restore();
         registerUpdates();
         handleIntent(getIntent());
+        // A reminder of the Soloist build's last days that is due, and the alarm for the next: here too, as the phone
+        // forgets alarms. With Sonora's notifications turned off it is shown on the screen instead.
+        io.execute(()->{String due=SoloistReminder.opened(this);if(due!=null)main.post(()->{if(alive)Toast.makeText(this,due,Toast.LENGTH_LONG).show();});});
         restoreYouTube();
         checkUpdate(false);
         if(landscape)systemBars(false);
@@ -2174,8 +2177,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Spotify's Soloist player run on this phone (Soloist.java): its API key, its download, and starting it. Experimental. */
     private void soloistPhone(){
         if(!Soloist.supported(this)){toast(R.string.soloist_phone_unsupported);return;}
+        // What may go wrong is read and agreed to once, before anything of Soloist is set up; it stays a tap away after.
+        if(!getSharedPreferences("soloist",0).getBoolean("warned",false)){soloistWarning(()->{getSharedPreferences("soloist",0).edit().putBoolean("warned",true).apply();soloistPhone();});return;}
         LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
         TextView status=text("",14,TEXT);status.setLineSpacing(0,1.25f);status.setPadding(dp(4),dp(4),dp(4),dp(10));form.addView(status);
+        TextView warning=text(getString(R.string.soloist_phone_warning_short),12,TEXT);warning.setTypeface(warning.getTypeface(),android.graphics.Typeface.BOLD);warning.setLineSpacing(0,1.25f);warning.setPadding(dp(4),0,dp(4),dp(8));
+        warning.setOnClickListener(v->soloistWarning(null));form.addView(warning);
         TextView about=text(getString(R.string.soloist_phone_detail),12,MUTED);about.setLineSpacing(0,1.25f);about.setPadding(dp(4),0,dp(4),dp(8));form.addView(about);
         EditText key=field(R.string.soloist_phone_key_hint,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         key.setText(Soloist.key(this));form.addView(key);
@@ -2215,6 +2222,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         show.run();
         if(Soloist.installed(this))io.execute(()->{version[0]=Soloist.version(this);main.post(show);});
         fetch.setOnClickListener(v->{
+            // The reminders of the build's last days are notifications.
+            requestNotificationPermission();
             downloading.set(true);cancelled.set(false);status.setText(getString(R.string.soloist_phone_downloading,""));show.run();
             io.execute(()->{
                 String failed=null;
@@ -2229,8 +2238,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             String typed=key.getText().toString().trim();
             if(typed.isEmpty()){toast(R.string.soloist_phone_need_key);return;}
             try{Soloist.saveKey(this,typed);}catch(Exception e){Toast.makeText(this,getString(R.string.soloist_phone_failed,String.valueOf(e.getMessage())),Toast.LENGTH_LONG).show();return;}
+            requestNotificationPermission();
             SoloistService.start(this);status.setText(R.string.soloist_phone_state_starting);
         });
+    }
+    /** What running Soloist on a phone may cost and where it may fail. With `agreed`, it is asked before going on;
+     *  without, it is only read again. */
+    private void soloistWarning(Runnable agreed){
+        android.app.AlertDialog.Builder asked=dialog().setTitle(R.string.soloist_phone_warning_title).setMessage(R.string.soloist_phone_warning);
+        if(agreed==null)asked.setPositiveButton(R.string.close,null);
+        else asked.setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.soloist_phone_warning_accept,(d,w)->agreed.run());
+        asked.show();
     }
     /** The Client ID of the app the user registered with Spotify, and what that registration has to hold. */
     private void spotifyClient(){
@@ -4378,7 +4396,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;if(!syncedLately("spotify"))syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
-    private void handleIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
+    private void handleIntent(Intent intent){
+        // The reminder of a Soloist build's last days opens where it is downloaded again: once, not at every turn of the phone.
+        if(intent!=null&&SoloistReminder.OPEN.equals(intent.getAction())){intent.setAction(Intent.ACTION_MAIN);soloistPhone();return;}
+        handleOtherIntent(intent);
+    }
+    private void handleOtherIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
     @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);Scrobbler.retry(this);awaitDesktop();askLocalMusic();clearMissingSoon();if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */

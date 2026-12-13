@@ -183,7 +183,7 @@
     <string name="soloist_started">パソコンの Soloist で再生しています。</string>
     <string name="soloist_refused">Spotify が Soloist での再生を拒否しました。Spotify Premium が必要です。</string>
     <string name="soloist_failed">パソコンの Soloist で再生を開始できませんでした。</string>
-    <string name="soloist_phone">この端末の Soloist（試験運用）</string>
+    <string name="soloist_phone">このデバイスで Soloist を実行（試験的な機能）</string>
     <string name="soloist_phone_detail">Spotify 純正の Soloist プレーヤーを Sonora の中で動かし、Spotify アプリに再生させずに、この端末で Spotify をフル音質で再生します。Spotify Premium と、Spotify の開発者ダッシュボードで取得した Soloist API キーが必要です。試験運用のため、端末によっては動作しないことがあります。</string>
     <string name="soloist_phone_key_hint">Soloist API キー</string>
     <string name="soloist_phone_get_key">API キーを取得</string>
@@ -209,6 +209,13 @@
     <string name="soloist_phone_failed">Soloist：%1$s</string>
     <string name="soloist_phone_notification">Soloist がこの端末で動作中です</string>
     <string name="soloist_phone_playing">この端末の Soloist で再生しています。</string>
+    <string name="soloist_phone_warning_title">警告：試験的な機能</string>
+    <string name="soloist_phone_warning">Soloist は Spotify が Linux パソコン向けに作ったプレーヤーで、Android 向けではありません。Sonora は独自の実行環境を使ってこのデバイスで動かしているため：\n\n• 起動しない、再生中に止まる、Soloist・Android・Sonora の更新後に動かなくなる、といったことがあります。\n• 実行中は Wi-Fi をスリープさせないため、バッテリーの消費が増えます。\n• Spotify は Soloist の各ビルドを作成から 90 日後に停止します。それまでに再ダウンロードが必要です。Sonora は期限の 5 日前、3 日前、1 日前にお知らせします。\n• Soloist は Spotify のプログラムです。使用すると Spotify の規約に同意したことになり、Spotify Premium とご自身の Soloist API キーが必要です。\n\n動作を確認したデバイスはわずかです。ご自身の判断でお使いください。</string>
+    <string name="soloist_phone_warning_accept">理解しました。続ける</string>
+    <string name="soloist_phone_warning_short">⚠ 試験的な機能：不安定な場合があり、Soloist の各ビルドは 90 日後に停止します。タップして警告を読む。</string>
+    <string name="soloist_phone_expiry_channel">Soloist の期限のお知らせ</string>
+    <string name="soloist_phone_expiry_title">Soloist の期限が近づいています：残り %1$d 日</string>
+    <string name="soloist_phone_expiry_text">その後、Spotify はこのデバイスの Soloist（%1$s）を停止し、再ダウンロードするまで再生できなくなります。タップして再ダウンロード。</string>
     <string name="go_album">アルバムへ移動</string>
     <string name="go_artist">アーティストへ移動</string>
     <string name="catalog_none">サービスにもライブラリにも見つかりませんでした</string>
