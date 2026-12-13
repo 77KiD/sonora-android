@@ -7,7 +7,7 @@
 - 失敗的項目在「備註」寫下看到什麼；在 Soloist 設定按**複製記錄**，把記錄一起附上。
 - 前一步失敗時，依賴它的後續項目先不用測。
 
-測試版本：**soloist20**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整、背景自動關閉與 Android Auto 修正。
+測試版本：**soloist21**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整、背景自動關閉、Android Auto 修正，以及 Spotify 不再和其他服務同時播放。
 
 相關 PR：#33 App 內更新與 CI、#35 Soloist（測試通過前不合併進 main）、#36 安全性、#38 MainActivity 拆分（已合進 `claude/integration`）。
 
@@ -40,6 +40,7 @@
 | [ ] | 14i | 記憶體不足時釋放 | — | 暫停後開很多大型 App 或遊戲，再回 Sonora：可正常繼續播放（封面重新載入、YouTube 從原位置重新載入） | | |
 | [ ] | 14j | Android Auto：Spotify App 不再搶走播放 | #35 | 連上 Android Auto，在 Sonora 播 Spotify 歌曲：由 Soloist 出聲，車機畫面維持 Sonora，不會切到 Spotify。Soloist 已停止時再點歌，等十幾秒後仍由 Soloist 播放 | | |
 | [ ] | 14k | Android Auto：停車暫停 15 分鐘以上 | #35 | 在車上暫停超過 15 分鐘再播，Soloist 應未被停止，馬上出聲。記錄裡找 `kept running in the car` | | |
+| [ ] | 14l | Spotify 不和其他服務同時播放 | #35 | 播一首 Spotify 歌，再點 YouTube Music 的歌：Spotify 停止，只聽到 YouTube。佇列裡 Spotify 歌後面接 YouTube 歌、自動換歌時也一樣。Soloist 與 Spotify App 兩種情況都要測 | | |
 
 ## 二、Soloist 播放
 
