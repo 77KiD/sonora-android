@@ -141,6 +141,21 @@ def unpack(cache: Path, sysroot: Path):
 pending = []
 
 
+# glibc starts threads with clone3 and goes back to clone when the kernel says clone3 is missing. Android's filter may
+# block clone3, and glibc makes that call with every signal held, so the filter's SIGSYS cannot be answered by
+# preload.c and stops the process instead. The one clone3 call in libc is turned into that "missing" answer here.
+SVC = (0xD4000001).to_bytes(4, "little")             # svc #0
+CLONE3 = (0xD2803668).to_bytes(4, "little")          # mov x8, #435
+ENOSYS = (0x928004A0).to_bytes(4, "little")          # mov x0, #-38
+
+
+def without_clone3(libc: bytes) -> bytes:
+    at = libc.find(CLONE3)
+    if at < 0 or libc.find(CLONE3, at + 4) >= 0 or libc[at + 4:at + 8] != SVC:
+        sys.exit("libc.so.6: the clone3 call is not where it is expected")
+    return libc[:at + 4] + ENOSYS + libc[at + 8:]
+
+
 def clang(ndk: Path) -> Path:
     found = glob.glob(str(ndk / "toolchains" / "llvm" / "prebuilt" / "*" / "bin" / "clang*"))
     for name in ("clang", "clang.exe"):
@@ -189,7 +204,10 @@ def main():
         source = lib / name
         if not source.exists():
             sys.exit(f"{name} is missing from the packages")
-        shutil.copyfile(source, out / shipped)
+        data = source.read_bytes()
+        if name == "libc.so.6":
+            data = without_clone3(data)
+        (out / shipped).write_bytes(data)
     compiler = clang(Path(args.ndk))
     build(compiler, sysroot, ROOT / "native" / "soloist" / "pulse.c", out / "libsoloist_pulse.so", "libpulse.so.0")
     build(compiler, sysroot, ROOT / "native" / "soloist" / "preload.c", out / "libsoloist_preload.so",
