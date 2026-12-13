@@ -1,0 +1,72 @@
+# A test APK for every pull request: Sonora Preview, which installs beside the real app without touching it.
+# It is found under the run's Artifacts. Run by hand from the Actions tab to build any branch.
+name: Build pull request
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # The version is counted from the commits.
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - name: Check the language packs
+        run: python3 scripts/language-packs.py check
+
+      # With the release key among the repository's secrets, every test build is signed with it and installs
+      # over the one before. Without it, as for a pull request from a fork, each build has a key of its own.
+      - name: Signing key
+        env:
+          RELEASE_KEYSTORE: ${{ secrets.SIGNING_RELEASE_KEYSTORE }}
+          OLD_DEBUG_KEYSTORE: ${{ secrets.SIGNING_OLD_DEBUG_KEYSTORE }}
+          LINEAGE: ${{ secrets.SIGNING_LINEAGE }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE" ]; then
+            mkdir -p "$RUNNER_TEMP/signing"
+            echo "$RELEASE_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/sonora-release.jks"
+            echo "$OLD_DEBUG_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/old-debug.keystore"
+            echo "$LINEAGE" | base64 --decode > "$RUNNER_TEMP/signing/lineage.bin"
+          fi
+
+      - name: Build
+        env:
+          SONORA_SIGNING: ${{ runner.temp }}/signing
+          SONORA_SIGN_PASS: ${{ secrets.SIGNING_PASSWORD }}
+        run: ./build.sh --preview
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonora-preview
+          path: Sonora-Preview-*.apk
+          if-no-files-found: error

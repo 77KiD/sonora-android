@@ -1,0 +1,123 @@
+# Builds the release APK, signs it with Sonora's own key and publishes it where the app looks for updates.
+# Run by hand from the Actions tab: "stable" is a release every phone is offered, "preview" a version for
+# testing that only phones with Settings → Updates → Preview versions turned on are offered.
+#
+# It needs these repository secrets (scripts/ci-secrets.ps1 sets the first four from %USERPROFILE%\.sonora-signing):
+#   SIGNING_RELEASE_KEYSTORE, SIGNING_OLD_DEBUG_KEYSTORE, SIGNING_LINEAGE   the key files, in base64
+#   SIGNING_PASSWORD                                                       the release key's password
+#   PUBLISH_TOKEN   a token that may write to the public repository releases are published in
+# Without PUBLISH_TOKEN the signed APK is only kept under the run's Artifacts.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Who is offered it
+        type: choice
+        options:
+          - stable
+          - preview
+        default: stable
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Where the app looks for updates (Updates.java).
+  PUBLISHED: 77KiD/sonora-android-languages
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # The version is counted from the commits, and what is new is read from them.
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - name: Check the language packs
+        run: python3 scripts/language-packs.py check
+
+      - name: Signing key
+        env:
+          RELEASE_KEYSTORE: ${{ secrets.SIGNING_RELEASE_KEYSTORE }}
+          OLD_DEBUG_KEYSTORE: ${{ secrets.SIGNING_OLD_DEBUG_KEYSTORE }}
+          LINEAGE: ${{ secrets.SIGNING_LINEAGE }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$OLD_DEBUG_KEYSTORE" ] || [ -z "$LINEAGE" ]; then
+            echo "::error::The signing secrets are not set. Run scripts/ci-secrets.ps1 once, on the computer that holds the release key."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/signing"
+          echo "$RELEASE_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/sonora-release.jks"
+          echo "$OLD_DEBUG_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/old-debug.keystore"
+          echo "$LINEAGE" | base64 --decode > "$RUNNER_TEMP/signing/lineage.bin"
+
+      - name: Build
+        env:
+          SONORA_SIGNING: ${{ runner.temp }}/signing
+          SONORA_SIGN_PASS: ${{ secrets.SIGNING_PASSWORD }}
+        run: ./build.sh --release
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonora-release
+          path: Sonora-Personal-*-release.apk
+          if-no-files-found: error
+
+      - name: Whether it can be published
+        id: publish
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        run: |
+          if [ -n "$PUBLISH_TOKEN" ]; then
+            echo "able=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::PUBLISH_TOKEN is not set: the APK is under Artifacts and no phone is offered it."
+          fi
+
+      - name: Checkout where releases are published
+        if: steps.publish.outputs.able == 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.PUBLISHED }}
+          token: ${{ secrets.PUBLISH_TOKEN }}
+          path: published
+
+      - name: Publish
+        if: steps.publish.outputs.able == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          git -C published config user.name "github-actions[bot]"
+          git -C published config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The checkout of the public repository sits inside this one, and must not count as a change here.
+          echo "/published/" >> .git/info/exclude
+          if [ "$CHANNEL" = preview ]; then
+            python3 scripts/publish-release.py published --preview --push
+          else
+            python3 scripts/publish-release.py published --push
+          fi
