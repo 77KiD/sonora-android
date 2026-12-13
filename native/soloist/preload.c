@@ -150,7 +150,8 @@ EXPORT int getaddrinfo(const char *node, const char *service, const struct addri
     numeric_hints.ai_flags = (numeric_hints.ai_flags | AI_NUMERICHOST) & ~(AI_CANONNAME | AI_ADDRCONFIG);
     struct addrinfo *first = NULL, **tail = &first;
     int status = EAI_NONAME;
-    for (char *line = strtok(answer, "\n"); line; line = strtok(NULL, "\n")) {
+    char *rest = NULL; /* strtok keeps one place for every thread, and Soloist asks on several */
+    for (char *line = strtok_r(answer, "\n", &rest); line; line = strtok_r(NULL, "\n", &rest)) {
         struct addrinfo *found = NULL;
         int result = real(line, service, &numeric_hints, &found);
         if (result) { if (status == EAI_NONAME) status = result; continue; }
@@ -209,7 +210,8 @@ EXPORT int getifaddrs(struct ifaddrs **list) {
         return real ? real(list) : -1;
     }
     struct ifaddrs *first = NULL, **tail = &first;
-    for (char *line = strtok(answer, "\n"); line; line = strtok(NULL, "\n")) {
+    char *rest = NULL; /* strtok keeps one place for every thread, and Soloist asks on several */
+    for (char *line = strtok_r(answer, "\n", &rest); line; line = strtok_r(NULL, "\n", &rest)) {
         char name[IFNAMSIZ + 1], text[INET6_ADDRSTRLEN + 1];
         unsigned flags;
         int prefix;

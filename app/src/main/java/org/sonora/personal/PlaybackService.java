@@ -651,12 +651,14 @@ public final class PlaybackService extends Service {
         int token=++generation;
         android.util.Log.i("Sonora","play "+index+"/"+queue.size()+" "+queue.get(index).key()+" "+queue.get(index).title);
         dropAhead();releaseMedia();
-        Track was=current;boolean wasRemote=viaRemote||remoteAsking;
+        boolean wasRemote=viaRemote||remoteAsking;
         current=queue.get(index);position=0;duration=current.duration;playing=false;loading=true;upcoming=-1;queuedNext=-1;viaRemote=false;remoteAsking=false;readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+5000;
         long from=startAt;startAt=0;seekOnStart=from;
         // A Spotify song left for another service's is stopped where it plays, Soloist or the Spotify app: neither
         // hears of the change otherwise, and would go on under the new song.
-        if(was!=null&&was.source.equals("spotify")&&!current.source.equals("spotify")&&(wasRemote||SoloistRemote.chosen())){
+        // What played is told by where it played, not by the song before: a song picked, skipped to or started from
+        // the widget is already the current one by the time this runs.
+        if(!current.source.equals("spotify")&&(wasRemote||SoloistBridge.sounding())){
             Soloist.timed("player: leaves Spotify for a "+current.source+" song, Spotify is paused");
             android.util.Log.i("Sonora","spotify paused for a "+current.source+" song");
             SpotifyRemote.pause();
@@ -720,7 +722,7 @@ public final class PlaybackService extends Service {
         // that has since stopped, as it does with every update of Sonora, is started again for the song and given
         // the seconds it needs to bring its sign-in back.
         boolean starting=Soloist.running()&&Soloist.state()!=Soloist.State.RUNNING&&Soloist.age()<10000;
-        if(!SoloistRemote.chosen()&&SoloistService.wanted(this)&&(starting||Soloist.startable(this))){
+        if(!SoloistRemote.chosen()&&SoloistService.wanted(this)&&(starting||Soloist.startable(this)&&!Soloist.expired())){
             if(!Soloist.running())try{android.util.Log.i("Sonora","soloist started for a song");SoloistService.again(this);launchedAt=SystemClock.elapsedRealtime();}catch(RuntimeException e){android.util.Log.w("Sonora","soloist not started: "+e);}
             awaitSoloist(id,title,token,at,SystemClock.elapsedRealtime());return;
         }
