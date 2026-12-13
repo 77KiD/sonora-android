@@ -210,7 +210,7 @@
     <string name="soloist_phone_notification">Soloist 正在这部手机上运行</string>
     <string name="soloist_phone_playing">正在由这部手机的 Soloist 播放。</string>
     <string name="soloist_phone_warning_title">警告：实验性功能</string>
-    <string name="soloist_phone_warning">Soloist 是 Spotify 为 Linux 电脑制作的播放程序，并不是为 Android 设计的。Sonora 用自带的运行环境让它在此设备上运行，因此：\n\n• 可能无法启动、播放到一半停止，或在 Soloist、Android 或 Sonora 更新后失效。\n• 运行期间会让 Wi-Fi 保持唤醒，比平时更耗电。\n• Spotify 会在每个 Soloist 版本构建 90 天后停用它，必须在那之前重新下载；Sonora 会在到期前 5、3、1 天提醒您。\n• Soloist 是 Spotify 的程序：使用它即表示接受 Spotify 的条款，并且需要 Spotify Premium 和您自己的 Soloist API 密钥。\n\n这项功能只在少数设备上试过，请自行评估后再使用。</string>
+    <string name="soloist_phone_warning">Soloist 是 Spotify 为 Linux 电脑制作的播放程序，并不是为 Android 设计的。Sonora 用自带的运行环境让它在此设备上运行，因此：\n\n• 可能无法启动、播放到一半停止，或在 Soloist、Android 或 Sonora 更新后失效。\n• 运行期间会让 Wi-Fi 保持唤醒，比平时更耗电。\n• Spotify 会在每个 Soloist 版本构建 90 天后停用它，必须在那之前重新下载；Sonora 会在到期前 5、3、1 天提醒你。\n• Soloist 是 Spotify 的程序：使用它即表示接受 Spotify 的条款，并且需要 Spotify Premium 和你自己的 Soloist API 密钥。\n\n这项功能只在少数设备上试过，请自行评估后再使用。</string>
     <string name="soloist_phone_warning_accept">我了解，继续</string>
     <string name="soloist_phone_warning_short">⚠ 实验性功能：可能不稳定，而且每个 Soloist 版本 90 天后会停用。点此阅读警告。</string>
     <string name="soloist_phone_expiry_channel">Soloist 到期提醒</string>
