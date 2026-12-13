@@ -23,7 +23,7 @@ import java.util.List;
 final class SpotifyWeb {
     static final String REDIRECT="sonora://spotify-callback";
     private static final String AUTHORIZE="https://accounts.spotify.com/authorize",TOKEN="https://accounts.spotify.com/api/token",API="https://api.spotify.com/v1";
-    private static final String SCOPES="user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-read-recently-played user-top-read user-read-playback-state user-modify-playback-state";
+    private static final String SCOPES="user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-read-recently-played user-top-read user-read-playback-state user-modify-playback-state streaming";
     // Kept apart from the encrypted sign in, which clears its own file whole when it is dropped.
     private static final String PREFS="spotify_client",CLIENT="client_id";
     private static final Object RENEWING=new Object();
@@ -46,6 +46,32 @@ final class SpotifyWeb {
     static synchronized void forget(Context context){new SecureStore(context,"spotify_web").clear();grant=null;read=true;}
     static boolean ready(Context context){return enabled(context)&&grant(context)!=null;}
     static String name(Context context){JSONObject g=grant(context);return g==null?"":g.optString("name");}
+    /** Whether the sign-in was given with the "streaming" scope, which signing this phone's Soloist in needs: one
+     *  from before Sonora asked for it was not. */
+    static boolean streams(Context context){JSONObject g=grant(context);return g!=null&&(" "+g.optString("scope")+" ").contains(" streaming ");}
+    /** The account's id, which is the name a Connect device is signed in under. */
+    static String userId(Context context)throws Exception{
+        String id=get(context,"/me").optString("id");
+        if(id.isEmpty())throw new java.io.IOException("Spotify did not say whose account this is");
+        return id;
+    }
+    /**
+     * Trades the account's sign-in for a code, good once, that signs the Connect device behind `audience` in as this
+     * account. Spotify binds the code to the device's own challenge and key, so only that device can use it.
+     */
+    static String pairingCode(Context context,String audience,String challenge,String jkt)throws Exception{
+        String form="grant_type="+enc("urn:ietf:params:oauth:grant-type:token-exchange")+"&subject_token="+enc(token(context,null))
+            +"&subject_token_type="+enc("urn:ietf:params:oauth:token-type:access_token")+"&requested_token_type="+enc("urn:spotify:params:oauth:authorization_code")
+            +"&client_id="+enc(clientId(context))+"&resource="+enc("urn:spotify:resources:connect")+"&scope=streaming&audience="+enc(audience)
+            +"&code_challenge="+enc(challenge)+"&code_challenge_method=S256&dpop_jkt="+enc(jkt);
+        Object[] answer=exchange(TOKEN,form,null);JSONObject got=json(answer);
+        String code=got.optString("access_token");
+        if((int)answer[0]>=400||code.isEmpty()){
+            String said=got.optString("error")+(got.optString("error_description").isEmpty()?"":": "+got.optString("error_description"));
+            throw new java.io.IOException("Spotify issued no code (HTTP "+answer[0]+(said.isEmpty()?"":", "+said)+")");
+        }
+        return code;
+    }
 
     private static String enc(String text)throws Exception{return URLEncoder.encode(text,"UTF-8");}
     private static String random(int bytes){byte[] b=new byte[bytes];new java.security.SecureRandom().nextBytes(b);return android.util.Base64.encodeToString(b,android.util.Base64.URL_SAFE|android.util.Base64.NO_PADDING|android.util.Base64.NO_WRAP);}
@@ -65,7 +91,7 @@ final class SpotifyWeb {
         Object[] answer=exchange(TOKEN,"grant_type=authorization_code&code="+enc(code)+"&redirect_uri="+enc(REDIRECT)+"&client_id="+enc(clientId(context))+"&code_verifier="+enc(proof),null);
         JSONObject token=json(answer);
         if((int)answer[0]>=400||token.optString("access_token").isEmpty()||token.optString("refresh_token").isEmpty())throw new java.io.IOException((int)answer[0]>=500?"HTTP "+answer[0]:"rejected");
-        keep(context,new JSONObject().put("access",token.getString("access_token")).put("refresh",token.getString("refresh_token")).put("expires",System.currentTimeMillis()+token.optLong("expires_in",3600)*1000).put("name",""));
+        keep(context,new JSONObject().put("access",token.getString("access_token")).put("refresh",token.getString("refresh_token")).put("expires",System.currentTimeMillis()+token.optLong("expires_in",3600)*1000).put("name","").put("scope",token.optString("scope")));
         try{JSONObject me=get(context,"/me");String shown=me.isNull("display_name")?"":me.optString("display_name");if(shown.isEmpty())shown=me.optString("id");
             keep(context,new JSONObject(grant(context).toString()).put("name",shown));}catch(Exception unnamed){}
     }
@@ -127,7 +153,7 @@ final class SpotifyWeb {
                 if(code==401&&refused==null){refused=token;continue;}
                 // What was asked and how it was answered, without the ids in it, so a change that did not take can be told from one that did.
                 int mark=path.indexOf('?');android.util.Log.i("Sonora","spotify "+method+" "+(mark<0?path:path.substring(0,mark)).replaceAll("[A-Za-z0-9]{22}","*")+" "+code);
-                if(code>=400)throw new java.io.IOException(code==401||code==403?"rejected":"HTTP "+code);
+                if(code>=400)throw new Refused(code==401||code==403?"rejected":"HTTP "+code,code);
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream();
                 try(InputStream stream=connection.getInputStream()){byte[] buffer=new byte[8192];int n;while(stream!=null&&(n=stream.read(buffer))!=-1&&bytes.size()<1<<20)bytes.write(buffer,0,n);}
                 String text=bytes.toString("UTF-8").trim();
@@ -135,6 +161,10 @@ final class SpotifyWeb {
             }finally{connection.disconnect();}
         }
     }
+    /** A change Spotify answered with an error, with the HTTP status it gave, for a caller that tells them apart. */
+    static final class Refused extends java.io.IOException{final int code;Refused(String message,int code){super(message);this.code=code;}}
+    /** The HTTP status Spotify refused a change with, or 0 when it was not answered at all. */
+    static int status(Exception e){return e instanceof Refused?((Refused)e).code:0;}
     /** Saves a song to the account's Liked Songs, or takes it out. */
     static void saved(Context context,String uri,boolean on)throws Exception{
         String id=uri.startsWith("spotify:track:")?uri.substring(14):uri;if(!id.matches("[A-Za-z0-9]{22}"))return;
@@ -207,6 +237,38 @@ final class SpotifyWeb {
     static void transfer(Context context,String device)throws Exception{
         send(context,"PUT","/me/player",new JSONObject().put("device_ids",new JSONArray().put(device)).put("play",true));
     }
+    /** The name desktop Sonora gives the Soloist player it runs on the computer, as Spotify lists it. */
+    static final String SOLOIST="Sonora Soloist";
+    /** How many songs are sent with one start, so the call stays within the list Spotify takes at once. */
+    static final int PLAY_LIMIT=50;
+    /** Whether a device Spotify lists is the Soloist player of desktop Sonora. */
+    static boolean soloist(JSONObject device){return device!=null&&device.optString("name").trim().toLowerCase(java.util.Locale.ROOT).startsWith(SOLOIST.toLowerCase(java.util.Locale.ROOT));}
+    /** The Soloist player among these devices, or null: Spotify leaves out a player whose session dropped. */
+    static JSONObject soloist(JSONArray devices){
+        for(int i=0;devices!=null&&i<devices.length();i++){JSONObject device=devices.optJSONObject(i);if(soloist(device)&&!device.optString("id").isEmpty())return device;}
+        return null;
+    }
+    /** A Spotify song's uri as the Web API takes it, or null for a song of another service. */
+    static String uri(Track track){
+        if(track==null||!track.source.equals("spotify"))return null;
+        String id=track.id.startsWith("spotify:track:")?track.id.substring(14):track.id;return id.matches("[A-Za-z0-9]{22}")?"spotify:track:"+id:null;
+    }
+    /**
+     * Starts these songs on a device, the one at `offset` first and `positionMs` into it, in place of what the account
+     * played. Unlike transfer it needs nothing playing anywhere, so it can wake a device that sits idle, as long as
+     * Spotify lists it. Only the first PLAY_LIMIT songs are sent.
+     */
+    static void play(Context context,String device,List<String> uris,int offset,long positionMs)throws Exception{
+        JSONArray songs=new JSONArray();for(String uri:uris){if(songs.length()>=PLAY_LIMIT)break;songs.put(uri);}
+        JSONObject body=new JSONObject().put("uris",songs).put("offset",new JSONObject().put("position",Math.max(0,Math.min(offset,songs.length()-1)))).put("position_ms",Math.max(0,positionMs));
+        send(context,"PUT","/me/player/play?device_id="+enc(device),body);
+    }
+    // What a Spotify app's own buttons do to a device the account plays on.
+    static void pause(Context context,String device)throws Exception{send(context,"PUT","/me/player/pause?device_id="+enc(device),null);}
+    static void resume(Context context,String device)throws Exception{send(context,"PUT","/me/player/play?device_id="+enc(device),null);}
+    static void seek(Context context,String device,long positionMs)throws Exception{send(context,"PUT","/me/player/seek?position_ms="+Math.max(0,positionMs)+"&device_id="+enc(device),null);}
+    /** Puts a song after the one playing on a device. */
+    static void queue(Context context,String device,String uri)throws Exception{send(context,"POST","/me/player/queue?uri="+enc(uri)+"&device_id="+enc(device),null);}
     static void volume(Context context,String device,int percent)throws Exception{
         send(context,"PUT","/me/player/volume?volume_percent="+Math.max(0,Math.min(100,percent))+"&device_id="+enc(device),null);
     }

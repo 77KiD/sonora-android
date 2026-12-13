@@ -125,7 +125,7 @@ App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，�
 2. 手機和電腦連上同一個網路（同一個 Wi-Fi，或電腦連手機的熱點）。手機版 Sonora 開啟時會自動找到電腦並詢問要不要連動；也可以從「串流服務」頁的「電腦連動」卡片開始。
 3. 輸入配對碼。手機找不到電腦時，位址可以手動填；電腦版的同一個設定頁會顯示位址，在終端機執行 `sonora link` 也會印出位址（配對碼只在它第一次產生時印出）。配對碼輸錯 5 次會鎖 1 分鐘。配對碼不會在網路上傳送，兩邊之後說的每一句都經過加密（見[安全說明](SECURITY.zh-TW.md)第 6 項）；手機版與電腦版額外功能要一起更新，只更新一邊時手機會顯示電腦上的版本不相容。
 
-**播放裝置**按鈕在播放器的愛心旁（全螢幕播放器在下方按鈕列的右側），把手機和已配對的電腦列在一起，各自顯示正在播什麼，正在出聲的那台會打勾。選另一台，歌就移過去，從同一個時間點接著播（電腦版的裝置選單也有「推到手機播放」）；手機上正在播的 Spotify 歌曲也能這樣轉到電腦。Google Cast 與「電腦連動」選單排在裝置下方。
+**播放裝置**按鈕在播放器的愛心旁（全螢幕播放器在下方按鈕列的右側），把手機和已配對的電腦列在一起，各自顯示正在播什麼，正在出聲的那台會打勾。選另一台，歌就移過去，從同一個時間點接著播（電腦版的裝置選單也有「推到手機播放」）；手機上正在播的 Spotify 歌曲也能這樣轉到電腦。手機正在播 Spotify 歌曲、且已用自己的 Client ID 登入時，選單還會多一項「電腦上的 Soloist」：Soloist 是電腦版 Sonora 以「Sonora Soloist」為名執行的 Spotify 播放程式，選它會透過 Web API 讓 Soloist 從同一個時間點播放手機這首歌，以及佇列中接在後面的最多 49 首 Spotify 歌曲，再暫停手機，聲音改由電腦發出。Spotify 帳號動作裡的「Spotify Connect 裝置」清單會把 Soloist 排在最前面，點它也是同樣做法，並可調整音量。這需要 Spotify Premium，且電腦上的 Sonora 已開啟並啟用 Soloist；Spotify 是否允許手機喚起閒置中的 Soloist 尚未確認，被拒絕時手機會提示並繼續播放。Google Cast 與「電腦連動」選單排在裝置下方。
 
 **播放同步**讓兩邊保持一致（手機上的 Sonora 開著時）：電腦在播、手機沒出聲時，手機的播放器會顯示電腦那首歌、進度和歌詞（含羅馬拼音），播放、上下首、進度條、收藏、隨機與循環也都改成控制電腦。一邊開始播放，另一邊就會暫停，所以只有一台出聲。電腦暫停後，手機仍顯示它的歌，按播放就由電腦接著播。
 
@@ -173,7 +173,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 
 ## 建置
 
-需要 Java 17、Android SDK 36、NDK、Rust stable 與 ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄）。
+需要 Java 17、Android SDK 36、NDK、Rust stable 與 ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄）。建置 ARM64 時也會執行 `scripts/soloist-runtime.py`，需要 Python，並會下載 Ubuntu 的 glibc 給手機上的 Soloist 使用（Python 3.14 以前且沒有 zstd 程式時，需先 `pip install zstandard`）。
 
 ```powershell
 .\build.ps1 -Release
