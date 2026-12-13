@@ -7,7 +7,7 @@
 - 失敗的項目在「備註」寫下看到什麼；在 Soloist 設定按**複製記錄**，把記錄一起附上。
 - 前一步失敗時，依賴它的後續項目先不用測。
 
-測試版本：soloist17 不含 MainActivity 拆分（#38）。統一測試時要用從 `claude/integration` 重新建置的測試版，才會包含全部修改。
+測試版本：**soloist18**（0.13.6，從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）與省電調整。soloist17 不含這兩項。
 
 相關 PR：#33 App 內更新與 CI、#35 Soloist（測試通過前不合併進 main）、#36 安全性、#38 MainActivity 拆分（已合進 `claude/integration`）。
 
@@ -29,6 +29,11 @@
 | [ ] | 12 | 電腦連動 | #36 | 先在電腦上從 `claude/security-hardening` 執行 `desktop-extras\install.ps1` 重建電腦版。已配對的手機不必重新配對，仍能看到電腦正在播什麼、互相推送。配對碼只在產生時顯示；按「Make a new code」會解除原本手機的配對 | | |
 | [ ] | 13 | App 內更新 | #33 | 有新版時 App 提示更新，下載安裝正常 | | |
 | [ ] | 14 | MainActivity 拆分後各設定畫面 | #38 | Soloist 設定、主題、手機本機音樂、伺服器登入、Scrobble 設定、電腦配對與接手播放都能正常開啟和操作 | | |
+| [ ] | 14a | 省電：暫停時的反應 | #35 | 暫停後 Sonora 不再每 50 毫秒回報、改為每 20 秒才詢問 Soloist 狀態。播放、暫停、切歌的反應要和以前一樣快；暫停時從別的裝置操作，Sonora 畫面最多約 20 秒後更新 | | |
+| [ ] | 14b | 省電：關螢幕後 Wi-Fi 鎖放開 | #35 | 暫停後立刻關螢幕，等 1 分鐘再開。記錄裡要有 `Wi-Fi is no longer held awake` | | |
+| [ ] | 14c | 省電：休眠中的閒置停止 | #35 | 暫停後關螢幕 20 分鐘再開，Soloist 應已停止；再點 Spotify 歌曲，Soloist 會重新啟動並出聲 | | |
+| [ ] | 14d | 省電：登入後不接收群播 | #35 | 記錄裡登入後要有 `multicast is no longer let in`；Spotify App 的裝置清單裡仍看得到「Sonora Phone Soloist」 | | |
+| [ ] | 14e | 整體耗電比較 | — | 同樣播 1 小時（含暫停 20 分鐘），比較 soloist17 與 soloist18 在「設定 → 電池」裡 Sonora 的用量 | | |
 
 ## 二、Soloist 播放
 
