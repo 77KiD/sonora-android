@@ -1,0 +1,709 @@
+From 2ae7d1c804cf17dcc4aee06592da26a3f4dfa473 Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 11:54:39 +0000
+Subject: [PATCH 9/9] feat(link): keep the code's verifier, not the code
+
+The pairing code lay in clear in the data folder, where anything that reads the
+user's files could take it and pair a phone of its own. SRP asks only the
+verifier of the computer, so only that is kept now, in link.verifier. The code
+is shown when it is made, for as long as that run of Sonora lasts, and the
+settings can make a new one, which lets go of phones that proved the old one.
+
+A code an earlier version kept is turned into its verifier as Sonora starts and
+the code file is removed, so phones that are paired stay paired. Nothing
+changes in what a phone sends or reads.
+---
+ assets/i18n/en-US/settings.ftl             |   4 +-
+ assets/i18n/zh-TW/settings.ftl             |   4 +-
+ crates/sonora/src/link.rs                  |  65 ++++--
+ crates/sonora/src/link/sealed.rs           |  83 +++++--
+ crates/state/src/phone.rs                  | 252 ++++++++++++++++++---
+ crates/views/src/chrome/sessions_button.rs |   4 +-
+ crates/views/src/screens/settings/phone.rs |  28 ++-
+ 7 files changed, 362 insertions(+), 78 deletions(-)
+
+diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
+index 21ab44c..d5dad19 100644
+--- a/assets/i18n/en-US/settings.ftl
++++ b/assets/i18n/en-US/settings.ftl
+@@ -478,8 +478,10 @@ settings-sessions-official = Use the official Sonora Sessions server
+ settings-sessions-server-hint = wss://sessions.example.com
+ settings-group-phone = Phone
+ settings-phone-code = Pairing code
+-settings-phone-code-detail = Type this code into the Sonora phone app to let it control this computer and move playback between the two. Keep it to yourself.
++settings-phone-code-detail = Type this code into the Sonora phone app to let it control this computer and move playback between the two. Keep it to yourself. It is shown only until Sonora is closed and is not kept on this computer.
+ settings-phone-pair = Start pairing
++settings-phone-code-kept = Paired. The code is not kept here.
++settings-phone-renew = Make a new code
+ settings-phone-address = Address
+ settings-phone-address-detail = The phone finds this on its own when both are on the same network. Type it in if it does not.
+ settings-phone-no-network = Not on a network
+diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
+index 6bea929..a35f846 100644
+--- a/assets/i18n/zh-TW/settings.ftl
++++ b/assets/i18n/zh-TW/settings.ftl
+@@ -464,8 +464,10 @@ settings-sessions-official = 使用 Sonora 官方一起聽伺服器
+ settings-sessions-server-hint = wss://sessions.example.com
+ settings-group-phone = 手機連動
+ settings-phone-code = 配對碼
+-settings-phone-code-detail = 在手機版 Sonora 輸入這組配對碼，手機就能遙控這台電腦，並在兩邊之間接續播放。請不要給別人。
++settings-phone-code-detail = 在手機版 Sonora 輸入這組配對碼，手機就能遙控這台電腦，並在兩邊之間接續播放。請不要給別人。配對碼只顯示到 Sonora 關閉為止，不會保存在這台電腦上。
+ settings-phone-pair = 開始配對
++settings-phone-code-kept = 已配對。這台電腦不保存配對碼。
++settings-phone-renew = 產生新的配對碼
+ settings-phone-address = 位址
+ settings-phone-address-detail = 手機和電腦在同一個網路時會自動找到；找不到時再手動輸入。
+ settings-phone-no-network = 沒有連上網路
+diff --git a/crates/sonora/src/link.rs b/crates/sonora/src/link.rs
+index b5e0160..b906fd1 100644
+--- a/crates/sonora/src/link.rs
++++ b/crates/sonora/src/link.rs
+@@ -1,8 +1,9 @@
+ //! Lets the listener's phone reach this Sonora over the local network. It speaks the same
+-//! one-line commands the command line sends, behind a code only the two of them know, and
+-//! stays shut until `sonora link` has made that code. The code is never sent: a connection
+-//! opens with the two proving to one another that they hold it, and every line after that is
+-//! sealed, see [`sealed`].
++//! one-line commands the command line sends, behind a code only the phone holds, and stays
++//! shut until `sonora link` or the settings have made that code. The code is never sent and
++//! not kept here: this Sonora keeps its verifier, a connection opens with the two proving to
++//! one another that the one holds the code and the other the verifier, and every line after
++//! that is sealed, see [`sealed`].
+ 
+ mod sealed;
+ 
+@@ -58,12 +59,19 @@ static DOOR: Mutex<Door> = Mutex::new(Door {
+ });
+ 
+ /// `sonora link`: prints what the phone is to be told, making the code on the first call.
++/// The code is printed only then: it is not kept, so a later call cannot say it again.
+ pub fn show() -> ExitCode {
+-    let Some(code) = state::phone::code_or_new() else {
+-        eprintln!("sonora: cannot keep the link code");
+-        return ExitCode::FAILURE;
+-    };
+-    println!("code: {code}");
++    state::phone::derive_with(sealed::verifier);
++    match state::phone::code_or_new() {
++        Some(code) => println!("code: {code}"),
++        None if state::phone::paired() => {
++            println!("code: not kept on this computer; Settings, Phone makes a new one");
++        }
++        None => {
++            eprintln!("sonora: cannot keep the link code");
++            return ExitCode::FAILURE;
++        }
++    }
+     if let Some(address) = state::phone::address() {
+         println!("address: {address}");
+     }
+@@ -73,16 +81,16 @@ pub fn show() -> ExitCode {
+ 
+ /// Waits for a code to exist, then answers phones for as long as Sonora runs.
+ pub fn start(commands: UnboundedSender<Asked>) {
++    // Before anything asks for a code: the settings page makes one with this too.
++    state::phone::derive_with(sealed::verifier);
+     thread::spawn(move || {
+-        let code = loop {
++        // A code file an earlier version left is turned into its verifier here, as Sonora starts.
++        while state::phone::verifier().is_none() {
+             if commands.is_closed() {
+                 return;
+             }
+-            match state::phone::code() {
+-                Some(code) => break code,
+-                None => thread::sleep(Duration::from_secs(5)),
+-            }
+-        };
++            thread::sleep(Duration::from_secs(5));
++        }
+         let listener = match TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)) {
+             Ok(listener) => listener,
+             Err(error) => {
+@@ -99,8 +107,13 @@ pub fn start(commands: UnboundedSender<Asked>) {
+             let Ok(connection) = connection else {
+                 continue;
+             };
+-            let (code, commands) = (code.clone(), commands.clone());
+-            thread::spawn(move || serve(&connection, &code, &commands));
++            // Read for each phone, so a code made anew in the settings counts from the next one.
++            let made = state::phone::made();
++            let Some(verifier) = state::phone::verifier() else {
++                continue;
++            };
++            let commands = commands.clone();
++            thread::spawn(move || serve(&connection, &verifier, made, &commands));
+         }
+     });
+ }
+@@ -158,7 +171,9 @@ fn judged(right: bool) {
+ }
+ 
+ /// Answers one phone: the greeting first, then one command as the instance socket takes it.
+-fn serve(connection: &TcpStream, code: &str, commands: &UnboundedSender<Asked>) {
++/// `made` is which code the verifier is of, see [`phone::made`]: a phone that stays connected
++/// is let go once another code has been made.
++fn serve(connection: &TcpStream, verifier: &[u8], made: u64, commands: &UnboundedSender<Asked>) {
+     connection.set_read_timeout(Some(PATIENCE)).ok();
+     connection.set_nodelay(true).ok();
+     let mut reader = BufReader::new(connection);
+@@ -176,7 +191,7 @@ fn serve(connection: &TcpStream, code: &str, commands: &UnboundedSender<Asked>)
+         (&*connection).write_all(b"version\n").ok();
+         return;
+     };
+-    let Some((answer, mut sealed)) = sealed::greet(code, offered) else {
++    let Some((answer, mut sealed)) = sealed::greet(verifier, offered) else {
+         return;
+     };
+     if (&*connection)
+@@ -200,10 +215,10 @@ fn serve(connection: &TcpStream, code: &str, commands: &UnboundedSender<Asked>)
+         return;
+     };
+     if let Some(wants) = Wants::read(&line) {
+-        return wait(connection, sealed, wants, commands);
++        return wait(connection, sealed, wants, made, commands);
+     }
+     let reply = match wire::receive::<Request>(&mut line.as_bytes()) {
+-        Ok(Request::Watch(watch)) => return follow(connection, sealed, watch, commands),
++        Ok(Request::Watch(watch)) => return follow(connection, sealed, watch, made, commands),
+         Ok(request) => {
+             let (reply, answered) = oneshot::channel();
+             if commands.send(Asked::Once(request, reply)).is_err() {
+@@ -315,6 +330,7 @@ fn wait(
+     connection: &TcpStream,
+     mut sealed: Sealed,
+     wants: Wants,
++    made: u64,
+     commands: &UnboundedSender<Asked>,
+ ) {
+     let _waiting = phone::Waiting::begin();
+@@ -344,6 +360,10 @@ fn wait(
+     let mut spoke = Instant::now();
+     loop {
+         let now = phone::wait_past(seen, wants.favorites, patience);
++        // Another code was made: this phone proved the old one.
++        if phone::made() != made {
++            return;
++        }
+         if let Some(replies) = &mut playing {
+             loop {
+                 match replies.try_recv() {
+@@ -395,6 +415,7 @@ fn follow(
+     connection: &TcpStream,
+     mut sealed: Sealed,
+     watch: Watch,
++    made: u64,
+     commands: &UnboundedSender<Asked>,
+ ) {
+     let (sink, mut replies) = mpsc::unbounded_channel();
+@@ -402,7 +423,7 @@ fn follow(
+         return;
+     }
+     while let Some(reply) = replies.blocking_recv() {
+-        if !answer_with(connection, &mut sealed, &reply) {
++        if phone::made() != made || !answer_with(connection, &mut sealed, &reply) {
+             return;
+         }
+     }
+diff --git a/crates/sonora/src/link/sealed.rs b/crates/sonora/src/link/sealed.rs
+index 3852870..e114548 100644
+--- a/crates/sonora/src/link/sealed.rs
++++ b/crates/sonora/src/link/sealed.rs
+@@ -1,11 +1,12 @@
+ //! How a phone and this Sonora talk without the code ever being sent, and without anyone else
+ //! on the network reading or changing what they say.
+ //!
+-//! Both know the code. They prove it to one another with SRP-6a (RFC 5054, its 2048-bit group,
+-//! SHA-256): the phone sends `A`, this Sonora answers `B`, and each works out the same secret
+-//! only when its code is the other's. Someone who listens learns nothing of the code, and
+-//! someone who takes one side's place gets to try one code a connection, which is what the
+-//! door in `link.rs` counts.
++//! The phone knows the code. This Sonora keeps only the code's verifier, a number the code
++//! cannot be read back from short of trying every code. They prove to one another with SRP-6a
++//! (RFC 5054, its 2048-bit group, SHA-256) that the one holds the code and the other its
++//! verifier: the phone sends `A`, this Sonora answers `B`, and each works out the same secret
++//! only then. Someone who listens learns nothing of the code, and someone who takes the
++//! phone's place gets to try one code a connection, which is what the door in `link.rs` counts.
+ //!
+ //! From the secret come two AES-256-GCM keys, one a direction. Every line after the greeting
+ //! is sealed with its direction's key and a counter, and sent as base64: a line that was
+@@ -30,8 +31,9 @@ AF874E7303CE53299CCC041C7BC308D82A5698F3A8D0C38271AE35F8E9DBFBB6\
+ 94B5C803D89F7AE435DE236D525F54759B65E372FCD68EF20FA7111F9E4AFF73";
+ /// How many bytes a number of the group is written in.
+ const WIDTH: usize = 256;
+-/// Mixed into the code, the same on the phone. It keeps nothing secret: the code is not
+-/// stored as a verifier anywhere.
++/// Mixed into the code, the same on the phone and for every Sonora. It keeps nothing secret,
++/// so the same code has the same verifier everywhere: what guards a verifier that was read
++/// off this computer is only how many codes there are to try.
+ const SALT: &[u8] = b"sonora-link";
+ const NAME: &[u8] = b"sonora:";
+ /// What each direction's key is named by.
+@@ -131,11 +133,29 @@ impl Sealed {
+     }
+ }
+ 
+-/// Answers a phone's greeting. `offered` is its `A` in base64. Gives the line to answer with,
+-/// this Sonora's `B`, and the connection as it is from then on. `None` when what was offered is
+-/// no number a phone would send.
+-pub fn greet(code: &str, offered: &str) -> Option<(String, Sealed)> {
++/// What this Sonora keeps of a code: `v` of SRP-6a, as its `WIDTH` bytes. A phone that holds
++/// the code can be told from one that does not with it, and the code is not in it.
++pub fn verifier(code: &str) -> Option<Vec<u8>> {
+     let modulus = group();
++    if modulus == BigUint::ZERO {
++        return None;
++    }
++    Some(padded(&BigUint::from(2u8).modpow(&private(code), &modulus)))
++}
++
++/// Answers a phone's greeting. `verifier` is what [`verifier`] made of the code and `offered`
++/// is the phone's `A` in base64. Gives the line to answer with, this Sonora's `B`, and the
++/// connection as it is from then on. `None` when what was offered is no number a phone would
++/// send, or the verifier is none that was made here.
++pub fn greet(verifier: &[u8], offered: &str) -> Option<(String, Sealed)> {
++    let modulus = group();
++    if verifier.len() != WIDTH {
++        return None;
++    }
++    let verifier = BigUint::from_bytes_be(verifier);
++    if verifier == BigUint::ZERO || verifier >= modulus {
++        return None;
++    }
+     let theirs = STANDARD.decode(offered.trim()).ok()?;
+     if theirs.len() != WIDTH {
+         return None;
+@@ -146,7 +166,6 @@ pub fn greet(code: &str, offered: &str) -> Option<(String, Sealed)> {
+         return None;
+     }
+     let generator = BigUint::from(2u8);
+-    let verifier = generator.modpow(&private(code), &modulus);
+     let own = random()?;
+     let ours = (multiplier(&modulus) * &verifier + generator.modpow(&own, &modulus)) % &modulus;
+     let scrambler = BigUint::from_bytes_be(&hashed(&[&padded(&theirs), &padded(&ours)]));
+@@ -209,7 +228,7 @@ mod tests {
+ 
+     fn met(computer: &str, phone: &str) -> (Sealed, Sealed) {
+         let (offered, greeting) = phone::greeting().unwrap();
+-        let (answer, there) = greet(computer, &offered).unwrap();
++        let (answer, there) = greet(&verifier(computer).unwrap(), &offered).unwrap();
+         (greeting.answered(phone, &answer).unwrap(), there)
+     }
+ 
+@@ -272,16 +291,46 @@ mod tests {
+ 
+     #[test]
+     fn a_greeting_that_gives_the_secret_away_is_refused() {
++        let kept = verifier("ABCD2345").unwrap();
+         let zero = STANDARD.encode(vec![0u8; WIDTH]);
+-        assert!(greet("ABCD2345", &zero).is_none());
++        assert!(greet(&kept, &zero).is_none());
+         let whole = STANDARD.encode(padded(&group()));
+-        assert!(greet("ABCD2345", &whole).is_none());
+-        assert!(greet("ABCD2345", "").is_none());
+-        assert!(greet("ABCD2345", "ABCD2345").is_none());
++        assert!(greet(&kept, &whole).is_none());
++        assert!(greet(&kept, "").is_none());
++        assert!(greet(&kept, "ABCD2345").is_none());
+         let (_, greeting) = phone::greeting().unwrap();
+         assert!(greeting.answered("ABCD2345", &zero).is_none());
+     }
+ 
++    #[test]
++    fn the_verifier_holds_no_code_and_is_the_code_s_own() {
++        let kept = verifier("ABCD2345").unwrap();
++        assert_eq!(kept.len(), WIDTH);
++        assert_eq!(kept, verifier("ABCD2345").unwrap());
++        assert_ne!(kept, verifier("ABCD2346").unwrap());
++        // As worked out apart from this code, and what the phone app's tests hold its side to.
++        let print: String = hashed(&[&kept])
++            .iter()
++            .map(|byte| format!("{byte:02x}"))
++            .collect();
++        assert_eq!(
++            print,
++            "7ca96ad4933f4e65e144d07dcc8272818755ada0fccc486545a5323e8ae1b39b"
++        );
++        assert!(!kept.windows(8).any(|window| window == b"ABCD2345"));
++        assert!(!STANDARD.encode(&kept).contains("ABCD2345"));
++    }
++
++    #[test]
++    fn a_verifier_that_was_not_made_here_answers_no_phone() {
++        let (offered, _) = phone::greeting().unwrap();
++        assert!(greet(&[], &offered).is_none());
++        assert!(greet(b"ABCD2345", &offered).is_none());
++        assert!(greet(&vec![0u8; WIDTH], &offered).is_none());
++        assert!(greet(&padded(&group()), &offered).is_none());
++        assert!(greet(&vec![0xffu8; WIDTH], &offered).is_none());
++    }
++
+     #[test]
+     fn two_connections_share_no_key() {
+         let (mut phone, _) = met("ABCD2345", "ABCD2345");
+diff --git a/crates/state/src/phone.rs b/crates/state/src/phone.rs
+index ec806f3..76c0019 100644
+--- a/crates/state/src/phone.rs
++++ b/crates/state/src/phone.rs
+@@ -1,56 +1,156 @@
+-//! What the Sonora phone app is told to reach this computer: a code only the two of them
+-//! know, kept in the data folder, and the address this computer has on the local network.
++//! What the Sonora phone app is told to reach this computer: a code only the phone keeps, and
++//! the address this computer has on the local network.
++//!
++//! The code is shown once, when it is made, and is not kept: the data folder holds its
++//! verifier, which tells a phone that has the code from one that has not and from which the
++//! code cannot be read back short of trying every code. Whoever reads the folder can so not
++//! pair a phone of their own with what they find there.
+ 
+ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+-use std::path::PathBuf;
+-use std::sync::atomic::{AtomicUsize, Ordering};
+-use std::sync::{Condvar, Mutex, MutexGuard};
++use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
++use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+ use std::time::Duration;
+ 
++use base64::Engine as _;
++use base64::engine::general_purpose::STANDARD;
++
+ /// The port phones are answered on.
+ pub const PORT: u16 = 47855;
+ /// Letters and digits that are not mistaken for one another when read off a screen.
+ const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+ const LENGTH: usize = 8;
++/// The file an earlier version kept the code itself in.
++const CODE_FILE: &str = "link.code";
++const VERIFIER_FILE: &str = "link.verifier";
++/// How many bytes a verifier is.
++const VERIFIER: usize = 256;
++
++/// Makes a code's verifier. The link, which does the proving, gives it at start.
++pub type Derive = fn(&str) -> Option<Vec<u8>>;
+ 
+-/// The code once it has been read, so a page that shows it does not read the file each frame.
+-static KEPT: Mutex<Option<String>> = Mutex::new(None);
++static DERIVE: OnceLock<Derive> = OnceLock::new();
++/// The verifier once it has been read, so a page that asks does not read the file each frame.
++static KEPT: Mutex<Option<Vec<u8>>> = Mutex::new(None);
++/// The code made in this run of Sonora, for the page that shows it. It is nowhere else.
++static FRESH: Mutex<Option<String>> = Mutex::new(None);
++/// How many codes have been made in this run: a phone that proved an earlier one is let go.
++static MADE: AtomicU64 = AtomicU64::new(0);
+ 
+-fn file() -> PathBuf {
++fn folder() -> PathBuf {
+     dirs::data_local_dir()
+         .unwrap_or_else(std::env::temp_dir)
+         .join("sonora")
+-        .join("link.code")
+ }
+ 
+-/// The code phones pair with, or `None` while none has been made.
+-pub fn code() -> Option<String> {
+-    let mut kept = KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++fn locked<T>(kept: &'static Mutex<T>) -> MutexGuard<'static, T> {
++    kept.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
++}
++
++/// Says how a code's verifier is made. Called once, before a code is asked for.
++pub fn derive_with(derive: Derive) {
++    let _ = DERIVE.set(derive);
++}
++
++/// The verifier in `folder`, or `None` when there is none or the file holds something else.
++fn read(folder: &Path) -> Option<Vec<u8>> {
++    let text = std::fs::read_to_string(folder.join(VERIFIER_FILE)).ok()?;
++    let verifier = STANDARD.decode(text.trim()).ok()?;
++    (verifier.len() == VERIFIER).then_some(verifier)
++}
++
++/// Keeps `verifier` in `folder`. The file is whole or not there: it is written beside its
++/// place and moved into it.
++fn write(folder: &Path, verifier: &[u8]) -> Option<()> {
++    std::fs::create_dir_all(folder).ok()?;
++    let part = folder.join(format!("{VERIFIER_FILE}.part"));
++    std::fs::write(&part, STANDARD.encode(verifier)).ok()?;
++    if std::fs::rename(&part, folder.join(VERIFIER_FILE)).is_err() {
++        let _ = std::fs::remove_file(&part);
++        return None;
++    }
++    Some(())
++}
++
++/// The verifier kept in `folder`. A code an earlier version left there in clear is turned into
++/// its verifier and the code file removed, so the phones paired with it stay paired. The code
++/// file goes only after the verifier is kept; one that could not be removed then is removed
++/// the next time.
++fn load(folder: &Path, derive: Option<Derive>) -> Option<Vec<u8>> {
++    let code = folder.join(CODE_FILE);
++    if let Some(verifier) = read(folder) {
++        let _ = std::fs::remove_file(code);
++        return Some(verifier);
++    }
++    let left = std::fs::read_to_string(&code).ok()?;
++    let left = left.trim();
++    if left.len() != LENGTH || !left.bytes().all(|letter| ALPHABET.contains(&letter)) {
++        return None;
++    }
++    let verifier = derive?(left).filter(|verifier| verifier.len() == VERIFIER)?;
++    write(folder, &verifier)?;
++    if let Err(error) = std::fs::remove_file(&code) {
++        log::warn!("link: the old code file could not be removed: {error}");
++    }
++    Some(verifier)
++}
++
++/// Makes a code and keeps its verifier in `folder`, in place of any there was.
++fn make(folder: &Path, derive: Option<Derive>) -> Option<(String, Vec<u8>)> {
++    let mut random = [0u8; LENGTH];
++    getrandom::fill(&mut random).ok()?;
++    let code: String = random
++        .iter()
++        .map(|byte| ALPHABET[usize::from(byte & 31)] as char)
++        .collect();
++    let verifier = derive?(&code).filter(|verifier| verifier.len() == VERIFIER)?;
++    write(folder, &verifier)?;
++    let _ = std::fs::remove_file(folder.join(CODE_FILE));
++    Some((code, verifier))
++}
++
++/// What is kept of the code phones pair with, or `None` while none has been made.
++pub fn verifier() -> Option<Vec<u8>> {
++    let mut kept = locked(&KEPT);
+     if kept.is_none() {
+-        let read = std::fs::read_to_string(file()).ok()?;
+-        let read = read.trim();
+-        if read.len() != LENGTH || !read.bytes().all(|letter| ALPHABET.contains(&letter)) {
+-            return None;
+-        }
+-        *kept = Some(read.to_owned());
++        *kept = load(&folder(), DERIVE.get().copied());
+     }
+     kept.clone()
+ }
+ 
+-/// The code phones pair with, made now when there is none yet.
++/// Whether a code has been made, so phones are answered.
++pub fn paired() -> bool {
++    verifier().is_some()
++}
++
++/// The code, while this run of Sonora is the one that made it: it is shown until Sonora closes
++/// and cannot be shown again after.
++pub fn code() -> Option<String> {
++    locked(&FRESH).clone()
++}
++
++/// Which code phones are held to, counted from the start of this run.
++pub fn made() -> u64 {
++    MADE.load(Ordering::SeqCst)
++}
++
++/// The code made in this run, or one made now when none has ever been made. `None` when a code
++/// was made in an earlier run, as it is not kept, and when one cannot be kept.
+ pub fn code_or_new() -> Option<String> {
+-    code().or_else(|| {
+-        let mut random = [0u8; LENGTH];
+-        getrandom::fill(&mut random).ok()?;
+-        let made: String = random
+-            .iter()
+-            .map(|byte| ALPHABET[usize::from(byte & 31)] as char)
+-            .collect();
+-        let path = file();
+-        std::fs::create_dir_all(path.parent()?).ok()?;
+-        std::fs::write(path, &made).ok()?;
+-        code()
+-    })
++    if paired() {
++        return code();
++    }
++    renew()
++}
++
++/// Makes a new code in place of the one there was. Phones paired with the old one are no
++/// longer answered until they are given the new one.
++pub fn renew() -> Option<String> {
++    let (code, verifier) = make(&folder(), DERIVE.get().copied())?;
++    *locked(&KEPT) = Some(verifier);
++    *locked(&FRESH) = Some(code.clone());
++    MADE.fetch_add(1, Ordering::SeqCst);
++    Some(code)
+ }
+ 
+ /// The address this computer has on the network it reaches others through. Nothing is sent.
+@@ -95,7 +195,7 @@ impl Drop for Waiting {
+ }
+ 
+ fn news() -> MutexGuard<'static, News> {
+-    NEWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
++    locked(&NEWS)
+ }
+ 
+ /// Asks every waiting phone to go on with what plays here. `false` when no phone waits.
+@@ -130,3 +230,91 @@ pub fn wait_past(seen: News, favorites: bool, patience: Duration) -> News {
+         .unwrap_or_else(|poisoned| poisoned.into_inner());
+     *now
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// Stands in for the link's verifier: as long as one, and the code's own.
++    fn derive(code: &str) -> Option<Vec<u8>> {
++        let mut verifier = vec![0x5au8; VERIFIER];
++        for (at, letter) in code.bytes().enumerate() {
++            verifier[at * 7] ^= letter.rotate_left(3) ^ 0xa5;
++        }
++        Some(verifier)
++    }
++
++    fn holds(folder: &Path, text: &str) -> bool {
++        std::fs::read_dir(folder).unwrap().any(|entry| {
++            let body = std::fs::read(entry.unwrap().path()).unwrap();
++            body.windows(text.len())
++                .any(|window| window == text.as_bytes())
++        })
++    }
++
++    #[test]
++    fn a_code_that_is_made_is_not_kept() {
++        let folder = tempfile::tempdir().unwrap();
++        let (code, verifier) = make(folder.path(), Some(derive)).unwrap();
++        assert_eq!(code.len(), LENGTH);
++        assert!(code.bytes().all(|letter| ALPHABET.contains(&letter)));
++        assert_eq!(verifier, derive(&code).unwrap());
++        assert_eq!(load(folder.path(), Some(derive)), Some(verifier.clone()));
++        // read again without the link having said how verifiers are made, as the page might
++        assert_eq!(load(folder.path(), None), Some(verifier));
++        assert!(!holds(folder.path(), &code));
++        assert!(!folder.path().join(CODE_FILE).exists());
++        assert!(!folder.path().join(format!("{VERIFIER_FILE}.part")).exists());
++    }
++
++    #[test]
++    fn a_code_an_earlier_version_kept_becomes_its_verifier() {
++        let folder = tempfile::tempdir().unwrap();
++        std::fs::write(folder.path().join(CODE_FILE), "ABCD2345\n").unwrap();
++        // before the link has said how, nothing is touched
++        assert_eq!(load(folder.path(), None), None);
++        assert!(folder.path().join(CODE_FILE).exists());
++        let verifier = load(folder.path(), Some(derive)).unwrap();
++        assert_eq!(verifier, derive("ABCD2345").unwrap());
++        assert!(!folder.path().join(CODE_FILE).exists());
++        assert!(!holds(folder.path(), "ABCD2345"));
++        assert_eq!(load(folder.path(), Some(derive)), Some(verifier));
++    }
++
++    #[test]
++    fn a_code_file_left_beside_a_verifier_is_removed() {
++        let folder = tempfile::tempdir().unwrap();
++        let (_, verifier) = make(folder.path(), Some(derive)).unwrap();
++        std::fs::write(folder.path().join(CODE_FILE), "ABCD2345").unwrap();
++        assert_eq!(load(folder.path(), Some(derive)), Some(verifier));
++        assert!(!folder.path().join(CODE_FILE).exists());
++    }
++
++    #[test]
++    fn a_new_code_takes_the_old_one_s_place() {
++        let folder = tempfile::tempdir().unwrap();
++        let (first, kept) = make(folder.path(), Some(derive)).unwrap();
++        let (second, verifier) = make(folder.path(), Some(derive)).unwrap();
++        assert_ne!(first, second);
++        assert_ne!(kept, verifier);
++        assert_eq!(load(folder.path(), Some(derive)), Some(verifier));
++    }
++
++    #[test]
++    fn what_is_no_code_or_no_verifier_pairs_nothing() {
++        let folder = tempfile::tempdir().unwrap();
++        assert_eq!(load(folder.path(), Some(derive)), None);
++        for left in ["", "abcd2345", "ABCD234", "ABCD23450", "ABCD234O"] {
++            std::fs::write(folder.path().join(CODE_FILE), left).unwrap();
++            assert_eq!(load(folder.path(), Some(derive)), None, "{left}");
++            assert!(folder.path().join(CODE_FILE).exists());
++        }
++        std::fs::remove_file(folder.path().join(CODE_FILE)).unwrap();
++        for kept in ["", "ABCD2345", "not base64 !", &STANDARD.encode([1u8; 255])] {
++            std::fs::write(folder.path().join(VERIFIER_FILE), kept).unwrap();
++            assert_eq!(load(folder.path(), Some(derive)), None, "{kept}");
++        }
++        // and a code cannot be made before the link has said how its verifier is made
++        assert_eq!(make(folder.path(), None), None);
++    }
++}
+diff --git a/crates/views/src/chrome/sessions_button.rs b/crates/views/src/chrome/sessions_button.rs
+index 9c1811d..b568b81 100644
+--- a/crates/views/src/chrome/sessions_button.rs
++++ b/crates/views/src/chrome/sessions_button.rs
+@@ -251,7 +251,7 @@ impl Render for SessionsButton {
+         let state = self.devices.read(cx);
+         let connect = state.available();
+         let listening = self.listening.read(cx);
+-        if !connect && !listening.available(cx) && state::phone::code().is_none() {
++        if !connect && !listening.available(cx) && !state::phone::paired() {
+             return div().into_any_element();
+         }
+ 
+@@ -277,7 +277,7 @@ impl Render for SessionsButton {
+         items.extend(self.members_item(window, cx));
+         items.extend(self.session_items(cx));
+         // with a phone paired, what plays here can be sent on to it
+-        if state::phone::code().is_some() {
++        if state::phone::paired() {
+             items.push(MenuItem::separator("phone-separator"));
+             items.push(
+                 MenuItem::new("phone-push", t!("devices-phone-push"))
+diff --git a/crates/views/src/screens/settings/phone.rs b/crates/views/src/screens/settings/phone.rs
+index 39ca53c..ba93f82 100644
+--- a/crates/views/src/screens/settings/phone.rs
++++ b/crates/views/src/screens/settings/phone.rs
+@@ -9,18 +9,40 @@ use super::{Group, SettingsView, Slot};
+ 
+ impl SettingsView {
+     /// The phone group: the code and address the Sonora phone app is paired with. The address
+-    /// row stands only once there is a code, since no phone is answered before that.
++    /// row stands only once a code has been made, since no phone is answered before that.
+     pub(super) fn phone_groups(&self) -> Vec<Group> {
+         let mut slots = vec![Slot::PhoneCode];
+-        if phone::code().is_some() {
++        if phone::paired() {
+             slots.push(Slot::PhoneAddress);
+         }
+         vec![Group::new("settings-group-phone").rows(slots)]
+     }
+ 
+-    /// The pairing code with a button that copies it, or the button that makes one.
++    /// The pairing code with a button that copies it, for as long as this run of Sonora is the
++    /// one that made it; after that, as the code is not kept, that there is one and a button
++    /// that makes another; or the button that makes the first.
+     pub(super) fn phone_code_row(&self, cx: &mut Context<Self>) -> AnyElement {
++        let muted = cx.theme().muted_foreground;
+         let control = match phone::code() {
++            None if phone::paired() => div()
++                .flex()
++                .items_center()
++                .gap_3()
++                .child(
++                    Label::new(t!("settings-phone-code-kept"))
++                        .spoken("phone-code-kept")
++                        .text_color(muted),
++                )
++                .child(
++                    Button::new("phone-code-renew")
++                        .label(t!("settings-phone-renew"))
++                        .small()
++                        .outline()
++                        .on_click(cx.listener(|_, _, _, cx| {
++                            phone::renew();
++                            cx.notify();
++                        })),
++                ),
+             Some(code) => div()
+                 .flex()
+                 .items_center()
+-- 
+2.43.0
+

@@ -143,6 +143,8 @@ struct Authed {
     http: reqwest::Client,
     cookies: Arc<CookieStoreMutex>,
     file: Option<PathBuf>,
+    /// The key the file is encrypted under, for a host that asked for that.
+    seal: Option<[u8; SEAL_KEY]>,
 }
 
 impl YtMusic {
@@ -159,6 +161,7 @@ impl YtMusic {
                 http,
                 cookies: store,
                 file: None,
+                seal: None,
             }),
             ..Self::anonymous()
         }
@@ -216,10 +219,32 @@ impl YtMusic {
         let Some(authed) = self.authed.as_mut() else {
             return self;
         };
-        if let Some(loaded) = load(&path) {
+        if let Some((loaded, _)) = load(&path, None) {
             *authed.store() = loaded;
         }
         authed.file = Some(path);
+        self
+    }
+
+    /// As [`persist_cookies`](Self::persist_cookies), with the file encrypted under `key`
+    /// (AES-256-GCM), for a host that can guard a key better than it can guard a file. A file
+    /// an earlier version left in clear is read and at once replaced by an encrypted one; if
+    /// that write fails the clear file stays, to be replaced the next time. A file the key
+    /// does not open is not used and not touched.
+    pub fn persist_cookies_sealed(mut self, path: PathBuf, key: [u8; SEAL_KEY]) -> Self {
+        let Some(authed) = self.authed.as_mut() else {
+            return self;
+        };
+        let loaded = load(&path, Some(&key));
+        let clear = matches!(loaded, Some((_, false)));
+        if let Some((loaded, _)) = loaded {
+            *authed.store() = loaded;
+        }
+        authed.file = Some(path);
+        authed.seal = Some(key);
+        if clear {
+            authed.save();
+        }
         self
     }
 
@@ -793,6 +818,15 @@ impl Authed {
             log::warn!("ytmusic: cannot encode the cookies: {error}");
             return;
         }
+        if let Some(key) = &self.seal {
+            body = match seal(key, &body) {
+                Ok(sealed) => sealed,
+                Err(error) => {
+                    log::warn!("ytmusic: cannot encrypt the cookies: {error:#}");
+                    return;
+                }
+            };
+        }
         if let Err(error) = write_private(path, &body) {
             log::warn!("ytmusic: cannot save the cookies: {error:#}");
         }
@@ -840,15 +874,90 @@ fn origin() -> reqwest::Url {
     reqwest::Url::parse(COOKIE_ORIGIN).expect("a valid origin")
 }
 
-fn load(path: &Path) -> Option<CookieStore> {
-    let file = std::fs::File::open(path).ok()?;
-    match cookie_store::serde::json::load(std::io::BufReader::new(file)) {
-        Ok(store) => Some(store),
+/// The length of the key a cookie file is encrypted under.
+pub const SEAL_KEY: usize = 32;
+/// What an encrypted cookie file starts with. A clear one starts with JSON.
+const SEALED: &[u8] = b"ytmusic-sealed-1\n";
+const SEAL_NONCE: usize = 12;
+
+/// The cookies in `path`, and whether the file was encrypted. An encrypted file needs `key`.
+fn load(path: &Path, key: Option<&[u8; SEAL_KEY]>) -> Option<(CookieStore, bool)> {
+    let body = std::fs::read(path).ok()?;
+    let sealed = body.starts_with(SEALED);
+    let clear = if sealed {
+        let Some(key) = key else {
+            log::warn!("ytmusic: {} is encrypted and no key was given", path.display());
+            return None;
+        };
+        match unseal(key, &body) {
+            Ok(clear) => clear,
+            Err(error) => {
+                log::warn!("ytmusic: cannot decrypt {}: {error:#}", path.display());
+                return None;
+            }
+        }
+    } else {
+        body
+    };
+    match cookie_store::serde::json::load(clear.as_slice()) {
+        Ok(store) => Some((store, sealed)),
         Err(error) => {
             log::warn!("ytmusic: cannot read {}: {error}", path.display());
             None
         }
     }
+}
+
+/// `body` encrypted under `key`: the mark of an encrypted file, a nonce drawn for this one
+/// writing, then the ciphertext and its tag. The mark is authenticated with it.
+fn seal(key: &[u8; SEAL_KEY], body: &[u8]) -> Result<Vec<u8>> {
+    use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+    use ring::rand::{SecureRandom as _, SystemRandom};
+
+    let mut nonce = [0u8; SEAL_NONCE];
+    SystemRandom::new()
+        .fill(&mut nonce)
+        .map_err(|_| anyhow::anyhow!("no random numbers"))?;
+    let key = LessSafeKey::new(
+        UnboundKey::new(&AES_256_GCM, key).map_err(|_| anyhow::anyhow!("not a key"))?,
+    );
+    let mut sealed = body.to_vec();
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(nonce),
+        Aad::from(SEALED),
+        &mut sealed,
+    )
+    .map_err(|_| anyhow::anyhow!("cannot encrypt"))?;
+    let mut file = Vec::with_capacity(SEALED.len() + SEAL_NONCE + sealed.len());
+    file.extend_from_slice(SEALED);
+    file.extend_from_slice(&nonce);
+    file.extend_from_slice(&sealed);
+    Ok(file)
+}
+
+/// What [`seal`] encrypted, or an error for another key or a file that was changed.
+fn unseal(key: &[u8; SEAL_KEY], file: &[u8]) -> Result<Vec<u8>> {
+    use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+
+    let rest = file.strip_prefix(SEALED).context("not an encrypted file")?;
+    if rest.len() < SEAL_NONCE {
+        bail!("the file is cut short");
+    }
+    let (nonce, sealed) = rest.split_at(SEAL_NONCE);
+    let key = LessSafeKey::new(
+        UnboundKey::new(&AES_256_GCM, key).map_err(|_| anyhow::anyhow!("not a key"))?,
+    );
+    let mut sealed = sealed.to_vec();
+    let clear = key
+        .open_in_place(
+            Nonce::try_assume_unique_for_key(nonce).map_err(|_| anyhow::anyhow!("no nonce"))?,
+            Aad::from(SEALED),
+            &mut sealed,
+        )
+        .map_err(|_| anyhow::anyhow!("the key does not open it, or it was changed"))?
+        .len();
+    sealed.truncate(clear);
+    Ok(sealed)
 }
 
 /// Replaces `path` through a unique temporary file that is synced before the rename.
@@ -911,6 +1020,95 @@ mod tests {
         cookie_store::serde::json::save(&seed("SAPISID=abc; SID=def"), &mut body).unwrap();
         let store = cookie_store::serde::json::load(body.as_slice()).unwrap();
         assert_eq!(sapisid(&store), Some("abc".to_string()));
+    }
+
+    /// A file as [`YtMusic::persist_cookies`] leaves it, with these cookies.
+    fn clear_file(path: &Path, cookies: &str) {
+        let mut body = Vec::new();
+        cookie_store::serde::json::save(&seed(cookies), &mut body).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+
+    fn holds(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|window| window == needle)
+    }
+
+    #[test]
+    fn a_sealed_file_opens_only_with_its_key_and_unchanged() {
+        let (key, other) = ([7u8; SEAL_KEY], [8u8; SEAL_KEY]);
+        let sealed = seal(&key, b"the cookies").unwrap();
+        assert!(sealed.starts_with(SEALED));
+        assert!(!holds(&sealed, b"the cookies"));
+        assert_eq!(unseal(&key, &sealed).unwrap(), b"the cookies");
+        assert!(unseal(&other, &sealed).is_err());
+        let mut changed = sealed.clone();
+        *changed.last_mut().unwrap() ^= 1;
+        assert!(unseal(&key, &changed).is_err());
+        assert!(unseal(&key, &sealed[..SEALED.len() + 3]).is_err());
+        // Each writing draws its own nonce, so the same cookies never make the same file.
+        assert_ne!(seal(&key, b"the cookies").unwrap(), sealed);
+    }
+
+    #[test]
+    fn a_clear_file_is_read_and_replaced_by_a_sealed_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("youtube-0-.json");
+        clear_file(&path, "SAPISID=rotated-secret; SID=other-secret");
+        let key = [3u8; SEAL_KEY];
+        // The pasted cookies are older than the file's: the file's are the ones that count.
+        let api = YtMusic::with_cookies("SAPISID=pasted").persist_cookies_sealed(path.clone(), key);
+        let authed = api.authed.as_ref().unwrap();
+        assert_eq!(sapisid(&authed.store()), Some("rotated-secret".to_string()));
+        let file = std::fs::read(&path).unwrap();
+        assert!(file.starts_with(SEALED));
+        assert!(!holds(&file, b"rotated-secret") && !holds(&file, b"other-secret"));
+        // No clear copy is left beside it.
+        for entry in std::fs::read_dir(folder.path()).unwrap() {
+            let entry = entry.unwrap().path();
+            assert!(!holds(&std::fs::read(&entry).unwrap(), b"rotated-secret"), "{}", entry.display());
+        }
+        // The next start reads the sealed file, and what is saved afterwards stays sealed.
+        let again = YtMusic::with_cookies("SAPISID=pasted").persist_cookies_sealed(path.clone(), key);
+        let authed = again.authed.as_ref().unwrap();
+        assert_eq!(sapisid(&authed.store()), Some("rotated-secret".to_string()));
+        authed.save();
+        assert!(std::fs::read(&path).unwrap().starts_with(SEALED));
+        let (loaded, sealed) = load(&path, Some(&key)).unwrap();
+        assert!(sealed);
+        assert_eq!(sapisid(&loaded), Some("rotated-secret".to_string()));
+    }
+
+    #[test]
+    fn a_sealed_file_another_key_made_is_neither_used_nor_touched() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("youtube-0-.json");
+        clear_file(&path, "SAPISID=rotated-secret");
+        let _ = YtMusic::with_cookies("SAPISID=pasted").persist_cookies_sealed(path.clone(), [3u8; SEAL_KEY]);
+        let before = std::fs::read(&path).unwrap();
+        let api = YtMusic::with_cookies("SAPISID=pasted").persist_cookies_sealed(path.clone(), [4u8; SEAL_KEY]);
+        assert_eq!(sapisid(&api.authed.as_ref().unwrap().store()), Some("pasted".to_string()));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        // Nor does a client that was given no key read it as cookies.
+        let plain = YtMusic::with_cookies("SAPISID=pasted").persist_cookies(path.clone());
+        assert_eq!(sapisid(&plain.authed.as_ref().unwrap().store()), Some("pasted".to_string()));
+    }
+
+    #[test]
+    fn a_clear_file_that_cannot_be_replaced_is_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("youtube-0-.json");
+        clear_file(&path, "SAPISID=rotated-secret");
+        let before = std::fs::read(&path).unwrap();
+        // No file can be made beside it, so the sealed one cannot be written.
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+        let blocked = std::fs::write(folder.path().join("probe"), b"").is_err();
+        let api = YtMusic::with_cookies("SAPISID=pasted").persist_cookies_sealed(path.clone(), [3u8; SEAL_KEY]);
+        std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(sapisid(&api.authed.as_ref().unwrap().store()), Some("rotated-secret".to_string()));
+        if blocked {
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
     }
 
     #[test]

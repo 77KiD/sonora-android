@@ -92,7 +92,7 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 ## 其他功能
 
-背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞（Spotify 以外的歌曲取自 LRCLIB、酷狗、網易雲與 YouTube Music；日文、中文、韓文歌曲每行下方附羅馬拼音，和電腦版相同；簡體歌詞可轉成繁體字顯示）、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora [連動](#電腦連動)。
+背景播放、鎖定畫面與通知控制、桌面小工具、Android Auto、睡眠定時、佇列、隨機與循環、播放歷史、歌詞（取自 LRCLIB、lrc.red、酷狗、網易雲與 YouTube Music，可在「設定 → 歌詞 → 從其他服務查詢歌詞」逐一關閉，查到的歌詞會存在手機上，同一首歌不重複查詢；日文、中文、韓文歌曲每行下方附羅馬拼音，和電腦版相同；簡體歌詞可轉成繁體字顯示）、歌曲製作人員、10 段等化器、下一首預載、與電腦版 Sonora [連動](#電腦連動)。
 
 外觀可選跟隨系統、深色或淺色，也能使用電腦版的主題檔：App 內建幾款，其餘可從 [sonorahq.org/themes](https://sonorahq.org/themes) 的安裝連結加入。
 
@@ -118,12 +118,12 @@ App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，�
 
 **配對**
 
-1. 在電腦版開啟「設定 → 播放 → 手機連動」，記下配對碼（還沒有時先按「開始配對」）。Windows 防火牆詢問時，允許 Sonora 使用「私人網路」。
+1. 在電腦版開啟「設定 → 播放 → 手機連動」，按「開始配對」。配對碼只顯示到 Sonora 關閉為止，不會保存在電腦上；之後要再配對，按「產生新的配對碼」，原本配對的手機要改輸入新的。Windows 防火牆詢問時，允許 Sonora 使用「私人網路」。
 
    <img src="docs/screenshots/zh-TW/desktop-link-settings.webp" width="420" alt="電腦版設定的手機連動：配對碼與位址（圖中已遮住）">
 
 2. 手機和電腦連上同一個網路（同一個 Wi-Fi，或電腦連手機的熱點）。手機版 Sonora 開啟時會自動找到電腦並詢問要不要連動；也可以從「串流服務」頁的「電腦連動」卡片開始。
-3. 輸入配對碼。手機找不到電腦時，位址可以手動填；電腦版的同一個設定頁會顯示位址，在終端機執行 `sonora link` 也會印出位址和配對碼。配對碼輸錯 5 次會鎖 1 分鐘。
+3. 輸入配對碼。手機找不到電腦時，位址可以手動填；電腦版的同一個設定頁會顯示位址，在終端機執行 `sonora link` 也會印出位址（配對碼只在它第一次產生時印出）。配對碼輸錯 5 次會鎖 1 分鐘。配對碼不會在網路上傳送，兩邊之後說的每一句都經過加密（見[安全說明](SECURITY.zh-TW.md)第 6 項）；手機版與電腦版額外功能要一起更新，只更新一邊時手機會顯示電腦上的版本不相容。
 
 **播放裝置**按鈕在播放器的愛心旁（全螢幕播放器在下方按鈕列的右側），把手機和已配對的電腦列在一起，各自顯示正在播什麼，正在出聲的那台會打勾。選另一台，歌就移過去，從同一個時間點接著播（電腦版的裝置選單也有「推到手機播放」）；手機上正在播的 Spotify 歌曲也能這樣轉到電腦。手機正在播 Spotify 歌曲、且已用自己的 Client ID 登入時，選單還會多一項「電腦上的 Soloist」：Soloist 是電腦版 Sonora 以「Sonora Soloist」為名執行的 Spotify 播放程式，選它會透過 Web API 讓 Soloist 從同一個時間點播放手機這首歌，以及佇列中接在後面的最多 49 首 Spotify 歌曲，再暫停手機，聲音改由電腦發出。Spotify 帳號動作裡的「Spotify Connect 裝置」清單會把 Soloist 排在最前面，點它也是同樣做法，並可調整音量。這需要 Spotify Premium，且電腦上的 Sonora 已開啟並啟用 Soloist；Spotify 是否允許手機喚起閒置中的 Soloist 尚未確認，被拒絕時手機會提示並繼續播放。Google Cast 與「電腦連動」選單排在裝置下方。
 
@@ -161,13 +161,15 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 
 ## 安裝
 
+安裝前請先讀[安全說明](SECURITY.zh-TW.md)：裡面有簽章指紋的核對方法，以及在 App 內登入帳號的風險。
+
 把 `Sonora-Personal-<版本>-release.apk` 傳到手機後覆蓋安裝，不要先解除安裝，舊資料才會保留。之後的版本必須以同一把簽章金鑰簽署才能覆蓋。
 
 快速安裝[Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載
 
 ## 儲存
 
-各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 直接管理，放在 App 的 `noBackupFilesDir`，依賴 Android 私有目錄與裝置儲存保護。
+各服務的登入憑證以裝置綁定的 Android Keystore 金鑰（AES-GCM）加密保存。YouTube 的輪替 cookie 由 `ytmusic-rs` 存成 App `noBackupFilesDir` 裡的檔案；檔案以專屬金鑰加密（AES-256-GCM），金鑰和 Keystore 加密的登入資料放在一起。
 
 ## 建置
 

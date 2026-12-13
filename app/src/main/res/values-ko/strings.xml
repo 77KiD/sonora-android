@@ -604,4 +604,6 @@
     <string name="scrobble_not_connected">연결되지 않음</string>
     <string name="karaoke_lyrics">노래방 스타일 가사</string>
     <string name="karaoke_lyrics_detail">타이밍 정보가 있는 경우 가사를 단어별로 강조 표시합니다.</string>
+    <string name="lyric_catalogues">다른 서비스에서 가사 찾기</string>
+    <string name="lyric_catalogues_detail">LRCLIB, lrc.red, Kugou, NetEase, YouTube Music에서 가사를 찾습니다. 이 서비스들은 재생 중인 곡을 알게 됩니다. 끄면 가사는 곡의 파일, 내 서버 또는 YouTube에서만 가져옵니다.</string>
 </resources>
