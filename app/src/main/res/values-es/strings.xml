@@ -427,6 +427,7 @@
     <string name="server_sync">Volver a sincronizar la biblioteca</string>
     <string name="server_logout">Desconectar</string>
     <string name="signed_in">Sesión iniciada</string>
+    <string name="spotify_soloist_alone">Solo Soloist</string>
     <string name="sign_in">Iniciar sesión</string>
     <string name="sign_out_detail">Al cerrar sesión, las canciones y listas que este servicio sincronizó con Sonora se quitan del teléfono.</string>
     <string name="settings_general">General</string>

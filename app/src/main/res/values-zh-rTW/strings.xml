@@ -427,6 +427,7 @@
     <string name="server_sync">重新同步音樂庫</string>
     <string name="server_logout">中斷連線</string>
     <string name="signed_in">已登入</string>
+    <string name="spotify_soloist_alone">僅由 Soloist 播放</string>
     <string name="sign_in">登入</string>
     <string name="sign_out_detail">登出後，這個服務同步到 Sonora 的歌曲與播放清單會從手機移除。</string>
     <string name="settings_general">一般</string>
