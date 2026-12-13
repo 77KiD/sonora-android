@@ -71,6 +71,7 @@ soloist17 是整合測試版：除了 Soloist 分支，還含 App 內更新（PR
 | 省電：閒置停止改用系統鬧鐘 | soloist18 起，15 分鐘閒置停止改用系統鬧鐘計時，手機休眠時也會準時停止（以前休眠期間不計時）。關螢幕暫停 15 分鐘以上後開螢幕，Soloist 應已停止 |
 | 省電：登入後不再接收群播 | soloist18 起，只有在 Soloist 等待登入時才讓 Wi-Fi 接收群播（讓 Spotify App 在區域網路找到它）；登入後放開。記錄裡找 `multicast is`。若登入後 Spotify App 的裝置清單裡找不到「Sonora Phone Soloist」，請回報 |
 | Android Auto 不再被 Spotify App 搶走 | soloist20 起：(1) 為一首歌重新啟動 Soloist 時，最多等 15 秒讓它啟動（以前 3 秒就改交給 Spotify App）；(2) 在車上（Android Auto 連線中）不再把歌交給 Spotify App，Soloist 45 秒內沒就緒就讓這首歌失敗；(3) 在車上不做 15 分鐘閒置停止。記錄裡找 `Android Auto is connected`、`Soloist was not ready`、`kept running in the car` |
+| Spotify 不再和其他服務的歌同時播放 | soloist21 起：Spotify 歌曲之後接 YouTube Music 等其他服務的歌（手動點歌或自動下一首）時，Sonora 會暫停 Spotify（Soloist 或 Spotify App）；而且只要 Sonora 在播其他服務的歌，Soloist 的聲音一律靜音。記錄裡找 `leaves Spotify for a` 與 `held silent, Sonora plays another service's song` |
 
 ## 未驗證：登入與維護
 

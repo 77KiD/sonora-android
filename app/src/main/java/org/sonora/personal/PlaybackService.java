@@ -630,8 +630,16 @@ public final class PlaybackService extends Service {
         int token=++generation;
         android.util.Log.i("Sonora","play "+index+"/"+queue.size()+" "+queue.get(index).key()+" "+queue.get(index).title);
         dropAhead();releaseMedia();
+        Track was=current;boolean wasRemote=viaRemote||remoteAsking;
         current=queue.get(index);position=0;duration=current.duration;playing=false;loading=true;upcoming=-1;queuedNext=-1;viaRemote=false;remoteAsking=false;readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+5000;
         long from=startAt;startAt=0;seekOnStart=from;
+        // A Spotify song left for another service's is stopped where it plays, Soloist or the Spotify app: neither
+        // hears of the change otherwise, and would go on under the new song.
+        if(was!=null&&was.source.equals("spotify")&&!current.source.equals("spotify")&&(wasRemote||SoloistRemote.chosen())){
+            Soloist.timed("player: leaves Spotify for a "+current.source+" song, Spotify is paused");
+            android.util.Log.i("Sonora","spotify paused for a "+current.source+" song");
+            SpotifyRemote.pause();
+        }
         boolean youtube=current.source.equals("youtube");
         pagePlays=youtube&&(videoWanted()||current.key().equals(pageFor));
         // A YouTube song after another plays in the same player.
@@ -1309,6 +1317,7 @@ public final class PlaybackService extends Service {
         if(moved)sessionState=-1;
     }
     private void publish(int error){
+        SoloistBridge.block(current!=null&&!current.source.equals("spotify")&&(playing||loading));
         updateQueue();updateSession();
         String shown=(current==null?"":current.key()+"|"+current.title+"|"+current.artist)+"|"+(playing||loading);
         if(!shown.equals(notified)){notified=shown;Notification made=notification();getSystemService(NotificationManager.class).notify(NOTIFICATION,made);shows(made);}
@@ -1331,6 +1340,7 @@ public final class PlaybackService extends Service {
         Scrobbler.ended(this);savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);showsNone();
+        SoloistBridge.block(false);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
     }
     /** The session a car steers. The car's own service binds here, which keeps this one alive while it is. */
