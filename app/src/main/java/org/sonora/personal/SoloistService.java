@@ -139,6 +139,8 @@ public final class SoloistService extends Service implements Soloist.Listener {
     };
     private final Runnable idle=()->{
         if(SoloistBridge.sounding()||Soloist.state()!=Soloist.State.RUNNING||!idleStop(this)){idleWait(false);settle();return;}
+        // In the car Soloist stays: started again for a song, it would make the driver wait for it to sign in.
+        if(AutoService.inCar(this)){Soloist.note("silent a quarter of an hour, but kept running in the car");idleWait(false);settle();return;}
         // The silence is measured on the elapsed clock, which runs on while the phone sleeps: an alarm left from
         // earlier that comes too soon is set again for the time still left.
         long left=silentSince>0?silentSince+IDLE-SystemClock.elapsedRealtime():0;

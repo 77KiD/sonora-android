@@ -53,6 +53,29 @@ public final class AutoService extends MediaBrowserService {
         @Override public void onServiceDisconnected(ComponentName name){}
     };
     private boolean bound;
+    /** Whether Android Auto shows this app's library now: set when it connects, cleared when it lets go. Other
+     *  readers, such as the system's media controls, do not count. */
+    private static volatile boolean car;
+    private static volatile long carAskedAt;private static volatile int carState=-1;
+    /**
+     * Whether the phone is in the car now. Android Auto tells it through the provider that androidx's CarConnection
+     * reads (0 not connected, 1 a car's own system, 2 the phone's screen shown in the car); asked at most every five
+     * seconds. Where it does not answer, whether Android Auto has this app's library open stands in for it.
+     */
+    static boolean inCar(Context context){
+        Context app=context.getApplicationContext();
+        long now=SystemClock.elapsedRealtime();
+        if(app!=null&&now-carAskedAt>5000){
+            carAskedAt=now;int state=-1;
+            try(android.database.Cursor c=app.getContentResolver().query(new android.net.Uri.Builder().scheme("content").authority("androidx.car.app.connection").build(),new String[]{"CarConnectionState"},null,null,null)){
+                if(c!=null&&c.moveToFirst()){int column=c.getColumnIndex("CarConnectionState");if(column>=0)state=c.getInt(column);}
+            }catch(RuntimeException ignored){}
+            carState=state;
+        }
+        int state=carState;
+        return state>=0?state>0:car;
+    }
+    private static boolean isCar(String caller){return caller.equals("com.google.android.projection.gearhead")||caller.equals("com.google.android.apps.automotive.templates.host");}
 
     @Override public void onCreate(){
         super.onCreate();
@@ -60,10 +83,11 @@ public final class AutoService extends MediaBrowserService {
         // The library is read while the car is still connecting, so its first page does not wait for that.
         io.execute(()->{try{Library library=new Library(this);library.all();library.history("all");}catch(Exception ignored){}});
     }
-    @Override public void onDestroy(){if(bound)unbindService(player);bound=false;if(live==this)live=null;super.onDestroy();}
+    @Override public void onDestroy(){if(bound)unbindService(player);bound=false;if(live==this)live=null;car=false;super.onDestroy();}
 
     @Override public BrowserRoot onGetRoot(String caller,int uid,Bundle hints){
         if(uid!=android.os.Process.myUid()&&uid!=android.os.Process.SYSTEM_UID&&!CALLERS.contains(caller))return null;
+        if(isCar(caller)&&!car){car=true;android.util.Log.i("Sonora","in the car");Soloist.timed("player: Android Auto is connected");}
         Bundle extras=new Bundle();
         // Searching is by voice: the platform's own browser service has no typed search to answer.
         extras.putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED",true);
