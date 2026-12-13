@@ -37,6 +37,15 @@ final class SoloistBridge {
     private static final java.util.concurrent.CopyOnWriteArrayList<Sound> SOUNDS=new java.util.concurrent.CopyOnWriteArrayList<>();
     private static volatile float level=1f;
     private static volatile long silentUntil;
+    /** Whether Sonora plays a song of another service now, so that nothing of Soloist's may be heard over it. */
+    private static volatile boolean blocked;
+    /** Holds Soloist silent while Sonora plays a song of another service, whatever Soloist does: a pause it was sent
+     *  may come late or not at all, and Spotify goes on by itself with songs it picks at the end of a list. */
+    static void block(boolean now){
+        if(now==blocked)return;
+        blocked=now;for(Sound s:SOUNDS)s.apply();
+        Soloist.timed(now?"sound: held silent, Sonora plays another service's song":"sound: no longer held silent for another service's song");
+    }
     /** Turns Soloist's sound down for another app's short sound, and up again: 1 is as loud as Soloist asks. */
     static void level(float now){
         if(now==level)return;
@@ -132,7 +141,7 @@ final class SoloistBridge {
         long given;int dry,told;boolean silent;
         /** How loud Soloist asks the stream to be; the app's own level and silence go over it. */
         volatile float loud=1f;
-        void apply(){try{track.setVolume(System.nanoTime()<silentUntil?0f:loud*level);}catch(Exception ignored){}}
+        void apply(){try{track.setVolume(blocked||System.nanoTime()<silentUntil?0f:loud*level);}catch(Exception ignored){}}
         /** When the track was last set playing: it starts empty, and running dry in that moment is not Soloist's doing. */
         volatile long startedAt;
 
