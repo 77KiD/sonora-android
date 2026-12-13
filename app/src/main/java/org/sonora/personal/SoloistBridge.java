@@ -95,7 +95,13 @@ final class SoloistBridge {
     private static final class Sound{
         final InputStream in;final OutputStream out;final AudioTrack track;final int frame;
         final ArrayDeque<byte[]> queue=new ArrayDeque<>();
+        /** Held while sound goes into the track, so a flush never has older sound land after it. */
+        final Object gate=new Object();
         boolean corked=true,closed;long received,base;long headBase;int underruns;
+        /** Counts the flushes: sound taken from the queue before one is dropped. */
+        volatile int flushes;
+        /** How much went into the track, how often Soloist was told the sound ran dry, and what was last said of the volume. */
+        long given;int dry,told;boolean silent;
 
         Sound(String header,InputStream in,OutputStream out)throws IOException{
             this.in=in;this.out=out;
@@ -111,8 +117,13 @@ final class SoloistBridge {
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(encoding).setSampleRate(rate).setChannelMask(mask).build())
                 .setBufferSizeInBytes(size).setTransferMode(AudioTrack.MODE_STREAM).build();
-            Soloist.note("sound: "+parts[1]+" "+rate+" Hz, "+channels+" channels, buffer "+size);
+            Soloist.timed("sound: "+parts[1]+" "+rate+" Hz, "+channels+" channels, buffer "+size);
         }
+
+        /** Where the stream stands, for the log: what came from Soloist, what went to Android and what was heard. */
+        private String counts(){return "received "+received+", given to Android "+given+", heard "+heard()+", waiting here "+waitingHere();}
+        private long waitingHere(){long sum=0;for(byte[] piece:queue)sum+=piece.length;return sum;}
+        private long heard(){return Math.min(received,base+(head()-headBase)*frame);}
 
         void run()throws IOException{
             Thread writer=new Thread(this::write,"soloist-sound");writer.setDaemon(true);writer.start();
@@ -128,35 +139,74 @@ final class SoloistBridge {
                     synchronized(this){
                         switch(type){
                             case 'D':queue.addLast(payload);received+=size;notifyAll();break;
-                            case 'C':corked=size>0&&payload[0]!=0;if(corked)track.pause();else track.play();break;
+                            case 'C':
+                                corked=size>0&&payload[0]!=0;
+                                if(corked)track.pause();else track.play();
+                                Soloist.timed("sound: "+(corked?"paused":"playing")+", "+counts());
+                                notifyAll();break;
                             case 'F':
-                                queue.clear();
-                                boolean playing=!corked;track.pause();track.flush();
-                                base=received;headBase=head();if(playing)track.play();break;
-                            case 'V':if(size==4){float v=Math.min(1f,(ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getInt()&0xffffffffL)/65536f);track.setVolume(v);}break;
+                                Soloist.timed("sound: flushed, "+counts());
+                                queue.clear();flushes++;
+                                boolean playing=!corked;
+                                // The pause lets go of a write that waits for room, and the gate keeps what it held out of the emptied track.
+                                track.pause();
+                                synchronized(gate){track.flush();base=received;headBase=head();}
+                                if(playing)track.play();
+                                notifyAll();break;
+                            case 'V':
+                                if(size==4){
+                                    float v=Math.min(1f,(ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getInt()&0xffffffffL)/65536f);track.setVolume(v);
+                                    // A volume that goes to nothing or comes back is told each time; steps in between a few times.
+                                    boolean none=v<=0f;
+                                    if(none!=silent||told<8){told++;silent=none;Soloist.timed("sound: volume "+Math.round(v*100)+"%");}
+                                }
+                                break;
                             default:break;
                         }
                     }
                 }
             }finally{
-                synchronized(this){closed=true;queue.clear();notifyAll();}
+                String end;
+                synchronized(this){end=counts()+", ran dry "+dry+" times";closed=true;queue.clear();notifyAll();}
                 try{track.pause();track.flush();track.stop();}catch(Exception ignored){}
                 track.release();
-                Soloist.note("sound: stream closed after "+received+" bytes");
+                Soloist.timed("sound: stream closed, "+end);
             }
         }
 
         private long head(){return track.getPlaybackHeadPosition()&0xffffffffL;}
 
+        /**
+         * Hands the sound to Android in the order it came. A track that is paused takes only what fits and gives the
+         * rest back at once, so sound waits here while Soloist holds the stream paused, and what a write left over is
+         * written after it: dropping either would leave Soloist counting sound nobody heard as still waiting, with no
+         * room to send more.
+         */
         private void write(){
+            boolean refused=false;
             while(true){
-                byte[] piece;
+                byte[] piece;int mine;
                 synchronized(this){
-                    while(queue.isEmpty()&&!closed)try{wait();}catch(InterruptedException e){return;}
+                    while((queue.isEmpty()||corked)&&!closed)try{wait();}catch(InterruptedException e){return;}
                     if(closed)return;
-                    piece=queue.removeFirst();
+                    piece=queue.removeFirst();mine=flushes;
                 }
-                try{track.write(ByteBuffer.wrap(piece),piece.length,AudioTrack.WRITE_BLOCKING);}catch(Exception e){return;}
+                ByteBuffer rest=ByteBuffer.wrap(piece);
+                while(rest.hasRemaining()){
+                    synchronized(this){
+                        while(corked&&!closed&&flushes==mine)try{wait();}catch(InterruptedException e){return;}
+                        if(closed)return;
+                    }
+                    int wrote;
+                    synchronized(gate){
+                        if(flushes!=mine)break;
+                        try{wrote=track.write(rest,rest.remaining(),AudioTrack.WRITE_BLOCKING);}catch(Exception e){Soloist.timed("sound: Android would not take the sound: "+e);return;}
+                    }
+                    if(wrote>0){synchronized(this){given+=wrote;}refused=false;continue;}
+                    if(wrote<0&&!refused){refused=true;Soloist.timed("sound: Android would not take the sound: error "+wrote);}
+                    // Nothing fitted, or the track has to be given a moment to come back.
+                    try{Thread.sleep(wrote<0?100:10);}catch(InterruptedException e){return;}
+                }
             }
         }
 
@@ -168,12 +218,14 @@ final class SoloistBridge {
                 long played;int under;
                 synchronized(this){
                     if(closed)return;
-                    played=Math.min(received,base+(head()-headBase)*frame);
+                    played=heard();
                     under=track.getUnderrunCount();
                 }
                 try{
                     ByteBuffer b=ByteBuffer.wrap(message).order(ByteOrder.LITTLE_ENDIAN);b.put((byte)'P');b.putInt(8);b.putLong(played);
-                    synchronized(out){out.write(message);if(under>underruns&&!corked){out.write(new byte[]{'U',0,0,0,0});}out.flush();}
+                    boolean ran=under>underruns&&!corked;
+                    synchronized(out){out.write(message);if(ran){out.write(new byte[]{'U',0,0,0,0});}out.flush();}
+                    if(ran){int count;synchronized(this){count=++dry;}if(count<=5)Soloist.timed("sound: ran dry, Soloist is told");}
                     underruns=under;
                 }catch(IOException e){return;}
             }

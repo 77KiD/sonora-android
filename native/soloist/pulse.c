@@ -557,8 +557,12 @@ static void *reader_main(void *data) {
             uint64_t played = 0;
             for (int i = 7; i >= 0; i--) played = played << 8 | payload[i];
             s->played = played;
-        } else if (head[0] == 'U' && s->underflow_cb) {
-            post_stream_notify(s, s->underflow_cb, s->underflow_data);
+        } else if (head[0] == 'U') {
+            /* As PulseAudio: sound that ran dry starts again with the next that comes, and Soloist is told of both. */
+            note("stream %u: ran dry, %llu written and %llu played", s->index, (unsigned long long)s->written,
+                 (unsigned long long)s->played);
+            s->started = 0;
+            if (s->underflow_cb) post_stream_notify(s, s->underflow_cb, s->underflow_data);
         }
         pthread_mutex_unlock(&m->lock);
     }
@@ -692,7 +696,8 @@ EXPORT int pa_stream_connect_playback(pa_stream *s, const char *dev, const pa_bu
     message(s, 'V', &word, 4);
     unsigned char corked = (unsigned char)s->corked;
     message(s, 'C', &corked, 1);
-    note("stream %u: %s %u Hz %u channels, target %u bytes", s->index, format, s->spec.rate, s->spec.channels, s->attr.tlength);
+    note("stream %u: %s %u Hz %u channels, target %u bytes, least request %u, starts %s", s->index, format, s->spec.rate,
+         s->spec.channels, s->attr.tlength, s->attr.minreq, s->corked ? "corked" : "playing");
     s->state = PA_STREAM_CREATING;
     if (s->state_cb) s->state_cb(s, s->state_data);
     post_stream_state(s, PA_STREAM_READY);
@@ -701,6 +706,8 @@ EXPORT int pa_stream_connect_playback(pa_stream *s, const char *dev, const pa_bu
 
 EXPORT int pa_stream_disconnect(pa_stream *s) {
     if (s->state == PA_STREAM_TERMINATED || s->state == PA_STREAM_UNCONNECTED) return 0;
+    note("stream %u: disconnected, %llu written and %llu played", s->index, (unsigned long long)s->written,
+         (unsigned long long)s->played);
     close_stream(s);
     post_stream_state(s, PA_STREAM_TERMINATED);
     return 0;
@@ -735,6 +742,7 @@ EXPORT int pa_stream_write(pa_stream *s, const void *data, size_t nbytes, pa_fre
     if (free_cb) free_cb((void *)data);
     if (!s->started && !s->corked) {
         s->started = 1;
+        note("stream %u: started with a write", s->index);
         if (s->started_cb) post_stream_notify(s, s->started_cb, s->started_data);
     }
     return 0;
@@ -758,8 +766,12 @@ EXPORT pa_operation *pa_stream_cork(pa_stream *s, int b, pa_stream_success_cb_t 
     s->corked = b != 0;
     unsigned char corked = (unsigned char)s->corked;
     int sent = message(s, 'C', &corked, 1) == 0;
-    if (!s->corked && s->written && !s->started) {
+    note("stream %u: %s, %llu written and %llu played", s->index, s->corked ? "corked" : "uncorked",
+         (unsigned long long)s->written, (unsigned long long)s->played);
+    /* Only sound that waits can start: after a flush it is the next write that starts the stream. */
+    if (!s->corked && queued(s) > 0 && !s->started) {
         s->started = 1;
+        note("stream %u: started with the uncork", s->index);
         if (s->started_cb) post_stream_notify(s, s->started_cb, s->started_data);
     }
     return succeeded(s, cb, userdata, sent);
@@ -768,6 +780,8 @@ EXPORT pa_operation *pa_stream_cork(pa_stream *s, int b, pa_stream_success_cb_t 
 /* What was waiting is dropped, so it counts as played and the app's next report starts from here. */
 EXPORT pa_operation *pa_stream_flush(pa_stream *s, pa_stream_success_cb_t cb, void *userdata) {
     int sent = message(s, 'F', NULL, 0) == 0;
+    note("stream %u: flushed, %llu written and %llu played", s->index, (unsigned long long)s->written,
+         (unsigned long long)s->played);
     s->played = s->written;
     s->started = 0;
     return succeeded(s, cb, userdata, sent);

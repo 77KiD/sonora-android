@@ -231,6 +231,8 @@ final class Soloist {
         env.put("SONORA_SOLOIST_BRIDGE",SoloistBridge.name());
         // No PipeWire here, so Soloist goes straight to the PulseAudio stand-in.
         env.put("PIPEWIRE_REMOTE","sonora-none");
+        // The stand-in for PulseAudio tells in the log what Soloist asks of its stream.
+        env.put("SONORA_SOLOIST_TRACE","1");
         env.put("LANG","C.UTF-8");
         // glibc's restartable sequences need a system call Android may not allow; it works without them.
         env.put("GLIBC_TUNABLES","glibc.pthread.rseq=0");
@@ -268,6 +270,13 @@ final class Soloist {
     private static volatile Context context;
     /** The app, once Soloist was started in it. */
     static Context context(){return context;}
+
+    /** A line for the log with the time as Soloist writes it, so it can be set against Soloist's own lines. */
+    static void timed(String text){
+        java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("HH:mm:ss.SSS",java.util.Locale.ROOT);
+        clock.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        note(clock.format(new java.util.Date())+" "+text);
+    }
 
     /** Which Sonora this is, for the log: a report then says which build it came from. */
     private static String build(Context c){

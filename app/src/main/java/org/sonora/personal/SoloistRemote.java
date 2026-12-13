@@ -161,12 +161,7 @@ final class SoloistRemote{
         }
     }
 
-    /** A line for Soloist's log, with the time as Soloist writes it, so it can be set against Soloist's own lines. */
-    private static void note(String text){
-        java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("HH:mm:ss.SSS",java.util.Locale.ROOT);
-        clock.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-        Soloist.note(clock.format(new java.util.Date())+" "+text);
-    }
+    private static void note(String text){Soloist.timed(text);}
 
     private static boolean command(JSONObject more,String name){
         try{
