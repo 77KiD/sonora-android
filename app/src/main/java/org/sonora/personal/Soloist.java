@@ -265,6 +265,10 @@ final class Soloist {
         if(version==null)return "?";Matcher m=Pattern.compile("soloist (\\S+)").matcher(version);return m.find()?m.group(1):version;
     }
 
+    private static volatile Context context;
+    /** The app, once Soloist was started in it. */
+    static Context context(){return context;}
+
     /** Which Sonora this is, for the log: a report then says which build it came from. */
     private static String build(Context c){
         try{
@@ -289,7 +293,7 @@ final class Soloist {
             exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;apiPort=0;startedAt=android.os.SystemClock.elapsedRealtime();
             note("starting Soloist"+build(c));
             Process started=builder.start();process=started;
-            Context app=c.getApplicationContext();
+            Context app=c.getApplicationContext();context=app;
             Thread reader=new Thread(()->read(app,started,key),"soloist-log");reader.setDaemon(true);reader.start();
         }
         changed();
