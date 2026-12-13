@@ -94,23 +94,36 @@ The app fetches and decrypts Deezer's audio itself, and gets the audio of some Y
 
 ## Medium
 
-### 6. The link to the computer is not encrypted
+### 6. The link to the computer
 
-Phone and computer talk over **plain** TCP (port 47855), and every connection opens with the pairing code in clear text. Someone who can capture traffic on the same network can read the code, and with it control playback in the computer's Sonora and read favourites and history. Five wrong codes shutting the door for a minute stops guessing, not listening.
+Phone and computer talk on port 47855, and the connection is **encrypted, with the pairing code never sent**:
 
-**What you can do**: use it only on a home network you control. Do not turn it on in a dormitory, an office or on public Wi-Fi, and allow the Windows firewall rule for private networks only.
+- Each connection opens with the two proving to one another, by SRP-6a (RFC 5054, its 2048-bit group, SHA-256), that they hold the code. Someone who captures the traffic does not learn the code. Someone who takes one side's place gets to try one code a connection; a code is one of 32⁸ (about a million million), and five wrong ones shut the computer's door for a minute.
+- Every line after that is sealed with AES-256-GCM, one key a direction and a counter, so a line that was changed, sent again or taken out does not open. Each connection has keys of its own.
+- The broadcast the phone finds the computer with is still plain. It holds only the computer's name.
 
-**Not done yet**: proving the code without sending it, and encrypting the connection. Both the phone and the computer have to change for that.
+**Phone and computer have to be brought up to date together**: both the app and the desktop extras must hold this change. With only one of them updated the phone says the Sonora on the computer is an incompatible version; it does not fall back to a plain connection.
+
+**What is left**: the code lies in plain text on the computer, in `%LOCALAPPDATA%\sonora\link.code`, and whoever can read that file can control playback in the computer's Sonora and read favourites and history. Others on the network can still see that the two devices talk, and can break the connection.
+
+**What you can do**: if you used the link before this change on a network that was not yours, the code may have been captured. After updating both sides, close Sonora on the computer, delete the `link.code` above, open it again and press **Start pairing**, then unpair on the phone and pair again. Allow the Windows firewall rule for private networks only.
 
 ### 7. Lyric lookups tell others what you hear
 
-Lyrics for songs that are not Spotify's are asked of LRCLIB, Kugou, NetEase and YouTube Music in turn. Those servers see your IP address and the titles and artists asked for, which is what you are listening to.
+Lyrics are asked of LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, for Spotify's songs too; only a song whose lyrics your own server holds, and a file with lyrics inside it, are not looked up. Those servers see your IP address and the titles and artists asked for, which is what you are listening to.
 
-**What you can do**: use a VPN if this matters to you. There is no setting to turn lyric sources off yet.
+**What you can do**: turn off **Lyrics from other services** under Settings → Lyrics. A YouTube song is then looked up on YouTube alone, which knows you play it anyway, and no other song is looked up anywhere, so most have no lyrics.
 
 ### 8. Native code and files from outside
 
-The app uses `ytmusic-rs`, written in Rust, and QuickJS, written in C, through JNI, and reads content from the network: streams, M3U playlists, language packs and theme files. Language packs and themes are data only (JSON and colours) and carry no code. QuickJS is used by `ytmusic-rs` and runs scripts fetched from the network, so a flaw in it reaches the app directly.
+The app uses `ytmusic-rs`, written in Rust, and QuickJS, written in C, through JNI, and reads content from the network: streams, M3U playlists, language packs and theme files. QuickJS is used by `ytmusic-rs` and runs scripts fetched from the network, so a flaw in it reaches the app directly. This project cannot take that away.
+
+**The limits in place**:
+
+- Language packs and themes are data only (JSON and colours) and carry no code.
+- A language pack is checked against the SHA-256 its index names before it is used.
+- An imported M3U playlist is read up to 4 MB, and a station's playlist file up to 64 KB.
+- A theme link is at most 16 KB, a theme has at most 8 variants, and its names are limited in length.
 
 **What you can do**: import playlists and themes only from places you trust.
 
@@ -137,4 +150,5 @@ Fixes may come late, and the project may stop. A security problem upstream, in A
 1. Read the source and build it yourself, or at least check the signing fingerprint.
 2. Use a separate test account for every service.
 3. Turn the automatic update check off.
-4. Leave the computer link off, or use it on your own home network only.
+4. Leave the computer link off, or make sure both the phone and the computer hold the encrypted link.
+5. Turn off **Lyrics from other services** under Settings → Lyrics.
