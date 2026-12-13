@@ -160,6 +160,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 
 ## 安裝
 
+安裝前請先讀[安全說明](SECURITY.zh-TW.md)：裡面有簽章指紋的核對方法，以及在 App 內登入帳號的風險。
+
 把 `Sonora-Personal-<版本>-release.apk` 傳到手機後覆蓋安裝，不要先解除安裝，舊資料才會保留。之後的版本必須以同一把簽章金鑰簽署才能覆蓋。
 
 快速安裝[Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載

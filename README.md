@@ -162,6 +162,8 @@ It needs Git, Rust and the C++ tools of Visual Studio Build Tools, and the first
 
 ## Install
 
+Read [Security](SECURITY.md) before you install: it gives the signing fingerprint to check, and what signing in to an account inside the app exposes.
+
 Download the latest APK from [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest).
 
 Copy `Sonora-Personal-<version>-release.apk` to the phone and install it over the existing app. Do not uninstall first, so your data is kept. Later versions must be signed with the same signing key to install over it.
