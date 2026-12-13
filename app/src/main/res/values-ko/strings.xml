@@ -183,7 +183,7 @@
     <string name="soloist_started">컴퓨터의 Soloist에서 재생 중입니다.</string>
     <string name="soloist_refused">Spotify가 Soloist 재생 시작을 거부했습니다. Spotify Premium이 필요합니다.</string>
     <string name="soloist_failed">컴퓨터의 Soloist에서 재생을 시작할 수 없습니다.</string>
-    <string name="soloist_phone">이 기기에서 Soloist 실행 (실험적 기능)</string>
+    <string name="soloist_phone">이 기기에서 Soloist 실행 (실험 기능)</string>
     <string name="soloist_phone_detail">Spotify의 자체 Soloist 플레이어를 Sonora 안에서 실행해, Spotify 앱이 재생하지 않아도 이 휴대폰에서 Spotify를 최고 음질로 재생합니다. Spotify Premium과 Spotify 개발자 대시보드에서 받은 Soloist API 키가 필요합니다. 실험 기능이므로 일부 휴대폰에서는 실행되지 않을 수 있습니다.</string>
     <string name="soloist_phone_key_hint">Soloist API 키</string>
     <string name="soloist_phone_get_key">API 키 받기</string>
@@ -209,10 +209,10 @@
     <string name="soloist_phone_failed">Soloist: %1$s</string>
     <string name="soloist_phone_notification">이 휴대폰에서 Soloist 실행 중</string>
     <string name="soloist_phone_playing">이 휴대폰의 Soloist에서 재생 중입니다.</string>
-    <string name="soloist_phone_warning_title">경고: 실험적 기능</string>
+    <string name="soloist_phone_warning_title">경고: 실험 기능</string>
     <string name="soloist_phone_warning">Soloist는 Spotify가 Linux 컴퓨터용으로 만든 플레이어이며 Android용이 아닙니다. Sonora는 자체 실행 환경으로 이 기기에서 실행하므로:\n\n• 시작되지 않거나, 재생 중에 멈추거나, Soloist·Android·Sonora 업데이트 후 작동하지 않을 수 있습니다.\n• 실행 중에는 Wi-Fi를 깨어 있게 유지하므로 배터리를 더 사용합니다.\n• Spotify는 각 Soloist 빌드를 만든 지 90일 후에 중지합니다. 그 전에 다시 다운로드해야 하며, Sonora가 만료 5일, 3일, 1일 전에 알려 드립니다.\n• Soloist는 Spotify의 프로그램입니다. 사용하면 Spotify 약관에 동의하는 것이며, Spotify Premium과 본인의 Soloist API 키가 필요합니다.\n\n소수의 기기에서만 시험해 보았습니다. 직접 판단하여 사용하세요.</string>
     <string name="soloist_phone_warning_accept">이해했습니다. 계속</string>
-    <string name="soloist_phone_warning_short">⚠ 실험적 기능: 불안정할 수 있으며 각 Soloist 빌드는 90일 후에 중지됩니다. 탭하여 경고를 읽어 보세요.</string>
+    <string name="soloist_phone_warning_short">⚠ 실험 기능: 불안정할 수 있으며 각 Soloist 빌드는 90일 후에 중지됩니다. 탭하여 경고를 읽어 보세요.</string>
     <string name="soloist_phone_expiry_channel">Soloist 만료 알림</string>
     <string name="soloist_phone_expiry_title">Soloist가 곧 만료됩니다. 남은 일수: %1$d</string>
     <string name="soloist_phone_expiry_text">그 후 Spotify가 이 기기의 Soloist(%1$s)를 중지하며, 다시 다운로드할 때까지 재생할 수 없습니다. 탭하여 다시 다운로드하세요.</string>
