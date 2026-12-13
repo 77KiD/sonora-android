@@ -10,7 +10,8 @@
  *
  * Android also filters the system calls an app may make, and stops it with SIGSYS on one it does not allow. glibc tries
  * some newer calls first (clone3, faccessat2, rseq) and goes back to older ones when the kernel says it lacks them, so
- * a blocked call is answered here as missing (ENOSYS) instead.
+ * a blocked call is answered here as missing (ENOSYS) instead. accept is the one blocked call with no such way back:
+ * Android only allows accept4, so accept is made through that.
  *
  * Soloist joins its mDNS groups on "any" interface, which the kernel picks through the main routing table. Android
  * routes per network instead, so that pick can fail or land on mobile data, and the questions Spotify apps ask on the
@@ -37,9 +38,29 @@
 
 #define EXPORT __attribute__((visibility("default")))
 
+#define NR_ACCEPT 202
+#define NR_ACCEPT4 242
+
+/* A system call made directly, answered as the kernel does: the result, or a negative error number. */
+static long direct(long number, long a, long b, long c, long d) {
+    register long x8 __asm__("x8") = number;
+    register long x0 __asm__("x0") = a;
+    register long x1 __asm__("x1") = b;
+    register long x2 __asm__("x2") = c;
+    register long x3 __asm__("x3") = d;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3) : "memory");
+    return x0;
+}
+
 static void blocked(int signal, siginfo_t *info, void *context) {
     (void)signal;
     ucontext_t *uc = context;
+    if (info->si_syscall == NR_ACCEPT) {
+        /* Reached only by code that does not go through accept() below. */
+        uc->uc_mcontext.regs[0] = (unsigned long long)direct(NR_ACCEPT4, (long)uc->uc_mcontext.regs[0],
+                                                             (long)uc->uc_mcontext.regs[1], (long)uc->uc_mcontext.regs[2], 0);
+        return;
+    }
     uc->uc_mcontext.regs[0] = (unsigned long long)-ENOSYS;
     /* Said once per call number, with what a signal handler may use. */
     static volatile unsigned char said[512];
@@ -60,6 +81,10 @@ __attribute__((constructor)) static void start(void) {
     action.sa_flags = SA_SIGINFO | SA_NODEFER;
     sigemptyset(&action.sa_mask);
     sigaction(SIGSYS, &action, NULL);
+}
+
+EXPORT int accept(int fd, struct sockaddr *address, socklen_t *length) {
+    return accept4(fd, address, length, 0);
 }
 
 static int dial(void) {

@@ -145,11 +145,12 @@ pending = []
 # ENOSYS, but only once its constructor has run and only while the signal is not held. glibc makes four such calls
 # either before that (set_robust_list and rseq while ld.so sets up the first thread) or with every signal held (the
 # same two in every new thread, clone3 in pthread_create), so the process is stopped instead. Each of those calls in
-# ld.so and libc is turned into the ENOSYS answer here; glibc copes with all four being missing: no robust futex
-# list, no rseq, clone in place of clone3, and faccessat in place of faccessat2.
+# ld.so and libc is turned into the ENOSYS answer here, and so is fchmodat2, which Android blocks as well. glibc copes
+# with all of them being missing: no robust futex list, no rseq, clone in place of clone3, and faccessat and fchmodat
+# in place of faccessat2 and fchmodat2.
 SVC = 0xD4000001                                      # svc #0
 ENOSYS = (0x928004A0).to_bytes(4, "little")           # mov x0, #-38
-BLOCKED = {99: "set_robust_list", 293: "rseq", 435: "clone3", 439: "faccessat2"}
+BLOCKED = {99: "set_robust_list", 293: "rseq", 435: "clone3", 439: "faccessat2", 452: "fchmodat2"}
 NEEDED = {"ld-linux-aarch64.so.1": {99, 293}, "libc.so.6": {99, 293, 435, 439}}
 
 
