@@ -91,8 +91,9 @@ final class YouTubeAudio extends MediaDataSource {
      *  that is not, "normal" or "low" to spend less data. It starts with the next song. */
     static String quality(Context context){String q=context.getSharedPreferences("view",0).getString("stream_quality","lossless");return q.equals("high")||q.equals("normal")||q.equals("low")?q:"lossless";}
     /** The most bits a second a YouTube stream may carry at that quality, or 0 for no limit. YouTube has nothing lossless: its
-     *  best is what "lossless" and "high" both play, and that is its Opus stream, which carries more than its AAC one. "normal"
-     *  stays with the AAC stream, and "low" takes the smallest Opus one. */
+     *  best is what "lossless" and "high" both play, and that is its Opus stream, which carries more than its AAC one: the
+     *  256 kbps one for a signed-in Premium account, the 160 kbps one for everyone else. "normal" stays with the AAC stream,
+     *  and "low" takes the smallest Opus one. */
     private static int ceiling(String quality){return quality.equals("low")?70_000:quality.equals("normal")?160_000:0;}
     private static boolean opus(String quality){return !quality.equals("normal");}
     /** How much a quality asks for, to tell whether a kept song is good enough for it. */
@@ -119,7 +120,7 @@ final class YouTubeAudio extends MediaDataSource {
             return new Song(kept,null,gain(loudness),bitrate);
         }
         JSONObject format;
-        try{format=resolve(id,ceiling,opus(quality));}
+        try{format=resolve(id,ceiling,opus(quality),true);}
         catch(Exception refused){
             // No stream url from any client: the song may be served only over SABR, which is fetched whole into the vault.
             Song song=sabr(id,quality,ceiling,kept,facts);
@@ -130,7 +131,7 @@ final class YouTubeAudio extends MediaDataSource {
         if(length<=0||length>LONGEST)throw new IOException("youtube_stream_length");
         loudness=format.isNull("loudness")?0:format.optDouble("loudness",0);
         YouTubeAudio stream=new YouTubeAudio(id,format.getString("url"),format.optString("user_agent"),(int)length,kept,facts,
-            new JSONObject().put("loudness",loudness).put("bitrate",format.optInt("bitrate")).put("itag",format.optInt("itag")).put("ceiling",ceiling).put("opus",opus(quality)).put("rank",rank(quality)).toString());
+            new JSONObject().put("loudness",loudness).put("bitrate",format.optInt("bitrate")).put("itag",format.optInt("itag")).put("ceiling",ceiling).put("opus",opus(quality)).put("rank",rank(quality)).put("premium",format.optBoolean("premium")).toString());
         Log.i("Sonora","youtube audio "+id+" itag "+format.optInt("itag")+" "+format.optString("codec")+" "+format.optInt("bitrate")+"bps "+length+" bytes");
         return new Song(null,stream,gain(loudness),format.optInt("bitrate"));
     }
@@ -158,7 +159,25 @@ final class YouTubeAudio extends MediaDataSource {
         Log.i("Sonora","youtube audio over sabr "+id+" itag "+format.optInt("itag")+" "+format.optString("codec")+" "+format.optInt("bitrate")+"bps "+kept.length()+" bytes");
         return new Song(kept,null,gain(loudness),format.optInt("bitrate"));
     }
-    private static JSONObject resolve(String id,int ceiling,boolean opus)throws Exception{
+    /** The account whose Premium streams were last asked for, how many songs in a row had none, and whether any had one. */
+    private static volatile long premiumSession;private static volatile int premiumMisses;private static volatile boolean premiumFound;
+    /** The 256 kbps stream YouTube offers only a Premium account, or null: for a guest, for a song that has none, and for
+     *  an account that looks to have no Premium, which is one whose first three songs had none. Such an account is not
+     *  asked again until the app starts anew, so it pays for the question three times and no more. */
+    private static JSONObject premium(String id,boolean opus){
+        long session=YouTubeAccount.live;if(session==0)return null;
+        if(session!=premiumSession){premiumSession=session;premiumMisses=0;premiumFound=false;}
+        if(!premiumFound&&premiumMisses>=3)return null;
+        try{
+            JSONObject found=NativeBridge.INSTANCE.call("yt_stream",new JSONObject().put("id",id).put("opus",opus).put("session",session).put("premium",true));
+            if(found.optBoolean("none")){premiumMisses++;return null;}
+            premiumFound=true;return found.put("premium",true);
+        }catch(Exception e){Log.i("Sonora","youtube premium stream not opened for "+id+": "+e.getMessage());return null;}
+    }
+    /** `premium` asks for a signed-in account's Premium stream first, where no limit is asked for: it carries the most
+     *  YouTube has. A stream asked for again partway through says whether it was that one, as a different file cannot carry on. */
+    private static JSONObject resolve(String id,int ceiling,boolean opus,boolean premium)throws Exception{
+        if(premium&&ceiling==0){JSONObject best=premium(id,opus);if(best!=null)return best;}
         JSONObject data=new JSONObject().put("id",id).put("opus",opus);if(ceiling>0)data.put("ceiling",ceiling);
         // Signed in, the account's own stream is there for songs a guest is refused; a guest asks first, as it needs no token.
         try{return NativeBridge.INSTANCE.call("yt_stream",data);}
@@ -228,7 +247,7 @@ final class YouTubeAudio extends MediaDataSource {
                 if(status==403||status==404||status==410){
                     // The host stopped serving this url: a fresh one of the same file is asked for, once.
                     if(renewed)throw new Refused(status);
-                    renewed=true;JSONObject told=new JSONObject(factsText);JSONObject fresh=resolve(id,told.optInt("ceiling"),told.optBoolean("opus"));
+                    renewed=true;JSONObject told=new JSONObject(factsText);JSONObject fresh=resolve(id,told.optInt("ceiling"),told.optBoolean("opus"),told.optBoolean("premium"));
                     if(fresh.optLong("length")!=length)throw new Refused(status);
                     url=fresh.getString("url");Log.i("Sonora","youtube audio url renewed for "+id);continue;
                 }

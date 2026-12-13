@@ -816,8 +816,8 @@ impl YtMusic {
             .pointer("/streamingData/adaptiveFormats")
             .and_then(Value::as_array)
             .context("the player lists no formats")?;
-        let audio: Vec<(AudioFormat, FormatId)> = formats
-            .iter()
+        let audio: Vec<(AudioFormat, FormatId)> = crate::player::finest(formats)
+            .into_iter()
             .filter_map(|format| listed(format, client))
             .collect();
         let (format, id) = crate::player::choose(audio, ceiling, |(format, _)| {
