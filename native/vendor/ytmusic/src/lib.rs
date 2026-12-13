@@ -20,6 +20,6 @@ pub mod util;
 pub use client::{NetworkBlocked, YtMusic};
 pub use context::Client;
 pub use models::*;
-pub use player::SignInRequired;
+pub use player::{NoPremiumStream, SignInRequired};
 pub use potoken::Minter;
 pub use stream::{AudioStream, Locator};
