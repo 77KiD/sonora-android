@@ -178,7 +178,7 @@ final class SoloistBridge {
                                 if(corked)track.pause();else{startedAt=System.nanoTime();track.play();}
                                 Soloist.timed("sound: "+(corked?"paused":"playing")+", "+counts());
                                 // Wi-Fi is held awake while it sounds, and a long silence stops Soloist (SoloistService).
-                                Soloist.changed();
+                                Soloist.changed();SoloistRemote.nudge();
                                 notifyAll();break;
                             case 'F':
                                 Soloist.timed("sound: flushed, "+counts());
@@ -250,11 +250,17 @@ final class SoloistBridge {
         /** Every 50 ms: the bytes heard so far, and any underrun since the last report. */
         private void report(){
             byte[] message=new byte[13];
+            boolean toldPaused=false;int seen=flushes;
             while(true){
                 try{Thread.sleep(50);}catch(InterruptedException e){return;}
                 long played;int under;
                 synchronized(this){
+                    // A paused track hears nothing more: once Soloist has been told where it stopped, the reports
+                    // wait for the sound to go on, instead of waking the phone twenty times a second.
+                    // A flush while paused moves where the sound stands, which is told once more.
+                    while(corked&&toldPaused&&flushes==seen&&!closed)try{wait();}catch(InterruptedException e){return;}
                     if(closed)return;
+                    toldPaused=corked;seen=flushes;
                     played=heard();
                     under=track.getUnderrunCount();
                 }
