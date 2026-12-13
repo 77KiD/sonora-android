@@ -35,6 +35,9 @@ if [ "$native" = 1 ]; then
     [ -n "$ndk" ] || { echo 'Install the Android NDK with the SDK manager first.' >&2; exit 1; }
     case "$(uname -s)" in Darwin) host=darwin-x86_64 ;; *) host=linux-x86_64 ;; esac
     toolchain="$ndk/toolchains/llvm/prebuilt/$host"
+    # The desktop's sound crate, which its `music` crate brings in, builds libopus with CMake and Ninja against this NDK.
+    export ANDROID_NDK_HOME="$ndk"
+    for tool in cmake ninja; do command -v "$tool" >/dev/null || { echo "Install $tool: the native build needs it for libopus." >&2; exit 1; }; done
     resources="$(find "$toolchain/lib/clang" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
     # The QuickJS bindings are generated while building, which takes a libclang of the host's own.
     if [ -z "${LIBCLANG_PATH:-}" ]; then
