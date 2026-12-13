@@ -15,21 +15,21 @@
 
 | 代碼 | 檔名 | 語言 | 中文名稱 | 已翻譯 |
 |---|---|---|---|---|
-| `ca` | `ca-catalan.json` | Català | 加泰隆尼亞語 | 599 / 599 |
-| `cs` | `cs-czech.json` | Čeština | 捷克語 | 599 / 599 |
-| `de` | `de-german.json` | Deutsch | 德語 | 599 / 599 |
-| `fa` | `fa-persian.json` | فارسی | 波斯語 | 599 / 599 |
-| `fr` | `fr-french.json` | Français | 法語 | 599 / 599 |
-| `id` | `id-indonesian.json` | Bahasa Indonesia | 印尼語 | 599 / 599 |
-| `it` | `it-italian.json` | Italiano | 義大利語 | 599 / 599 |
-| `pl` | `pl-polish.json` | Polski | 波蘭語 | 599 / 599 |
-| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | 葡萄牙語（巴西） | 599 / 599 |
-| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | 葡萄牙語（葡萄牙） | 599 / 599 |
-| `ru` | `ru-russian.json` | Русский | 俄語 | 599 / 599 |
-| `sq` | `sq-albanian.json` | Shqip | 阿爾巴尼亞語 | 599 / 599 |
-| `tr` | `tr-turkish.json` | Türkçe | 土耳其語 | 599 / 599 |
-| `uk` | `uk-ukrainian.json` | Українська | 烏克蘭語 | 599 / 599 |
-| `vi` | `vi-vietnamese.json` | Tiếng Việt | 越南語 | 599 / 599 |
+| `ca` | `ca-catalan.json` | Català | 加泰隆尼亞語 | 602 / 602 |
+| `cs` | `cs-czech.json` | Čeština | 捷克語 | 602 / 602 |
+| `de` | `de-german.json` | Deutsch | 德語 | 602 / 602 |
+| `fa` | `fa-persian.json` | فارسی | 波斯語 | 602 / 602 |
+| `fr` | `fr-french.json` | Français | 法語 | 602 / 602 |
+| `id` | `id-indonesian.json` | Bahasa Indonesia | 印尼語 | 602 / 602 |
+| `it` | `it-italian.json` | Italiano | 義大利語 | 602 / 602 |
+| `pl` | `pl-polish.json` | Polski | 波蘭語 | 602 / 602 |
+| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | 葡萄牙語（巴西） | 602 / 602 |
+| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | 葡萄牙語（葡萄牙） | 602 / 602 |
+| `ru` | `ru-russian.json` | Русский | 俄語 | 602 / 602 |
+| `sq` | `sq-albanian.json` | Shqip | 阿爾巴尼亞語 | 602 / 602 |
+| `tr` | `tr-turkish.json` | Türkçe | 土耳其語 | 602 / 602 |
+| `uk` | `uk-ukrainian.json` | Українська | 烏克蘭語 | 602 / 602 |
+| `vi` | `vi-vietnamese.json` | Tiếng Việt | 越南語 | 602 / 602 |
 
 ## 新增或修改語言
 

@@ -24,7 +24,13 @@ public final class PlaybackService extends Service {
     }
 
     static final String UPDATE="org.sonora.personal.UPDATE";
-    private static final int NOTIFICATION=20;
+    static final int NOTIFICATION=20;
+    /** The notification as it stands while the player shows one. This phone's Soloist, a service in the foreground of
+     *  its own, stands under the same one then, so a song it plays shows one notification and not two. */
+    private static volatile Notification shownNow;
+    static Notification shown(){return shownNow;}
+    private static void shows(Notification now){boolean first=shownNow==null;shownNow=now;if(first)SoloistService.playback();}
+    private static void showsNone(){if(shownNow!=null){shownNow=null;SoloistService.playback();}}
     static volatile PlaybackService active;
     static volatile Track current;
     static volatile boolean playing=false,loading=false,shuffle=false;
@@ -317,7 +323,8 @@ public final class PlaybackService extends Service {
         else if("previous".equals(action))skip(-1);
         else if("shuffle".equals(action)){shuffle=!shuffle;reorder(false);publish(0);}
         else if("repeat".equals(action)){repeat=(repeat+1)%3;publish(0);}
-        else if("stop".equals(action))stopSelf();
+        // The notification was swiped away: Soloist, if it runs, goes back to its own.
+        else if("stop".equals(action)){showsNone();stopSelf();}
         else if(action!=null&&action.startsWith("widget_"))widget(intent);
         return START_NOT_STICKY;
     }
@@ -363,7 +370,7 @@ public final class PlaybackService extends Service {
         else if("widget_previous".equals(action))skip(-1);
         if(!playing&&!loading&&foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
-    private void ensureForeground(){startForeground(NOTIFICATION,notification());foreground=true;}
+    private void ensureForeground(){Notification made=notification();startForeground(NOTIFICATION,made);foreground=true;shows(made);}
     private void releaseMedia(){if(streamed!=null){streamed.release();streamed=null;}if(media!=null){media.release();media=null;}if(song!=null){song.close();song=null;}gain=1;}
     // ---- A YouTube song as sound only ---------------------------------------------------------------
     /** Whether the YouTube song now playing plays in the player page, for its picture; else its audio stream plays
@@ -1092,7 +1099,9 @@ public final class PlaybackService extends Service {
             acquireWake();
             // A song the app no longer holds starts again where it was.
             if(position<=0)playCurrent();
-            else if(SpotifyRemote.ready()){
+            // A Soloist stopped for having been silent is started again for the song, as for one that starts, and not
+            // passed over for the Spotify app.
+            else if(SpotifyRemote.ready()&&!(!SoloistRemote.chosen()&&SoloistService.wanted(this)&&Soloist.startable(this))){
                 // The song is played again from its place: the app may have moved on to something else meanwhile.
                 int token=generation;loading=true;long at=position;remoteAsking=true;
                 SpotifyRemote.play(current.id,at,took->{if(token!=generation)return;remoteAsking=false;if(took){viaRemote=true;remoteSeen=false;remoteUri=current.id;soloFocus();}else{startAt=at;playCurrent();}});
@@ -1283,7 +1292,7 @@ public final class PlaybackService extends Service {
     private void publish(int error){
         updateQueue();updateSession();
         String shown=(current==null?"":current.key()+"|"+current.title+"|"+current.artist)+"|"+(playing||loading);
-        if(!shown.equals(notified)){notified=shown;getSystemService(NotificationManager.class).notify(NOTIFICATION,notification());}
+        if(!shown.equals(notified)){notified=shown;Notification made=notification();getSystemService(NotificationManager.class).notify(NOTIFICATION,made);shows(made);}
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()).putExtra("error",error));SonoraWidget.update(this);
     }
     private PendingIntent action(String name,int code){return PendingIntent.getService(this,code,new Intent(this,PlaybackService.class).setAction(name),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
@@ -1302,7 +1311,7 @@ public final class PlaybackService extends Service {
         sleepAt=0;main.removeCallbacks(sleeper);
         Scrobbler.ended(this);savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
         releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
-        playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);
+        playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);showsNone();
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();
     }
     /** The session a car steers. The car's own service binds here, which keeps this one alive while it is. */

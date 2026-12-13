@@ -25,6 +25,8 @@ android {
     }
     // Only the languages the app is written in: the libraries bring their own words in some ninety more.
     androidResources { localeFilters += ['en', 'zh-rTW', 'zh-rCN', 'ja', 'ko', 'es'] }
+    // What needs no phone is tested on the computer that builds: ./gradlew :app:testDebugUnitTest
+    testOptions { unitTests.returnDefaultValues = true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     // Native libraries are unpacked onto the phone, not read from inside the APK: Soloist on the phone is started through
     // glibc's loader, which has to be a file there (Soloist.java).
@@ -50,4 +52,7 @@ dependencies {
     implementation 'com.google.android.gms:play-services-cast-framework:22.1.0'
     // The page pulled down to read it again.
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    // Only for those tests.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }

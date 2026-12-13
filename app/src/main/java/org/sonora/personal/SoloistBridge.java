@@ -59,6 +59,8 @@ final class SoloistBridge {
         silentUntil=0;for(Sound s:SOUNDS)s.apply();Soloist.timed("sound: no longer held silent");
     }
     static String name(){return NAME;}
+    /** Whether Soloist sounds now: it has a stream that is not paused. */
+    static boolean sounding(){for(Sound s:SOUNDS)if(!s.corked)return true;return false;}
 
     static synchronized void start(Context context)throws IOException{
         if(server!=null)return;
@@ -123,7 +125,7 @@ final class SoloistBridge {
         final ArrayDeque<byte[]> queue=new ArrayDeque<>();
         /** Held while sound goes into the track, so a flush never has older sound land after it. */
         final Object gate=new Object();
-        boolean corked=true,closed;long received,base;long headBase;int underruns;
+        volatile boolean corked=true;boolean closed;long received,base;long headBase;int underruns;
         /** Counts the flushes: sound taken from the queue before one is dropped. */
         volatile int flushes;
         /** How much went into the track, how often Soloist was told the sound ran dry, and what was last said of the volume. */
@@ -175,6 +177,8 @@ final class SoloistBridge {
                                 corked=size>0&&payload[0]!=0;
                                 if(corked)track.pause();else{startedAt=System.nanoTime();track.play();}
                                 Soloist.timed("sound: "+(corked?"paused":"playing")+", "+counts());
+                                // Wi-Fi is held awake while it sounds, and a long silence stops Soloist (SoloistService).
+                                Soloist.changed();
                                 notifyAll();break;
                             case 'F':
                                 Soloist.timed("sound: flushed, "+counts());
@@ -199,7 +203,7 @@ final class SoloistBridge {
                 }
             }finally{
                 String end;
-                SOUNDS.remove(this);
+                SOUNDS.remove(this);Soloist.changed();
                 synchronized(this){end=counts()+", ran dry "+dry+" times";closed=true;queue.clear();notifyAll();}
                 try{track.pause();track.flush();track.stop();}catch(Exception ignored){}
                 track.release();

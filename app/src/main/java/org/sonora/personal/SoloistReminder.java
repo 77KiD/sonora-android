@@ -23,8 +23,9 @@ import java.util.TimeZone;
  * forgets alarms when it restarts and when Sonora is updated, so both set it again, and so does opening Sonora.
  */
 public final class SoloistReminder extends BroadcastReceiver {
-    /** What the reminder opens Sonora with: the Soloist settings, where the build is downloaded again. */
-    static final String OPEN="org.sonora.personal.SOLOIST_OPEN";
+    /** What the reminder opens Sonora with: the Soloist settings, where the build is downloaded again. Its button
+     *  opens them with the download already started. */
+    static final String OPEN="org.sonora.personal.SOLOIST_OPEN",DOWNLOAD="org.sonora.personal.SOLOIST_DOWNLOAD";
     private static final String DUE="org.sonora.personal.SOLOIST_DUE";
     private static final String PREFS="soloist",EXPIRES="expires",BUILD="expires_build",TOLD="expires_told";
     private static final String CHANNEL="soloist_expiry";
@@ -35,7 +36,7 @@ public final class SoloistReminder extends BroadcastReceiver {
     private static final int HOUR=10;
     /** The alarm may come this much late, which lets the phone wake once for several: an hour of the days left. */
     private static final long WINDOW=3600000L;
-    private static final int NOTIFICATION=8;
+    static final int NOTIFICATION=8;
 
     @Override public void onReceive(Context context,Intent intent){check(context,false);}
 
@@ -68,7 +69,10 @@ public final class SoloistReminder extends BroadcastReceiver {
         Context c=context.getApplicationContext();
         if(!Soloist.supported(c)||!Soloist.installed(c)){if(prefs(c).contains(EXPIRES))forget(c);return null;}
         if(!prefs(c).contains(EXPIRES))Soloist.version(c);
-        return check(c,true);
+        String due=check(c,true);
+        // And whether Spotify hands out another build by now, which the Soloist settings then say.
+        Soloist.lookForNewer(c);
+        return due;
     }
 
     /**
@@ -92,9 +96,12 @@ public final class SoloistReminder extends BroadcastReceiver {
         if(manager.areNotificationsEnabled()){
             manager.createNotificationChannel(new NotificationChannel(CHANNEL,Languages.string(c,R.string.soloist_phone_expiry_channel),NotificationManager.IMPORTANCE_HIGH));
             PendingIntent open=PendingIntent.getActivity(c,2,new Intent(c,MainActivity.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            // The download is the listener's to start, as the first one was: the button only saves the taps to it.
+            PendingIntent again=PendingIntent.getActivity(c,3,new Intent(c,MainActivity.class).setAction(DOWNLOAD).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             manager.notify(NOTIFICATION,new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
-                .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open).setAutoCancel(true).build());
+                .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open).setAutoCancel(true)
+                .addAction(new Notification.Action.Builder(null,Languages.string(c,R.string.soloist_phone_update),again).build()).build());
             p.edit().putInt(TOLD,stage).apply();
             Soloist.note("reminder: Spotify stops this build in "+days+" days");
             return null;

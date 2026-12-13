@@ -226,6 +226,9 @@
     <string name="soloist_phone_expiry_channel">Soloist expiry reminders</string>
     <string name="soloist_phone_expiry_title">Soloist stops soon. Days left: %1$d</string>
     <string name="soloist_phone_expiry_text">After that Spotify stops the Soloist build on this device (%1$s), and it plays nothing until it is downloaded again. Tap to download it again.</string>
+    <string name="soloist_phone_newer">Spotify has put out another Soloist build. Download it again to get it.</string>
+    <string name="soloist_phone_notifications">Notification settings</string>
+    <string name="soloist_phone_idle_stop">Stop Soloist after 15 minutes without sound, and start it again for the next Spotify song</string>
     <string name="go_album">Go to album</string>
     <string name="go_artist">Go to artist</string>
     <string name="catalog_none">Nothing was found for this on the service or in your library</string>

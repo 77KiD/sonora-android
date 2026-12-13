@@ -216,6 +216,9 @@
     <string name="soloist_phone_expiry_channel">Soloist の期限のお知らせ</string>
     <string name="soloist_phone_expiry_title">Soloist の期限が近づいています：残り %1$d 日</string>
     <string name="soloist_phone_expiry_text">その後、Spotify はこのデバイスの Soloist（%1$s）を停止し、再ダウンロードするまで再生できなくなります。タップして再ダウンロード。</string>
+    <string name="soloist_phone_newer">Spotify が別の Soloist ビルドを公開しました。再ダウンロードすると入手できます。</string>
+    <string name="soloist_phone_notifications">通知設定</string>
+    <string name="soloist_phone_idle_stop">音が出ない状態が 15 分続いたら Soloist を停止し、次に Spotify の曲を再生するときに再び起動する</string>
     <string name="go_album">アルバムへ移動</string>
     <string name="go_artist">アーティストへ移動</string>
     <string name="catalog_none">サービスにもライブラリにも見つかりませんでした</string>

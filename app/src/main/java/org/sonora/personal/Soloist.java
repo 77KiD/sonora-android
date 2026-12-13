@@ -99,7 +99,7 @@ final class Soloist {
     static boolean keyRefused(){return keyRefused;}
     static void listen(Listener l){LISTENERS.addIfAbsent(l);}
     static void unlisten(Listener l){LISTENERS.remove(l);}
-    private static void changed(){for(Listener l:LISTENERS)l.changed();}
+    static void changed(){for(Listener l:LISTENERS)l.changed();}
 
     static String log(){synchronized(LOG){return String.join("\n",LOG);}}
     static void note(String line){
@@ -128,6 +128,7 @@ final class Soloist {
     static void download(Context c,Progress progress,AtomicBoolean cancelled)throws Exception{
         HttpURLConnection connection=open(ARCHIVE);
         try{
+            String offered=tag(connection);
             long total=connection.getContentLengthLong();if(total>ARCHIVE_LIMIT)throw new IOException("archive too large");
             File partial=new File(home(c),"soloist.part");home(c).mkdirs();
             boolean found=false;
@@ -154,19 +155,22 @@ final class Soloist {
             version=null;exitCode=Integer.MIN_VALUE;
             // What was known of the old build's last day is not true of this one: version() reads the new one's.
             SoloistReminder.forget(c);
+            archive(c).edit().putString(HAVE,offered).putString(OFFERED,offered).putLong(ASKED,System.currentTimeMillis()).apply();
             note("downloaded Soloist, "+program(c).length()+" bytes");
         }finally{connection.disconnect();}
         changed();
     }
 
     /** Follows redirects only to Spotify's own hosts, as the desktop app does. */
-    private static HttpURLConnection open(String address)throws IOException{
+    private static HttpURLConnection open(String address)throws IOException{return open(address,"GET");}
+    private static HttpURLConnection open(String address,String method)throws IOException{
         for(int hop=0;hop<5;hop++){
             URL url=new URL(address);String host=url.getHost().toLowerCase(Locale.ROOT);
             if(!url.getProtocol().equals("https")||!(host.equals("spotifycdn.com")||host.endsWith(".spotifycdn.com")||host.equals("spotify.com")||host.endsWith(".spotify.com")))
                 throw new IOException("unexpected host "+host);
             HttpURLConnection connection=(HttpURLConnection)url.openConnection();
             connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(15000);connection.setReadTimeout(60000);
+            connection.setRequestMethod(method);
             int code=connection.getResponseCode();
             if(code/100==3){String next=connection.getHeaderField("Location");connection.disconnect();if(next==null)throw new IOException("redirect");address=new URL(url,next).toString();continue;}
             if(code!=200){connection.disconnect();throw new IOException("HTTP "+code);}
@@ -247,6 +251,38 @@ final class Soloist {
         env.put("TZ",java.util.TimeZone.getDefault().getID());
     }
 
+    // ---- Another build ---------------------------------------------------------------------------------------------
+
+    private static final String HAVE="archive_have",OFFERED="archive_offered",ASKED="archive_asked";
+    private static android.content.SharedPreferences archive(Context c){return c.getSharedPreferences("soloist",Context.MODE_PRIVATE);}
+    /** What Spotify's server calls the archive it hands out: another build is another name. */
+    private static String tag(HttpURLConnection connection){
+        String tag=connection.getHeaderField("ETag");if(tag==null||tag.trim().isEmpty())tag=connection.getHeaderField("Last-Modified");
+        return tag==null?"":tag.trim();
+    }
+    /** Whether Spotify hands out another build than the one downloaded, as far as {@link #lookForNewer} last heard. */
+    static boolean newer(Context c){
+        String have=archive(c).getString(HAVE,""),offered=archive(c).getString(OFFERED,"");
+        return installed(c)&&!have.isEmpty()&&!offered.isEmpty()&&!have.equals(offered);
+    }
+    /** Asks Spotify's server which build it hands out, once a day at most and only where one is downloaded. Nothing
+     *  but the answer's headers is read, and nothing is downloaded. Blocks. */
+    static void lookForNewer(Context c){
+        if(!supported(c)||!installed(c))return;
+        android.content.SharedPreferences p=archive(c);long now=System.currentTimeMillis(),asked=p.getLong(ASKED,0);
+        if(now>=asked&&now-asked<86400000L)return;
+        try{
+            HttpURLConnection connection=open(ARCHIVE,"HEAD");String offered;
+            try{offered=tag(connection);}finally{connection.disconnect();}
+            if(offered.isEmpty())return;
+            android.content.SharedPreferences.Editor kept=p.edit().putLong(ASKED,now).putString(OFFERED,offered);
+            // A build downloaded before its name was kept is taken for the one handed out now: only a later one shows.
+            if(p.getString(HAVE,"").isEmpty())kept.putString(HAVE,offered);
+            kept.apply();
+            if(newer(c)){note("Spotify hands out another build than the one downloaded");changed();}
+        }catch(Exception e){note("could not ask which build Spotify hands out: "+e.getClass().getSimpleName());}
+    }
+
     /** The installed build's version and the days left before Spotify stops it, or null. Blocks. */
     static String version(Context c){
         if(version!=null||!installed(c)||!supported(c))return version;
@@ -319,7 +355,7 @@ final class Soloist {
                 "--cache-dir",cache(c).getAbsolutePath(),"--cache-size","500","--initial-volume","100","--ws","127.0.0.1:0","--api-key",key,"--verbose");
             ProcessBuilder builder=new ProcessBuilder(command).redirectErrorStream(true).directory(home(c));
             environment(c,builder.environment());
-            exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;apiPort=0;startedAt=android.os.SystemClock.elapsedRealtime();
+            exitCode=Integer.MIN_VALUE;asked=false;keyRefused=false;state=State.STARTING;apiPort=0;startedAt=android.os.SystemClock.elapsedRealtime();
             note("starting Soloist"+build(c));
             Process started=builder.start();process=started;
             Context app=c.getApplicationContext();context=app;
@@ -358,16 +394,21 @@ final class Soloist {
         synchronized(LOCK){if(process==p)process=null;}
         SoloistDiscovery.stop();
         apiPort=0;SoloistRemote.disconnect();
-        exitCode=code;state=State.STOPPED;note("Soloist stopped with code "+code);
+        // Stopped because Sonora asked is not a failure to show a code for.
+        exitCode=asked?Integer.MIN_VALUE:code;asked=false;state=State.STOPPED;note("Soloist stopped with code "+code);
         changed();
     }
 
     static void stop(){
         Process p;synchronized(LOCK){p=process;}
         if(p==null)return;
+        asked=true;
         p.destroy();
         try{if(!p.waitFor(4,TimeUnit.SECONDS))p.destroyForcibly();}catch(InterruptedException e){p.destroyForcibly();}
     }
+
+    /** Sonora is stopping Soloist itself. */
+    private static volatile boolean asked;
 
     static boolean running(){Process p;synchronized(LOCK){p=process;}return p!=null&&p.isAlive();}
 

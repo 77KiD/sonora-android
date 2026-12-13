@@ -216,6 +216,9 @@
     <string name="soloist_phone_expiry_channel">Soloist 만료 알림</string>
     <string name="soloist_phone_expiry_title">Soloist가 곧 만료됩니다. 남은 일수: %1$d</string>
     <string name="soloist_phone_expiry_text">그 후 Spotify가 이 기기의 Soloist(%1$s)를 중지하며, 다시 다운로드할 때까지 재생할 수 없습니다. 탭하여 다시 다운로드하세요.</string>
+    <string name="soloist_phone_newer">Spotify가 다른 Soloist 빌드를 내놓았습니다. 다시 다운로드하면 받을 수 있습니다.</string>
+    <string name="soloist_phone_notifications">알림 설정</string>
+    <string name="soloist_phone_idle_stop">15분 동안 소리가 없으면 Soloist를 중지하고, 다음 Spotify 곡을 재생할 때 다시 시작</string>
     <string name="go_album">앨범으로 이동</string>
     <string name="go_artist">아티스트로 이동</string>
     <string name="catalog_none">서비스와 보관함 어디에서도 찾을 수 없습니다</string>

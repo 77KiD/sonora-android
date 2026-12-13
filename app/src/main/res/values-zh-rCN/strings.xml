@@ -216,6 +216,9 @@
     <string name="soloist_phone_expiry_channel">Soloist 到期提醒</string>
     <string name="soloist_phone_expiry_title">Soloist 即将到期：剩 %1$d 天</string>
     <string name="soloist_phone_expiry_text">之后 Spotify 会停用此设备上的 Soloist（%1$s），重新下载之前无法用它播放。点此重新下载。</string>
+    <string name="soloist_phone_newer">Spotify 已推出另一个 Soloist 版本，重新下载即可获取。</string>
+    <string name="soloist_phone_notifications">通知设置</string>
+    <string name="soloist_phone_idle_stop">没有声音 15 分钟后自动停止 Soloist，下次播放 Spotify 歌曲时再启动</string>
     <string name="go_album">前往专辑</string>
     <string name="go_artist">前往艺人</string>
     <string name="catalog_none">在服务上和您的音乐库里都找不到相关内容</string>

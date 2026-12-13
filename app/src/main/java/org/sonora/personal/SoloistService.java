@@ -9,20 +9,37 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.net.wifi.WifiManager;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 
 /**
  * Keeps this phone's Soloist running in the foreground. Soloist finds the Spotify app and is found by it over the
- * local network, so the service holds Wi-Fi awake and lets multicast in while it runs.
+ * local network, so the service lets multicast in while it runs. Wi-Fi is held awake only while Soloist sounds, and a
+ * Soloist that has not sounded for a quarter of an hour is stopped, where the listener lets it be: a Spotify song
+ * played in Sonora starts it again.
+ *
+ * Android wants a notification of every service in the foreground. While the player shows its own, Soloist's is that
+ * one too, as services of one app may share one, so a song played by Soloist shows one notification and not two.
  */
 public final class SoloistService extends Service implements Soloist.Listener {
     static final String STOP="org.sonora.personal.SOLOIST_STOP";
+    static final String CHANNEL="soloist";
+    private static final int OWN=7;
+    /** With no sound for this long, a Soloist that is signed in is stopped. */
+    static final long IDLE=15*60000L;
+    /** Wi-Fi is let sleep this long after the sound stops: not between two songs. */
+    private static final long LINGER=30000L;
+    private static volatile SoloistService alive;
+    private final Handler main=new Handler(Looper.getMainLooper());
     private WifiManager.MulticastLock multicast;
     private WifiManager.WifiLock wifi;
     /** What the notification says of a build in its last week, or null. */
     private volatile String expiring;
+    /** Whether the notification is the player's, and whether the two timers below wait. Main thread only. */
+    private boolean shared,sleepWaits,idleWaits;
 
-    private static final String PREFS="soloist",WANTED="wanted";
+    private static final String PREFS="soloist",WANTED="wanted",IDLE_STOP="idle_stop";
     /** Started by the user, who then wants Soloist to play this phone's Spotify songs until they stop it. */
     static void start(Context context){
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(WANTED,true).apply();
@@ -33,20 +50,27 @@ public final class SoloistService extends Service implements Soloist.Listener {
     static boolean wanted(Context context){return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(WANTED,true);}
     static void again(Context context){context.startForegroundService(new Intent(context,SoloistService.class));}
     static void stop(Context context){context.startService(new Intent(context,SoloistService.class).setAction(STOP));}
+    /** Whether a Soloist that sounds nothing is stopped after {@link #IDLE}. */
+    static boolean idleStop(Context context){return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(IDLE_STOP,true);}
+    static void idleStop(Context context,boolean on){
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(IDLE_STOP,on).apply();
+        SoloistService s=alive;if(s!=null)s.main.post(s::settle);
+    }
+    /** The player put its notification up or took it down. */
+    static void playback(){SoloistService s=alive;if(s!=null)s.main.post(s::attach);}
 
     @Override public void onCreate(){
         super.onCreate();
-        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("soloist",getString(R.string.soloist_phone),NotificationManager.IMPORTANCE_LOW));
-        Soloist.listen(this);
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,getString(R.string.soloist_phone),NotificationManager.IMPORTANCE_LOW));
+        alive=this;Soloist.listen(this);
     }
 
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(android.os.Build.VERSION.SDK_INT>=29)startForeground(7,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        else startForeground(7,notification());
+        attach();
         if(intent!=null&&STOP.equals(intent.getAction())){getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean(WANTED,false).apply();new Thread(()->{Soloist.stop();stopSelf();},"soloist-stop").start();return START_NOT_STICKY;}
         WifiManager manager=getApplicationContext().getSystemService(WifiManager.class);
         if(multicast==null&&manager!=null){multicast=manager.createMulticastLock("sonora-soloist");multicast.setReferenceCounted(false);multicast.acquire();}
-        if(wifi==null&&manager!=null){wifi=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"sonora-soloist");wifi.setReferenceCounted(false);wifi.acquire();}
+        if(wifi==null&&manager!=null){wifi=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"sonora-soloist");wifi.setReferenceCounted(false);}
         new Thread(()->{
             try{
                 // In its last week the notification says how long the build has left, so it is downloaded again in time.
@@ -56,7 +80,27 @@ public final class SoloistService extends Service implements Soloist.Listener {
             }
             catch(Exception e){Soloist.note("cannot start: "+e);stopSelf();}
         },"soloist-start").start();
+        settle();
         return START_NOT_STICKY;
+    }
+
+    /** Puts the service in the foreground under the player's notification while there is one, and under its own
+     *  otherwise. Asking for another notification than before takes the earlier one away, unless another service
+     *  still holds it. Main thread. */
+    private void attach(){
+        Notification player=PlaybackService.shown();
+        try{
+            if(player!=null){if(!shared){foreground(PlaybackService.NOTIFICATION,player);shared=true;}}
+            else{foreground(OWN,notification());shared=false;}
+        }catch(RuntimeException e){
+            Soloist.note("notification: "+e);
+            // Its own is always allowed to stand.
+            if(player!=null)try{foreground(OWN,notification());shared=false;}catch(RuntimeException again){Soloist.note("notification: "+again);}
+        }
+    }
+    private void foreground(int id,Notification shown){
+        if(android.os.Build.VERSION.SDK_INT>=29)startForeground(id,shown,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        else startForeground(id,shown);
     }
 
     private Notification notification(){
@@ -65,7 +109,7 @@ public final class SoloistService extends Service implements Soloist.Listener {
         int text=Soloist.state()==Soloist.State.WAITING_LOGIN?R.string.soloist_phone_state_login:R.string.soloist_phone_notification;
         String soon=expiring,body=soon!=null&&Soloist.state()!=Soloist.State.WAITING_LOGIN?soon:getString(text);
         String title=getString(R.string.soloist_phone_notification);
-        Notification.Builder made=new Notification.Builder(this,"soloist").setSmallIcon(R.drawable.ic_notification)
+        Notification.Builder made=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title).setContentIntent(open).setOngoing(true)
             .addAction(new Notification.Action.Builder(null,getString(R.string.soloist_phone_stop),stop).build());
         // A second line only where it says more than the first: that Soloist waits to be signed in, or is in its last week.
@@ -73,13 +117,44 @@ public final class SoloistService extends Service implements Soloist.Listener {
         return made.build();
     }
 
-    @Override public void changed(){
+    private final Runnable sleep=()->{
+        sleepWaits=false;
+        if(!SoloistBridge.sounding()&&wifi!=null&&wifi.isHeld()){wifi.release();Soloist.note("Wi-Fi is no longer held awake: nothing sounds");}
+    };
+    private final Runnable idle=()->{
+        idleWaits=false;
+        if(SoloistBridge.sounding()||Soloist.state()!=Soloist.State.RUNNING||!idleStop(this)){settle();return;}
+        Soloist.note("stopped after "+IDLE/60000+" minutes without a sound; a Spotify song played in Sonora starts it again");
+        // The listener still wants it: only pressing Stop says otherwise.
+        new Thread(Soloist::stop,"soloist-idle").start();
+    };
+    /** Holds Wi-Fi awake while Soloist sounds, and sets what follows when it falls silent. Main thread. */
+    private void settle(){
+        if(SoloistBridge.sounding()){
+            main.removeCallbacks(sleep);main.removeCallbacks(idle);sleepWaits=false;idleWaits=false;
+            if(wifi!=null&&!wifi.isHeld()){wifi.acquire();Soloist.note("Wi-Fi is held awake while Soloist sounds");}
+            return;
+        }
+        if(wifi!=null&&wifi.isHeld()&&!sleepWaits){sleepWaits=true;main.postDelayed(sleep,LINGER);}
+        // The quarter of an hour counts from when Soloist is signed in and silent, and only where the listener lets it.
+        boolean counts=Soloist.state()==Soloist.State.RUNNING&&idleStop(this);
+        if(counts&&!idleWaits){idleWaits=true;main.postDelayed(idle,IDLE);}
+        else if(!counts&&idleWaits){idleWaits=false;main.removeCallbacks(idle);}
+    }
+
+    @Override public void changed(){main.post(this::update);}
+    private void update(){
+        if(alive!=this)return;
         if(Soloist.state()==Soloist.State.STOPPED&&!Soloist.running()){stopSelf();return;}
-        getSystemService(NotificationManager.class).notify(7,notification());
+        settle();
+        if(!shared)getSystemService(NotificationManager.class).notify(OWN,notification());
     }
 
     @Override public void onDestroy(){
-        Soloist.unlisten(this);
+        if(alive==this)alive=null;
+        Soloist.unlisten(this);main.removeCallbacksAndMessages(null);
+        // The player's notification is left to the player: a service that ends takes its own notification with it.
+        if(shared)try{stopForeground(STOP_FOREGROUND_DETACH);}catch(RuntimeException ignored){}
         if(multicast!=null&&multicast.isHeld())multicast.release();
         if(wifi!=null&&wifi.isHeld())wifi.release();
         if(Soloist.running())new Thread(Soloist::stop,"soloist-stop").start();
