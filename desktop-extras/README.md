@@ -17,6 +17,7 @@ Sonora has no plugin system, so these features cannot be installed into a copy o
 | `patches/0005-…` | **Traditional Chinese for the phone link**: the 9 strings 0002 adds. |
 | `patches/0006-…` | **A Favorites page across services**: a Favorites row in the sidebar lists the favorites of every service and the ones the phone sent (kept in `%LOCALAPPDATA%\sonora\favorites.json`); the phone can add and remove favorites, and is told when the computer's change. |
 | `patches/0007-…` | **Word of what plays**: a waiting phone is told when the song, its state, like, shuffle or repeat change or the position jumps, so it need not ask every second. |
+| `patches/0008-…` | **A sealed link**: the phone no longer sends the pairing code. Each connection opens with the two proving by SRP-6a that they hold it, and what follows is sealed with AES-256-GCM. It needs a phone app with the same change; an older app says the version does not fit. |
 
 ## What you need first
 
