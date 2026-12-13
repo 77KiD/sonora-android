@@ -104,9 +104,11 @@ Phone and computer talk on port 47855, and the connection is **encrypted, with t
 
 **Phone and computer have to be brought up to date together**: both the app and the desktop extras must hold this change. With only one of them updated the phone says the Sonora on the computer is an incompatible version; it does not fall back to a plain connection.
 
-**What is left**: the code lies in plain text on the computer, in `%LOCALAPPDATA%\sonora\link.code`, and whoever can read that file can control playback in the computer's Sonora and read favourites and history. Others on the network can still see that the two devices talk, and can break the connection.
+**What the computer keeps**: not the code. It keeps the code's verifier, in `%LOCALAPPDATA%\sonora\link.verifier`, which tells a phone that holds the code from one that does not. The code is shown when it is made, until Sonora is closed, and **Make a new code** in the settings replaces it. A code an earlier version kept in `link.code` is turned into its verifier when Sonora starts and that file is deleted (deleted, not wiped), so a phone that is paired stays paired.
 
-**What you can do**: if you used the link before this change on a network that was not yours, the code may have been captured. After updating both sides, close Sonora on the computer, delete the `link.code` above, open it again and press **Start pairing**, then unpair on the phone and pair again. Allow the Windows firewall rule for private networks only.
+**What is left**: whoever copies the verifier cannot pair a phone with it as it is. To get the code they would have to try codes against it, up to 32⁸ of them at a 2048-bit exponentiation each. That is work, not a wall: by a rough count about a year of one processor core, so weeks on one strong computer and less on many, and as the same code has the same verifier on every computer the work can be done once for all. Treat a copied verifier as a code that will be found, and make a new code. With the verifier they can also pose as your computer to your phone. Whoever can change files in your account on the computer controls its Sonora anyway. Others on the network can still see that the two devices talk, and can break the connection.
+
+**What you can do**: if you used the link before this change on a network that was not yours, the code may have been captured. After updating both sides, open **Settings → Playback → Phone** on the computer and press **Make a new code**, then unpair on the phone and pair again with the new code while it is still shown. Allow the Windows firewall rule for private networks only.
 
 ### 7. Lyric lookups tell others what you hear
 

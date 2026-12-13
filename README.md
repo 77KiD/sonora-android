@@ -119,12 +119,12 @@ Sonora on the phone and Sonora on a computer on the same network work together: 
 
 **Pairing**
 
-1. In the desktop app, open **Settings → Playback → Phone** and note the code (press **Start pairing** first if there is none yet). If Windows Firewall asks, let Sonora use **private networks**.
+1. In the desktop app, open **Settings → Playback → Phone** and press **Start pairing**. The code is shown until Sonora is closed and is not kept on the computer; to pair again later, press **Make a new code**, which unpairs phones that hold the old one. If Windows Firewall asks, let Sonora use **private networks**.
 
    <img src="docs/screenshots/en/desktop-link-settings.webp" width="420" alt="The phone link in the desktop settings: the pairing code and address (hidden here)">
 
 2. Put the phone and the computer on the same network (the same Wi-Fi, or the computer on the phone's hotspot). Sonora on the phone finds the computer when it opens and asks whether to link with it; the **Computer link** card on the streaming services page starts it too.
-3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address and the code. Five wrong codes lock pairing for a minute. The code is never sent over the network, and everything the two say after that is encrypted (see item 6 of [Security](SECURITY.md)); the app and the desktop extras have to be updated together, and with only one of them updated the phone says the version on the computer does not fit.
+3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address (and the code, the one time it makes it). Five wrong codes lock pairing for a minute. The code is never sent over the network, and everything the two say after that is encrypted (see item 6 of [Security](SECURITY.md)); the app and the desktop extras have to be updated together, and with only one of them updated the phone says the version on the computer does not fit.
 
 **Playback device**, the key by the heart in the player (in the row of keys at the bottom of the full-screen player), lists the phone and the paired computer together, each with what it is playing, and ticks the one that sounds. Picking the other one moves the song there and carries on from the same moment (the desktop app's device menu has **Play on the phone** too); a Spotify song playing on the phone moves to the computer the same way. Google Cast and the **Computer link** menu sit below the devices.
 
