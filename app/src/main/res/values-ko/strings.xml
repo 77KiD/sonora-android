@@ -541,6 +541,16 @@
     <string name="desktop_pair_missing">주소와 페어링 코드를 입력하세요.</string>
     <string name="desktop_paired">컴퓨터와 페어링했습니다.</string>
     <string name="desktop_unpair">페어링 해제</string>
+    <string name="desktop_use">%1$s 사용</string>
+    <string name="desktop_used">%1$s와(과) 연결했습니다.</string>
+    <string name="desktop_add">다른 컴퓨터 페어링</string>
+    <string name="desktop_unpair_named">%1$s 페어링 해제</string>
+    <string name="phone_open">Sonora가 열려 있음</string>
+    <string name="phone_other">다른 휴대전화</string>
+    <string name="phone_handed">이제 %1$s에서 재생합니다.</string>
+    <string name="phone_absent">%1$s에서 Sonora가 열려 있지 않습니다.</string>
+    <string name="phone_took">%1$s에서 이어서 재생합니다.</string>
+    <string name="phone_cannot_hand">이 곡은 다른 휴대전화로 넘길 수 없습니다. Spotify와 YouTube Music 곡만 가능합니다.</string>
     <string name="desktop_follow_start">재생 동기화 켜기</string>
     <string name="desktop_follow_stop">재생 동기화 끄기</string>
     <string name="desktop_playing_there">%1$s에서 재생 중</string>

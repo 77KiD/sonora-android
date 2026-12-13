@@ -33,16 +33,86 @@ final class DesktopLink {
     static String name(Context context){return context.getSharedPreferences("desktop",0).getString("name","");}
     static boolean paired(Context context){return !host(context).isEmpty()&&code(context)!=null;}
     private static synchronized String code(Context context){
-        if(!read){read=true;try{code=new SecureStore(context,"desktop_link").read();}catch(Exception e){code=null;}}
+        if(!read){read=true;moved(context);code=codeOf(context,host(context));}
         return code;
     }
+    // Several computers can be paired with. One of them is the one in use: `host` and `name` are its, and all that
+    // is asked without naming a computer is asked of it. The others keep their address, name and code, each code
+    // in a store of its own, for the playback device menu to show them and to change over to them.
+    /** Where the code of the computer at `host` is kept. */
+    private static String store(String host){
+        StringBuilder name=new StringBuilder("desktop_link_");
+        for(byte each:host.getBytes(StandardCharsets.UTF_8))name.append(Character.forDigit((each>>4)&15,16)).append(Character.forDigit(each&15,16));
+        return name.toString();
+    }
+    private static String codeOf(Context context,String host){
+        if(host.isEmpty())return null;
+        try{String held=new SecureStore(context,store(host)).read();if(held!=null)return held;}catch(Exception ignored){}
+        // The one store of before, while its code could not be moved to a store of its own.
+        if(context.getSharedPreferences("desktop",0).contains("all"))return null;
+        try{return new SecureStore(context,"desktop_link").read();}catch(Exception e){return null;}
+    }
+    /** A pairing from before there could be several had its code in one store: it becomes the first of the list. */
+    private static void moved(Context context){
+        android.content.SharedPreferences kept=context.getSharedPreferences("desktop",0);
+        String host=kept.getString("host","");
+        if(host.isEmpty()||kept.contains("all"))return;
+        try{
+            SecureStore old=new SecureStore(context,"desktop_link");String code=old.read();
+            if(code==null)return;
+            new SecureStore(context,store(host)).save(code);
+            write(context,java.util.Collections.singletonList(new String[]{host,kept.getString("name","")}));
+            old.clear();
+        }catch(Exception ignored){}
+    }
+    private static void write(Context context,java.util.List<String[]> list){
+        JSONArray all=new JSONArray();
+        try{for(String[] each:list)all.put(new JSONObject().put("host",each[0]).put("name",each[1]));}catch(org.json.JSONException ignored){}
+        context.getSharedPreferences("desktop",0).edit().putString("all",all.toString()).apply();
+    }
+    /** Every computer paired with, as address and name, in the order they were paired. */
+    static synchronized java.util.List<String[]> all(Context context){
+        moved(context);
+        java.util.List<String[]> list=new java.util.ArrayList<>();
+        try{
+            JSONArray all=new JSONArray(context.getSharedPreferences("desktop",0).getString("all","[]"));
+            for(int i=0;i<all.length();i++){JSONObject each=all.getJSONObject(i);list.add(new String[]{each.getString("host"),each.optString("name")});}
+        }catch(org.json.JSONException ignored){}
+        return list;
+    }
+    /** Pairs with a computer, or with one already paired anew, and makes it the one in use. */
     static synchronized void keep(Context context,String host,String name,String code)throws Exception{
-        new SecureStore(context,"desktop_link").save(code);DesktopLink.code=code;read=true;
+        java.util.List<String[]> list=all(context);
+        new SecureStore(context,store(host)).save(code);
+        list.removeIf(each->each[0].equals(host));list.add(new String[]{host,name});write(context,list);
+        DesktopLink.code=code;read=true;tells=false;
         context.getSharedPreferences("desktop",0).edit().putString("host",host).putString("name",name).apply();
     }
+    /** Makes another paired computer the one in use. False when it is not paired with. */
+    static synchronized boolean choose(Context context,String host){
+        for(String[] each:all(context))if(each[0].equals(host)){
+            String held=codeOf(context,host);if(held==null)return false;
+            code=held;read=true;tells=false;
+            context.getSharedPreferences("desktop",0).edit().putString("host",host).putString("name",each[1]).apply();
+            return true;
+        }
+        return false;
+    }
+    /** Ends the pairing with the computer in use. One of those left, if any, is in use from then on. */
     static synchronized void forget(Context context){
-        new SecureStore(context,"desktop_link").clear();code=null;read=true;
-        context.getSharedPreferences("desktop",0).edit().clear().apply();
+        String host=host(context);java.util.List<String[]> list=all(context);
+        new SecureStore(context,store(host)).clear();new SecureStore(context,"desktop_link").clear();
+        list.removeIf(each->each[0].equals(host));code=null;read=true;tells=false;
+        if(list.isEmpty()){context.getSharedPreferences("desktop",0).edit().clear().apply();return;}
+        write(context,list);String[] next=list.get(0);code=codeOf(context,next[0]);
+        context.getSharedPreferences("desktop",0).edit().putString("host",next[0]).putString("name",next[1]).apply();
+    }
+    /** What the paired computer at `host` plays, or null when it plays nothing; it need not be the one in use. */
+    static JSONObject currentAt(Context context,String host)throws IOException{
+        String held;synchronized(DesktopLink.class){moved(context);held=codeOf(context,host);}
+        if(held==null)throw new Refused("unpaired");
+        JSONObject value=ask(host,held,of("playback","current-track"));
+        return value==null?null:value.optJSONObject("current");
     }
 
     /** The Sonoras that answer on this network, address to computer name. Only the name is sent back, never a code. */
@@ -100,6 +170,51 @@ final class DesktopLink {
 
     /** Whether the computer is a Sonora that only knows the plain word to wait with. */
     private static volatile boolean plainWait;
+    /** Whether the computer is a Sonora from before phones said who they are as they wait. */
+    private static volatile boolean unnamed;
+    // The other phones paired with the same computer. Each says who it is as it waits there, and the computer
+    // carries a song from one to another: it tells which phones wait, and passes on what one hands another.
+    /** This phone among those that wait at a computer: an id of its own, made once. */
+    static String phoneId(Context context){
+        android.content.SharedPreferences kept=context.getSharedPreferences("link_phone",0);String id=kept.getString("id","");
+        if(id.isEmpty()){id=java.util.UUID.randomUUID().toString();kept.edit().putString("id",id).apply();}
+        return id;
+    }
+    /** The name the other phones show this one under: the one its owner gave it, or its model. */
+    static String phoneName(Context context){
+        String name=null;try{name=android.provider.Settings.Global.getString(context.getContentResolver(),"device_name");}catch(Exception ignored){}
+        if(name==null||name.trim().isEmpty())name=android.os.Build.MODEL;
+        name=name.trim();return name.length()>30?name.substring(0,30):name;
+    }
+    private static String letters(String text){return android.util.Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8),android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING);}
+    /** Says one line that is no command of the command line's, and gives the line answered. */
+    private static String say(Context context,String line)throws IOException{
+        String code=code(context),host=host(context);
+        if(code==null||host.isEmpty())throw new Refused("unpaired");
+        try(Socket socket=new Socket();LinkChannel channel=LinkChannel.open(socket,host,code,20000)){
+            channel.send(line);String answer=channel.receive();
+            if(answer==null)throw new Refused("unreachable");
+            return answer.trim();
+        }catch(Refused e){throw e;
+        }catch(IOException e){throw new Refused("unreachable");}
+    }
+    /** The other phones that have Sonora open and wait at the computer in use, id to name. None when the computer
+     *  is a Sonora from before it carried songs between phones. */
+    static Map<String,String> phones(Context context)throws IOException{
+        Map<String,String> found=new LinkedHashMap<>();String answer=say(context,"phones");
+        if(!answer.equals("phones")&&!answer.startsWith("phones "))return found;
+        String own=phoneId(context);
+        for(String word:answer.substring(6).trim().split(" ")){
+            int cut=word.indexOf(':');if(cut<=0||word.substring(0,cut).equals(own))continue;
+            try{found.put(word.substring(0,cut),new String(android.util.Base64.decode(word.substring(cut+1),android.util.Base64.URL_SAFE),StandardCharsets.UTF_8));}catch(IllegalArgumentException ignored){}
+        }
+        return found;
+    }
+    /** Hands the phone `id` what `said` holds, a song and its queue as the phones read them. False when that phone
+     *  no longer waits at the computer. */
+    static boolean hand(Context context,String id,String said)throws IOException{
+        return say(context,"hand "+id+" "+android.util.Base64.encodeToString(said.getBytes(StandardCharsets.UTF_8),android.util.Base64.NO_WRAP)).equals("handed");
+    }
     /** Whether the computer is connected and says so itself when what it plays changes, so it need not be asked
      *  over and over. */
     private static volatile boolean tells;
@@ -107,20 +222,23 @@ final class DesktopLink {
     /** Stays connected and runs `pushed` each time the computer asks this phone to go on with its song, until
      *  `open` is closed from another thread. `reached` runs once each time the computer is reached, and `liked`
      *  each time its liked songs change, `played` each time what it plays does. A lost connection is made again after a while. */
-    static void await(Context context,Socket[] open,Runnable pushed,Runnable reached,Runnable liked,Runnable played){
+    static void await(Context context,Socket[] open,Runnable pushed,Runnable reached,Runnable liked,Runnable played,java.util.function.Consumer<String> taken){
         // Asked anew each time the window comes to the front: the computer may have been brought up to date since.
-        plainWait=false;
+        plainWait=false;unnamed=false;
         while(open[0]!=null){
             boolean told=false,again=false;
             String code=code(context),host=host(context);if(code==null||host.isEmpty())return;
             try(Socket socket=new Socket()){
                 synchronized(open){if(open[0]==null)return;open[0]=socket;}
                 LinkChannel channel=LinkChannel.open(socket,host,code,30000);
-                channel.send(plainWait?"wait":"wait favorites playing");
+                channel.send(plainWait?"wait":unnamed?"wait favorites playing":"wait favorites playing as="+phoneId(context)+":"+letters(phoneName(context)));
                 for(String line;(line=channel.receive())!=null;){
                     if(line.equals("push"))pushed.run();else if(line.equals("favorites"))liked.run();else if(line.equals("playing"))played.run();
-                    // A Sonora from before it told of favorites answers the longer word as a command it cannot read.
-                    else if(!line.equals("ping")){if(plainWait||told||!line.startsWith("{"))return;plainWait=true;again=true;break;}
+                    else if(line.startsWith("take "))taken.accept(line.substring(5).trim());
+                    // A Sonora from before it knew a word answers the line as a command it cannot read: one from
+                    // before phones named themselves is asked without the name, one from before it told of
+                    // favorites with the plain word.
+                    else if(!line.equals("ping")){if(plainWait||told||!line.startsWith("{"))return;if(unnamed)plainWait=true;else unnamed=true;again=true;break;}
                     if(!told){told=true;tells=!plainWait;reached.run();}
                 }
             // A computer that holds another code, takes none for now or is a Sonora from before the sealed

@@ -541,6 +541,16 @@
     <string name="desktop_pair_missing">請填入位址和配對碼。</string>
     <string name="desktop_paired">已和電腦配對。</string>
     <string name="desktop_unpair">取消配對</string>
+    <string name="desktop_use">改用 %1$s</string>
+    <string name="desktop_used">已改為連動 %1$s。</string>
+    <string name="desktop_add">配對另一台電腦</string>
+    <string name="desktop_unpair_named">取消配對 %1$s</string>
+    <string name="phone_open">已開啟 Sonora</string>
+    <string name="phone_other">另一支手機</string>
+    <string name="phone_handed">已改由 %1$s 播放。</string>
+    <string name="phone_absent">%1$s 沒有開著 Sonora。</string>
+    <string name="phone_took">接續 %1$s 的播放。</string>
+    <string name="phone_cannot_hand">這首歌無法交給另一支手機，只有 Spotify 和 YouTube Music 的歌曲可以。</string>
     <string name="desktop_follow_start">開啟播放同步</string>
     <string name="desktop_follow_stop">關閉播放同步</string>
     <string name="desktop_playing_there">在 %1$s 播放</string>
