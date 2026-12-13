@@ -176,6 +176,13 @@
     <string name="spotify_devices_failed">Spotify 기기를 가져올 수 없습니다. Spotify Premium이 필요하며 Spotify에 다시 로그인해야 합니다.</string>
     <string name="spotify_device_moved">재생을 해당 기기로 옮겼습니다</string>
     <string name="spotify_device_volume">음량: %1$d%%</string>
+    <string name="soloist_play">컴퓨터의 Soloist</string>
+    <string name="soloist_asking">Spotify에 묻는 중…</string>
+    <string name="soloist_unreachable">Spotify 기기를 가져올 수 없습니다</string>
+    <string name="soloist_missing">Soloist를 찾을 수 없습니다. 컴퓨터에서 Soloist를 켠 상태로 Sonora를 여세요.</string>
+    <string name="soloist_started">컴퓨터의 Soloist에서 재생 중입니다.</string>
+    <string name="soloist_refused">Spotify가 Soloist 재생 시작을 거부했습니다. Spotify Premium이 필요합니다.</string>
+    <string name="soloist_failed">컴퓨터의 Soloist에서 재생을 시작할 수 없습니다.</string>
     <string name="go_album">앨범으로 이동</string>
     <string name="go_artist">아티스트로 이동</string>
     <string name="catalog_none">서비스와 보관함 어디에서도 찾을 수 없습니다</string>
