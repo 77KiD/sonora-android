@@ -541,6 +541,10 @@
     <string name="desktop_pair_missing">주소와 페어링 코드를 입력하세요.</string>
     <string name="desktop_paired">컴퓨터와 페어링했습니다.</string>
     <string name="desktop_unpair">페어링 해제</string>
+    <string name="desktop_use">%1$s 사용</string>
+    <string name="desktop_used">%1$s와(과) 연결했습니다.</string>
+    <string name="desktop_add">다른 컴퓨터 페어링</string>
+    <string name="desktop_unpair_named">%1$s 페어링 해제</string>
     <string name="desktop_follow_start">재생 동기화 켜기</string>
     <string name="desktop_follow_stop">재생 동기화 끄기</string>
     <string name="desktop_playing_there">%1$s에서 재생 중</string>

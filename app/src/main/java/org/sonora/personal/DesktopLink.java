@@ -33,16 +33,86 @@ final class DesktopLink {
     static String name(Context context){return context.getSharedPreferences("desktop",0).getString("name","");}
     static boolean paired(Context context){return !host(context).isEmpty()&&code(context)!=null;}
     private static synchronized String code(Context context){
-        if(!read){read=true;try{code=new SecureStore(context,"desktop_link").read();}catch(Exception e){code=null;}}
+        if(!read){read=true;moved(context);code=codeOf(context,host(context));}
         return code;
     }
+    // Several computers can be paired with. One of them is the one in use: `host` and `name` are its, and all that
+    // is asked without naming a computer is asked of it. The others keep their address, name and code, each code
+    // in a store of its own, for the playback device menu to show them and to change over to them.
+    /** Where the code of the computer at `host` is kept. */
+    private static String store(String host){
+        StringBuilder name=new StringBuilder("desktop_link_");
+        for(byte each:host.getBytes(StandardCharsets.UTF_8))name.append(Character.forDigit((each>>4)&15,16)).append(Character.forDigit(each&15,16));
+        return name.toString();
+    }
+    private static String codeOf(Context context,String host){
+        if(host.isEmpty())return null;
+        try{String held=new SecureStore(context,store(host)).read();if(held!=null)return held;}catch(Exception ignored){}
+        // The one store of before, while its code could not be moved to a store of its own.
+        if(context.getSharedPreferences("desktop",0).contains("all"))return null;
+        try{return new SecureStore(context,"desktop_link").read();}catch(Exception e){return null;}
+    }
+    /** A pairing from before there could be several had its code in one store: it becomes the first of the list. */
+    private static void moved(Context context){
+        android.content.SharedPreferences kept=context.getSharedPreferences("desktop",0);
+        String host=kept.getString("host","");
+        if(host.isEmpty()||kept.contains("all"))return;
+        try{
+            SecureStore old=new SecureStore(context,"desktop_link");String code=old.read();
+            if(code==null)return;
+            new SecureStore(context,store(host)).save(code);
+            write(context,java.util.Collections.singletonList(new String[]{host,kept.getString("name","")}));
+            old.clear();
+        }catch(Exception ignored){}
+    }
+    private static void write(Context context,java.util.List<String[]> list){
+        JSONArray all=new JSONArray();
+        try{for(String[] each:list)all.put(new JSONObject().put("host",each[0]).put("name",each[1]));}catch(org.json.JSONException ignored){}
+        context.getSharedPreferences("desktop",0).edit().putString("all",all.toString()).apply();
+    }
+    /** Every computer paired with, as address and name, in the order they were paired. */
+    static synchronized java.util.List<String[]> all(Context context){
+        moved(context);
+        java.util.List<String[]> list=new java.util.ArrayList<>();
+        try{
+            JSONArray all=new JSONArray(context.getSharedPreferences("desktop",0).getString("all","[]"));
+            for(int i=0;i<all.length();i++){JSONObject each=all.getJSONObject(i);list.add(new String[]{each.getString("host"),each.optString("name")});}
+        }catch(org.json.JSONException ignored){}
+        return list;
+    }
+    /** Pairs with a computer, or with one already paired anew, and makes it the one in use. */
     static synchronized void keep(Context context,String host,String name,String code)throws Exception{
-        new SecureStore(context,"desktop_link").save(code);DesktopLink.code=code;read=true;
+        java.util.List<String[]> list=all(context);
+        new SecureStore(context,store(host)).save(code);
+        list.removeIf(each->each[0].equals(host));list.add(new String[]{host,name});write(context,list);
+        DesktopLink.code=code;read=true;tells=false;
         context.getSharedPreferences("desktop",0).edit().putString("host",host).putString("name",name).apply();
     }
+    /** Makes another paired computer the one in use. False when it is not paired with. */
+    static synchronized boolean choose(Context context,String host){
+        for(String[] each:all(context))if(each[0].equals(host)){
+            String held=codeOf(context,host);if(held==null)return false;
+            code=held;read=true;tells=false;
+            context.getSharedPreferences("desktop",0).edit().putString("host",host).putString("name",each[1]).apply();
+            return true;
+        }
+        return false;
+    }
+    /** Ends the pairing with the computer in use. One of those left, if any, is in use from then on. */
     static synchronized void forget(Context context){
-        new SecureStore(context,"desktop_link").clear();code=null;read=true;
-        context.getSharedPreferences("desktop",0).edit().clear().apply();
+        String host=host(context);java.util.List<String[]> list=all(context);
+        new SecureStore(context,store(host)).clear();new SecureStore(context,"desktop_link").clear();
+        list.removeIf(each->each[0].equals(host));code=null;read=true;tells=false;
+        if(list.isEmpty()){context.getSharedPreferences("desktop",0).edit().clear().apply();return;}
+        write(context,list);String[] next=list.get(0);code=codeOf(context,next[0]);
+        context.getSharedPreferences("desktop",0).edit().putString("host",next[0]).putString("name",next[1]).apply();
+    }
+    /** What the paired computer at `host` plays, or null when it plays nothing; it need not be the one in use. */
+    static JSONObject currentAt(Context context,String host)throws IOException{
+        String held;synchronized(DesktopLink.class){moved(context);held=codeOf(context,host);}
+        if(held==null)throw new Refused("unpaired");
+        JSONObject value=ask(host,held,of("playback","current-track"));
+        return value==null?null:value.optJSONObject("current");
     }
 
     /** The Sonoras that answer on this network, address to computer name. Only the name is sent back, never a code. */

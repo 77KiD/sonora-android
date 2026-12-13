@@ -54,6 +54,13 @@ final class FavoriteLink{
     /** Forgets what waits and what the computer held, as the pairing ends. */
     static void forget(Context context){Context app=context.getApplicationContext();io.execute(()->kept(app).edit().clear().apply());}
 
+    /** Another computer is the one in use: what the one before held says nothing of what this one took out. What
+     *  still waits to be told is told to this one. */
+    static void changed(Context context){
+        Context app=context.getApplicationContext();
+        io.execute(()->{SharedPreferences kept=kept(app);SharedPreferences.Editor edit=kept.edit();for(String key:kept.getAll().keySet())if(key.startsWith("held_"))edit.remove(key);edit.apply();});
+    }
+
     private static void hold(Context app,Track track,String link,boolean on){
         try{
             JSONArray waiting=new JSONArray(kept(app).getString("waiting","[]")),next=new JSONArray();
