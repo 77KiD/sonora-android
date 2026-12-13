@@ -23,14 +23,14 @@ import java.util.concurrent.*;
  * headers, track tables and cover grids, and the player bar stays docked at the bottom.
  */
 public final class MainActivity extends Activity implements SpotifyAccount.Listener {
-    private int BG,CARD,TEXT,MUTED,PRIMARY,ON_PRIMARY,BORDER,ACTIVE,SIDEBAR,ROW_ACTIVE,ROW_BORDER,MUTED_BG,PROGRESS;
+    int BG,CARD,TEXT,MUTED,PRIMARY,ON_PRIMARY,BORDER,ACTIVE,SIDEBAR,ROW_ACTIVE,ROW_BORDER,MUTED_BG,PROGRESS;
     /** Whether the chosen theme has a light background, which decides the system bars and the dialogs. */
     private boolean lightTheme;
     private Map<String,Integer> palette=new HashMap<>();
     private Typeface inter,interBold;
     private static final int IMPORT=10,PERMISSION=11,IMPORT_FOLDER=13,DELETE_FILE=14,RETAG=15,EXPORT_M3U=16,IMPORT_M3U=17,AVATAR=18;
-    private final ExecutorService io=Executors.newFixedThreadPool(3);
-    private final Handler main=new Handler(Looper.getMainLooper());
+    final ExecutorService io=Executors.newFixedThreadPool(3);
+    final Handler main=new Handler(Looper.getMainLooper());
     private final List<Track> visible=new ArrayList<>();
     private List<Track> results=new ArrayList<>();
     private String source="all";
@@ -42,7 +42,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** The albums the detail page shows above its songs, when it is an artist's page. */
     private JSONArray detailAlbums=new JSONArray();
     private Track detailCover;
-    private boolean seeking=false,alive=true;
+    boolean seeking=false,alive=true;
     private String highlighted="";
     /** The song rows on the page, each as its song's key, the row, its number and its title: what marks the one playing. */
     private final List<Object[]> songRows=new ArrayList<>();
@@ -2195,106 +2195,11 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;forgetHome("spotify");if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();if(source.equals("spotify"))source="all";library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();drawTabs();showRows();}));
         }else if(!account.busy&&account.web()){labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);}
         if(!account.busy){labels.add(R.string.spotify_client);actions.add(this::spotifyClient);}
-        labels.add(R.string.soloist_phone);actions.add(this::soloistPhone);
+        labels.add(R.string.soloist_phone);actions.add(soloistSettings::soloistPhone);
         if(labels.isEmpty()){toast(account.status);return;}
         choose(R.string.spotify,labels,actions);
     }
-    /** Spotify's Soloist player run on this phone (Soloist.java): its API key, its download, and starting it. Experimental. */
-    private void soloistPhone(){soloistPhone(false);}
-    /** With `download`, the build is downloaded again at once: the reminder of its last days asked for that. */
-    private void soloistPhone(boolean download){
-        if(!Soloist.supported(this)){toast(R.string.soloist_phone_unsupported);return;}
-        // What may go wrong is read and agreed to once, before anything of Soloist is set up; it stays a tap away after.
-        if(!getSharedPreferences("soloist",0).getBoolean("warned",false)){soloistWarning(()->{getSharedPreferences("soloist",0).edit().putBoolean("warned",true).apply();soloistPhone(download);});return;}
-        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
-        TextView status=text("",14,TEXT);status.setLineSpacing(0,1.25f);status.setPadding(dp(4),dp(4),dp(4),dp(10));form.addView(status);
-        TextView warning=text(getString(R.string.soloist_phone_warning_short),12,TEXT);warning.setTypeface(warning.getTypeface(),android.graphics.Typeface.BOLD);warning.setLineSpacing(0,1.25f);warning.setPadding(dp(4),0,dp(4),dp(8));
-        warning.setOnClickListener(v->soloistWarning(null));form.addView(warning);
-        TextView about=text(getString(R.string.soloist_phone_detail),12,MUTED);about.setLineSpacing(0,1.25f);about.setPadding(dp(4),0,dp(4),dp(8));form.addView(about);
-        EditText key=field(R.string.soloist_phone_key_hint,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        key.setText(Soloist.key(this));form.addView(key);
-        LinearLayout links=new LinearLayout(this);links.setOrientation(LinearLayout.HORIZONTAL);
-        Button getKey=new Button(this);getKey.setAllCaps(false);getKey.setText(R.string.soloist_phone_get_key);getKey.setOnClickListener(v->openUrl(Soloist.DASHBOARD));links.addView(getKey);
-        Button copy=new Button(this);copy.setAllCaps(false);copy.setText(R.string.soloist_phone_copy_log);
-        copy.setOnClickListener(v->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Soloist",Soloist.log()));toast(R.string.soloist_phone_log_copied);});
-        links.addView(copy);form.addView(links);
-        // Android wants a notification of Soloist while it runs; the listener may hide it there, and only there.
-        Button notices=new Button(this);notices.setAllCaps(false);notices.setText(R.string.soloist_phone_notifications);
-        notices.setOnClickListener(v->{
-            try{startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,SoloistService.CHANNEL));}
-            catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception ignored){}}
-        });
-        LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.HORIZONTAL);more.addView(notices);form.addView(more);
-        android.widget.CheckBox idle=new android.widget.CheckBox(this);idle.setText(R.string.soloist_phone_idle_stop);idle.setTextColor(TEXT);idle.setTextSize(13);
-        idle.setChecked(SoloistService.idleStop(this));idle.setOnCheckedChangeListener((b,on)->SoloistService.idleStop(this,on));form.addView(idle);
-        TextView terms=text(getString(R.string.soloist_phone_terms),11,MUTED);terms.setPadding(dp(4),dp(6),dp(4),0);terms.setOnClickListener(v->openUrl(Soloist.TERMS));form.addView(terms);
-        ScrollView scroll=new ScrollView(this);scroll.addView(form);
-        android.app.AlertDialog shown=dialog().setTitle(R.string.soloist_phone).setView(scroll).setNegativeButton(R.string.close,null)
-            .setNeutralButton(R.string.soloist_phone_download,null).setPositiveButton(R.string.soloist_phone_start,null).show();
-        Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE),fetch=shown.getButton(android.app.AlertDialog.BUTTON_NEUTRAL);
-        java.util.concurrent.atomic.AtomicBoolean downloading=new java.util.concurrent.atomic.AtomicBoolean(),cancelled=new java.util.concurrent.atomic.AtomicBoolean();String[] version={null};
-        Runnable show=()->{
-            if(!alive||!shown.isShowing())return;
-            boolean installed=Soloist.installed(this),running=Soloist.running();
-            Soloist.State state=Soloist.state();
-            String text;
-            if(downloading.get())text=status.getText().toString();
-            else if(!installed)text=getString(R.string.soloist_phone_state_missing);
-            else if(running&&state==Soloist.State.WAITING_LOGIN)text=getString(R.string.soloist_phone_state_login);
-            else if(running&&state==Soloist.State.RUNNING)text=getString(R.string.soloist_phone_state_running);
-            else if(running)text=getString(R.string.soloist_phone_state_starting);
-            else if(Soloist.expired())text=getString(R.string.soloist_phone_state_expired);
-            else if(Soloist.keyRefused())text=getString(R.string.soloist_phone_key_refused);
-            else if(Soloist.exitCode()!=Integer.MIN_VALUE)text=getString(R.string.soloist_phone_state_stopped,Soloist.exitCode());
-            else if(version[0]!=null)text=getString(R.string.soloist_phone_state_ready,Soloist.shortVersion(version[0]),Soloist.daysLeft(version[0]));
-            else text=getString(R.string.soloist_phone_state_checking);
-            if(running&&Soloist.keyRefused())text=text+"\n"+getString(R.string.soloist_phone_key_refused);
-            if(installed&&!downloading.get()&&Soloist.newer(this))text=text+"\n"+getString(R.string.soloist_phone_newer);
-            status.setText(text);
-            go.setText(running?R.string.soloist_phone_stop:R.string.soloist_phone_start);go.setEnabled(installed&&!downloading.get());
-            fetch.setText(installed?R.string.soloist_phone_update:R.string.soloist_phone_download);fetch.setEnabled(!downloading.get()&&!running);
-        };
-        Soloist.Listener listener=()->main.post(show);Soloist.listen(listener);
-        shown.setOnDismissListener(d->{Soloist.unlisten(listener);cancelled.set(true);});
-        show.run();
-        if(Soloist.installed(this))io.execute(()->{version[0]=Soloist.version(this);main.post(show);});
-        Runnable again=()->{
-            // The reminders of the build's last days are notifications.
-            requestNotificationPermission();
-            // A Soloist that runs is stopped by the download, and started again with the new build.
-            boolean ran=Soloist.running();
-            downloading.set(true);cancelled.set(false);status.setText(getString(R.string.soloist_phone_downloading,""));show.run();
-            io.execute(()->{
-                String failed=null;
-                try{Soloist.download(this,(done,total)->main.post(()->{if(alive&&shown.isShowing())status.setText(getString(R.string.soloist_phone_downloading,total>0?(done*100/total)+"%":String.format(Locale.ROOT,"%.1f MB",done/1048576.0)));}),cancelled);}
-                catch(Exception e){failed=String.valueOf(e.getMessage());Soloist.note("download failed: "+e);}
-                String found=failed==null?Soloist.version(this):null;String problem=failed;
-                main.post(()->{
-                    downloading.set(false);version[0]=found;if(problem!=null&&alive)Toast.makeText(this,getString(R.string.soloist_phone_failed,problem),Toast.LENGTH_LONG).show();
-                    if(ran&&!Soloist.running()&&!Soloist.key(this).isEmpty())try{SoloistService.again(this);}catch(RuntimeException e){Soloist.note("not started again: "+e);}
-                    show.run();
-                });
-            });
-        };
-        fetch.setOnClickListener(v->again.run());
-        if(download&&!downloading.get())again.run();
-        go.setOnClickListener(v->{
-            if(Soloist.running()){SoloistService.stop(this);return;}
-            String typed=key.getText().toString().trim();
-            if(typed.isEmpty()){toast(R.string.soloist_phone_need_key);return;}
-            try{Soloist.saveKey(this,typed);}catch(Exception e){Toast.makeText(this,getString(R.string.soloist_phone_failed,String.valueOf(e.getMessage())),Toast.LENGTH_LONG).show();return;}
-            requestNotificationPermission();
-            SoloistService.start(this);status.setText(R.string.soloist_phone_state_starting);
-        });
-    }
-    /** What running Soloist on a phone may cost and where it may fail. With `agreed`, it is asked before going on;
-     *  without, it is only read again. */
-    private void soloistWarning(Runnable agreed){
-        android.app.AlertDialog.Builder asked=dialog().setTitle(R.string.soloist_phone_warning_title).setMessage(R.string.soloist_phone_warning);
-        if(agreed==null)asked.setPositiveButton(R.string.close,null);
-        else asked.setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.soloist_phone_warning_accept,(d,w)->agreed.run());
-        asked.show();
-    }
+    final SoloistSettings soloistSettings=new SoloistSettings(this);
     /** The Client ID of the app the user registered with Spotify, and what that registration has to hold. */
     private void spotifyClient(){
         LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
@@ -2848,7 +2753,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             main.post(()->{if(!alive)return;notice("");if(failed!=null){toast(R.string.plex_unreachable);return;}showRows();syncServer("plex");});
         });
     }
-    private EditText field(int hint,int type){
+    EditText field(int hint,int type){
         EditText box=new EditText(this);box.setSingleLine(true);box.setTextSize(15);box.setHint(hint);box.setInputType(type);box.setTextColor(TEXT);box.setHintTextColor(MUTED);box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));return box;
     }
     /** The server's address and the account on it. The password goes to the server once, for its token, and is not kept. */
@@ -3002,7 +2907,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private static final String LICENSE_URL="https://www.gnu.org/licenses/gpl-3.0.html",SOURCE_URL="https://github.com/sonorahq/sonora",PORT_URL="https://github.com/77KiD/sonora-android-port",
         CONTRIBUTORS_URL="https://github.com/sonorahq/sonora/graphs/contributors",AI_URL="https://sonorahq.org/docs/ai",THEMES_URL="https://sonorahq.org/themes";
     private static final String[] TEAM={"nolight132","zxsleebu","fx-got","Makakashan","imizgun"};
-    private void openUrl(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){toast(R.string.open_link_failed);}}
+    void openUrl(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){toast(R.string.open_link_failed);}}
     private TextView valueIcon(int icon){TextView t=valueText("");t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(icon,MUTED,16),null);return t;}
     private TextView valueLink(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_external,MUTED,16),null);t.setCompoundDrawablePadding(dp(8));return t;}
 
@@ -3019,7 +2924,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         else{int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;View decor=w.getDecorView();decor.setSystemUiVisibility(lightTheme?decor.getSystemUiVisibility()|flags:decor.getSystemUiVisibility()&~flags);}
     }
     private int themeColor(String key){Integer v=palette.get(key);return v==null?Color.GRAY:v;}
-    private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,lightTheme?android.R.style.Theme_DeviceDefault_Light_Dialog_Alert:android.R.style.Theme_DeviceDefault_Dialog_Alert){
+    AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,lightTheme?android.R.style.Theme_DeviceDefault_Light_Dialog_Alert:android.R.style.Theme_DeviceDefault_Dialog_Alert){
         @Override public AlertDialog show(){AlertDialog shown=super.show();evenButtons(shown);return shown;}};}
     /** A window's buttons, laid out evenly: they share the width side by side, the way out on the left and the
      *  main one on the right. The system puts one on the left and two on the right. */
@@ -4375,7 +4280,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
     }
     private void afterImport(){searchNotice="";source="all";drawActions();open("songs");}
-    private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},12);}
+    void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},12);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){super.onRequestPermissionsResult(code,permissions,grants);
         boolean granted=grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED;
         if(code==PERMISSION){
@@ -4448,7 +4353,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             boolean download=SoloistReminder.DOWNLOAD.equals(intent.getAction());intent.setAction(Intent.ACTION_MAIN);
             // The button of a notification does not take the notification away by itself.
             getSystemService(NotificationManager.class).cancel(SoloistReminder.NOTIFICATION);
-            soloistPhone(download);return;
+            soloistSettings.soloistPhone(download);return;
         }
         handleOtherIntent(intent);
     }
@@ -4470,10 +4375,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
     @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")||page.equals("scrobbling")){goBack();return;}if(page.equals("genre")){open("search");return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
     @Override protected void onDestroy(){Offline.changed=null;PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
-    private void toast(int message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
-    private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
-    private TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setTypeface(inter);v.setGravity(Gravity.CENTER_VERTICAL);v.setIncludeFontPadding(false);return v;}
-    private LinearLayout vertical(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
+    void toast(int message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setTypeface(inter);v.setGravity(Gravity.CENTER_VERTICAL);v.setIncludeFontPadding(false);return v;}
+    LinearLayout vertical(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout horizontal(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.HORIZONTAL);return v;}
     private View rule(int color){View v=new View(this);v.setBackgroundColor(color);v.setLayoutParams(new LinearLayout.LayoutParams(-1,Math.max(1,dp(0.7f))));return v;}
     private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
