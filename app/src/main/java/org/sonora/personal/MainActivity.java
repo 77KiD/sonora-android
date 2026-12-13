@@ -28,14 +28,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     boolean lightTheme;
     private Map<String,Integer> palette=new HashMap<>();
     Typeface inter,interBold;
-    private static final int IMPORT=10,PERMISSION=11,IMPORT_FOLDER=13,DELETE_FILE=14,RETAG=15,EXPORT_M3U=16,IMPORT_M3U=17,AVATAR=18;
+    static final int IMPORT=10,PERMISSION=11,IMPORT_FOLDER=13,DELETE_FILE=14,RETAG=15,EXPORT_M3U=16,IMPORT_M3U=17,AVATAR=18;
     final ExecutorService io=Executors.newFixedThreadPool(3);
     final Handler main=new Handler(Looper.getMainLooper());
     private final List<Track> visible=new ArrayList<>();
-    private List<Track> results=new ArrayList<>();
-    private String source="all";
+    List<Track> results=new ArrayList<>();
+    String source="all";
     /** home, search, history, songs, favorites, albums, artists, playlists or detail. */
-    private String page="home",returnPage="home";
+    String page="home",returnPage="home";
     private String detailKind="",detailTitle="",detailMeta="",detailArtwork="";
     /** The playlist the detail page shows, when it shows one, so a song in it can be taken out of it. */
     private JSONObject shownList;
@@ -47,10 +47,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** The song rows on the page, each as its song's key, the row, its number and its title: what marks the one playing. */
     private final List<Object[]> songRows=new ArrayList<>();
     private int request=0;
-    private Library library;
+    Library library;
     private SpotifyAccount account;
     private YouTubeAccount youtube;
-    private boolean youtubeBusy=false,foreground=false;
+    boolean youtubeBusy=false,foreground=false;
     private boolean spotifyBusy=false,spotifyWasReady=false;
     private int spotifyRevision=0,youtubeRevision=0;
     private String searchNotice="";
@@ -246,7 +246,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // Old Android has no NOT_EXPORTED flag; a signature permission limits senders to this app.
         else registerReceiver(updates,new IntentFilter(PlaybackService.UPDATE),getPackageName()+".INTERNAL",main);
     }
-    private void drawTabs(){
+    void drawTabs(){
         providerLabel.setText(getString(sourceLabel(source))+"  ▾");
         back.setVisibility(page.equals("detail")||page.equals("accounts")||page.equals("scrobbling")?View.VISIBLE:View.GONE);
     }
@@ -916,7 +916,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         return c;
     }
     private static String firstArtist(Track t){String a=t.artist.trim();int comma=a.indexOf(", ");return comma>0?a.substring(0,comma):a;}
-    private void openDetail(String kind,String title,String metaPrefix,Track cover,String address,List<Track> tracks){
+    void openDetail(String kind,String title,String metaPrefix,Track cover,String address,List<Track> tracks){
         // A detail page opened from another is gone back to, so an artist's album returns to the artist.
         if(!page.equals("detail")){returnPage=page;detailStack.clear();}
         else if(detailReplace){}
@@ -1033,13 +1033,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 List<Track> all=library.read();all.removeIf(t->t.id.equals(track.id));library.save(all);if(page.equals("detail"))results.removeIf(t->t.key().equals(track.key()));showRows();
             }).setNeutralButton(R.string.delete_file,(d,w)->{
                 // Android asks before it deletes a scanned file; for a picked file the question is asked here.
-                if("media".equals(Uri.parse(track.id).getAuthority())&&Build.VERSION.SDK_INT>=30)deleteFile(track);
-                else dialog().setTitle(R.string.delete_file).setMessage(getString(R.string.delete_file_detail,track.title)).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.delete_file_confirm,(d2,w2)->deleteFile(track)).show();
+                if("media".equals(Uri.parse(track.id).getAuthority())&&Build.VERSION.SDK_INT>=30)localFiles.deleteFile(track);
+                else dialog().setTitle(R.string.delete_file).setMessage(getString(R.string.delete_file_detail,track.title)).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.delete_file_confirm,(d2,w2)->localFiles.deleteFile(track)).show();
             }).show();
         });}
         if(!track.album.trim().isEmpty()||Catalog.has(this,track.source)){options.add(getString(R.string.go_album));actions.add(()->goAlbum(track));}
         if(!firstArtist(track).isEmpty()){options.add(getString(R.string.go_artist));actions.add(()->goArtist(track));}
-        if(track.source.equals("local")){options.add(getString(R.string.tags_edit));actions.add(()->editTags(track));}
+        if(track.source.equals("local")){options.add(getString(R.string.tags_edit));actions.add(()->localFiles.editTags(track));}
         if(Offline.has(this,track)){options.add(getString(R.string.download_remove));actions.add(()->{Offline.remove(this,track);showRows();});}
         else if(Offline.waiting(track)){options.add(getString(R.string.download_cancel));actions.add(()->{Offline.remove(this,track);showRows();});}
         else if(Offline.can(this,track)){options.add(getString(R.string.download));actions.add(()->download(Collections.singletonList(track)));}
@@ -1958,7 +1958,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             String state=!on?null:source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind);
             cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),state,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
-        cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,this::localActions));
+        cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,localFiles::localActions));
         boolean linked=DesktopLink.paired(this);
         cards.add(serviceCard(getString(R.string.desktop_link),"desktop",linked,false,linked?DesktopLink.name(this):null,linked?null:getString(R.string.desktop_pair),this::desktopActions));
         grid(cards,columns(2,220),0);
@@ -2183,7 +2183,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         android.content.res.Configuration to=new android.content.res.Configuration(base.getResources().getConfiguration());to.setLocale(Locale.forLanguageTag(tag));
         super.attachBaseContext(base.createConfigurationContext(to));
     }
-    private void choose(int title,List<Integer> labels,List<Runnable> actions){
+    void choose(int title,List<Integer> labels,List<Runnable> actions){
         String[] names=new String[labels.size()];for(int i=0;i<names.length;i++)names[i]=getString(labels.get(i));
         dialog().setTitle(title).setItems(names,(d,which)->actions.get(which).run()).setNegativeButton(R.string.cancel,null).show();
     }
@@ -2625,31 +2625,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             }
         });
     }
-
-    private void localActions(){
-        List<Integer> labels=new ArrayList<>(Arrays.asList(R.string.scan_music,R.string.import_music,R.string.import_folder));List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(this::scan,this::importMusic,this::importFolder));
-        if(!library.read().isEmpty()){
-            labels.add(R.string.m3u_import);actions.add(this::importM3u);
-            labels.add(R.string.duplicates_find);actions.add(this::duplicates);
-            labels.add(R.string.local_remove_all);actions.add(this::removeLocal);
-        }
-        choose(R.string.local,labels,actions);
-    }
-    /** Takes every song of the phone's own out of the library. The files themselves stay where they are. */
-    private void removeLocal(){
-        dialog().setTitle(R.string.local_remove_all).setMessage(R.string.local_remove_all_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.local_clear,(d,w)->{
-            if(PlaybackService.current!=null&&PlaybackService.current.source.equals("local"))PlaybackService.command(this,"stop");
-            library.save(new ArrayList<>());if(source.equals("local"))source="all";drawTabs();showRows();toast(R.string.local_removed);
-        }).show();
-    }
-    /** The first time the app is used with no songs of the phone's own, it asks once whether to look for them. */
-    private void askLocalMusic(){
-        var view=getSharedPreferences("view",0);if(view.getBoolean("local_asked",false))return;
-        view.edit().putBoolean("local_asked",true).apply();
-        if(!library.read().isEmpty())return;
-        main.postDelayed(()->{if(!alive||!foreground)return;
-            dialog().setTitle(R.string.local_ask).setMessage(R.string.local_ask_detail).setNegativeButton(R.string.local_ask_later,null).setPositiveButton(R.string.scan_music,(d,w)->scan()).show();},700);
-    }
+    final LocalFiles localFiles=new LocalFiles(this);
     // ---- The user's own servers: Jellyfin, Plex, Subsonic ------------------------------------------------
     private final java.util.Set<String> serverBusy=new java.util.HashSet<>();
     private void serverActions(String kind){
@@ -2860,7 +2836,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         List<String> signed=new ArrayList<>();if(youtube.ready)signed.add(getString(R.string.youtube));if(account.ready)signed.add(getString(R.string.spotify));for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))signed.add(getString(MediaServer.label(kind)));
         settingRow(getString(R.string.streaming_services),null,serviceMarks(),()->open("accounts"));
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
-        settingRow(getString(R.string.music_folder),getString(R.string.music_folder_detail),valueChevron(getString(R.string.song_count,local)),this::localActions);
+        settingRow(getString(R.string.music_folder),getString(R.string.music_folder_detail),valueChevron(getString(R.string.song_count,local)),localFiles::localActions);
         List<String> scrobbled=new ArrayList<>();for(String service:Scrobbler.SERVICES)if(Scrobbler.linked(this,service))scrobbled.add(scrobbleName(service));
         settingRow(getString(R.string.scrobbling),null,valueChevron(scrobbled.isEmpty()?getString(R.string.scrobble_not_connected):TextUtils.join(" · ",scrobbled)),()->open("scrobbling"));
         settingSection(R.string.settings_general);
@@ -3246,7 +3222,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private void loadPlaylist(JSONObject playlist){
         String kind=playlist.optString("source");boolean spotify=kind.equals("spotify"),server=MediaServer.is(kind);
         if(kind.equals("local")){
-            openDetail(getString(R.string.playlist_label),playlist.optString("title"),getString(R.string.local),null,"",localList(playlist));
+            openDetail(getString(R.string.playlist_label),playlist.optString("title"),getString(R.string.local),null,"",localFiles.localList(playlist));
             shownList=playlist;return;
         }
         if(server?!MediaServer.ready(this,kind):spotify?!account.ready:!youtube.ready){accounts();return;}
@@ -3389,7 +3365,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(list!=null&&Playlists.editable(this,list.optString("source"))){popup.getMenu().add(0,2,0,R.string.playlist_rename);popup.getMenu().add(0,3,0,R.string.playlist_delete);}
         if(list!=null&&list.optString("source").equals("local"))popup.getMenu().add(0,4,0,R.string.m3u_export);
         popup.setOnMenuItemClickListener(item->{
-            if(item.getItemId()==4)exportM3u(list);
+            if(item.getItemId()==4)localFiles.exportM3u(list);
             else if(item.getItemId()==2)askName(R.string.playlist_rename,list.optString("title"),name->playlistJob(()->Playlists.rename(this,list,name),R.string.playlist_renamed,this::showRows));
             else if(item.getItemId()==3)dialog().setTitle(R.string.playlist_delete).setMessage(getString(R.string.playlist_delete_detail,list.optString("title"))).setNegativeButton(R.string.cancel,null)
                 .setPositiveButton(R.string.playlist_delete,(d,w)->playlistJob(()->Playlists.delete(this,list),R.string.playlist_deleted,this::showRows)).show();
@@ -3939,126 +3915,6 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             PlaybackService.play(this,live,to);});
         row.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));return row;
     }
-    private void importMusic(){
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,IMPORT);
-    }
-    /** A folder picked in the system's own chooser: every song in it and in the folders inside it is added. */
-    private void importFolder(){
-        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),IMPORT_FOLDER);}
-        catch(Exception e){toast(R.string.import_failed);}
-    }
-    /** Keeps the access the chooser gave: to read, and to write where it was given, which deleting a file needs. */
-    private boolean keepAccess(Uri uri,int given){
-        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-        if((given&write)!=0)try{getContentResolver().takePersistableUriPermission(uri,read|write);return true;}catch(SecurityException readOnly){}
-        try{getContentResolver().takePersistableUriPermission(uri,read);return true;}catch(SecurityException e){return false;}
-    }
-    private static final Set<String> AUDIO_ENDINGS=new HashSet<>(Arrays.asList("mp3","m4a","aac","flac","ogg","oga","opus","wav","wma","aiff","aif","mka","3gp","amr","mid","midi"));
-    /** The songs under a picked folder, at most a few thousand and a few folders deep. */
-    private void gatherFolder(Uri tree,String folder,int depth,List<Uri> into){
-        if(depth>8||into.size()>=5000)return;
-        List<String> inside=new ArrayList<>();
-        try(android.database.Cursor c=getContentResolver().query(android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree,folder),
-            new String[]{android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){
-            while(c!=null&&c.moveToNext()&&into.size()<5000){
-                String id=c.getString(0),mime=c.getString(1),name=c.getString(2);if(id==null)continue;
-                if(android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){inside.add(id);continue;}
-                int dot=name==null?-1:name.lastIndexOf('.');String ending=dot<0?"":name.substring(dot+1).toLowerCase(Locale.ROOT);
-                if((mime!=null&&mime.startsWith("audio/"))||AUDIO_ENDINGS.contains(ending))into.add(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id));
-            }
-        }catch(Exception unreadable){}
-        for(String id:inside)gatherFolder(tree,id,depth+1,into);
-    }
-    private Track deleting,retagging;private Map<String,String> retagChanges;private JSONObject exporting;
-    /** The songs of one of the phone's own playlists that are still in the library, as the library now names them. */
-    private List<Track> localList(JSONObject playlist){
-        Map<String,Track> now=new HashMap<>();for(Track t:library.read())now.put(t.id,t);
-        List<Track> tracks=new ArrayList<>();for(Track t:Playlists.local(this,playlist.optString("id"))){Track have=now.get(t.id);if(have!=null)tracks.add(have);}
-        return tracks;
-    }
-    private void exportM3u(JSONObject list){
-        exporting=list;
-        try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/x-mpegurl").putExtra(Intent.EXTRA_TITLE,list.optString("title")+".m3u8"),EXPORT_M3U);}
-        catch(Exception e){exporting=null;toast(R.string.m3u_failed);}
-    }
-    private void importM3u(){
-        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT_M3U);}
-        catch(Exception e){toast(R.string.m3u_failed);}
-    }
-    /** The phone's songs that are in the library more than once, each set together, so the spare ones can be removed. */
-    private void duplicates(){
-        List<Track> twice=LocalMusic.duplicates(library.read());
-        if(twice.isEmpty()){toast(R.string.duplicates_none);return;}
-        openDetail(getString(R.string.local),getString(R.string.duplicates),getString(R.string.local),null,"",twice);
-    }
-    /** Asks for a song's new title, artist and album. What changed is written into the file where it can be. */
-    private void editTags(Track track){
-        if(PlaybackService.holding(track)){toast(R.string.tags_playing);return;}
-        EditText title=field(R.string.tags_title,InputType.TYPE_CLASS_TEXT),artist=field(R.string.tags_artist,InputType.TYPE_CLASS_TEXT),album=field(R.string.tags_album,InputType.TYPE_CLASS_TEXT);
-        title.setText(track.title);artist.setText(track.artist);album.setText(track.album);
-        LinearLayout form=vertical();form.setPadding(dp(22),dp(8),dp(22),0);
-        for(EditText box:new EditText[]{title,artist,album}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);form.addView(box,lp);}
-        dialog().setTitle(R.string.tags_edit).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.save,(d,w)->{
-            Map<String,String> changes=new LinkedHashMap<>();
-            String t=title.getText().toString().trim(),a=artist.getText().toString().trim(),b=album.getText().toString().trim();
-            if(!t.isEmpty()&&!t.equals(track.title))changes.put("title",t);
-            if(!a.equals(track.artist))changes.put("artist",a);
-            if(!b.equals(track.album))changes.put("album",b);
-            if(changes.isEmpty())return;
-            Uri uri=Uri.parse(track.id);
-            // A scanned file is the system's to guard: from Android 11 it asks the listener before Sonora may write it.
-            if("media".equals(uri.getAuthority())&&Build.VERSION.SDK_INT>=30){
-                io.execute(()->{
-                    String kind=LocalMusic.kind(this,track);
-                    main.post(()->{
-                        if(!alive)return;
-                        if(kind.isEmpty()){applyTags(track,changes,false);return;}
-                        try{retagging=track;retagChanges=changes;startIntentSenderForResult(android.provider.MediaStore.createWriteRequest(getContentResolver(),Collections.singletonList(uri)).getIntentSender(),RETAG,null,0,0,0);}
-                        catch(Exception e){retagging=null;retagChanges=null;applyTags(track,changes,false);}
-                    });
-                });
-            }else writeTags(track,changes);
-        }).show();
-    }
-    private void writeTags(Track track,Map<String,String> changes){
-        if(PlaybackService.holding(track)){toast(R.string.tags_playing);return;}
-        io.execute(()->{
-            boolean filed=false;String problem=null;
-            try{filed=LocalMusic.retag(this,track,changes);}catch(Exception e){problem=String.valueOf(e.getMessage());android.util.Log.w("Sonora","tags "+e.getClass().getSimpleName()+" "+problem);}
-            boolean done=filed;String failed=problem;
-            main.post(()->{
-                if(!alive)return;
-                // The file may be cut short: the whole new one was kept, and the listener is told where.
-                if("copy".equals(failed)){dialog().setTitle(R.string.tags_edit).setMessage(getString(R.string.tags_broken,LocalMusic.recovered(this))).setPositiveButton(R.string.close,null).show();return;}
-                applyTags(track,changes,done);
-            });
-        });
-    }
-    private void applyTags(Track track,Map<String,String> changes,boolean filed){
-        Track next=library.retag(track,changes.getOrDefault("title",track.title),changes.getOrDefault("artist",track.artist),changes.getOrDefault("album",track.album),filed);
-        if(page.equals("detail"))for(int i=0;i<results.size();i++)if(results.get(i).key().equals(next.key()))results.set(i,next);
-        toast(filed?R.string.tags_saved:R.string.tags_saved_app);showRows();
-    }
-    /** Takes a song of the phone's own out of the library and deletes its file too. Android asks the user itself
-     *  before a file found by scanning goes; a file that cannot be deleted stays, and so does its song. */
-    private void deleteFile(Track track){
-        if(PlaybackService.current!=null&&PlaybackService.current.key().equals(track.key()))PlaybackService.command(this,"stop");
-        Uri uri=Uri.parse(track.id);
-        try{
-            if("media".equals(uri.getAuthority())){
-                if(Build.VERSION.SDK_INT>=30){deleting=track;startIntentSenderForResult(android.provider.MediaStore.createDeleteRequest(getContentResolver(),Collections.singletonList(uri)).getIntentSender(),DELETE_FILE,null,0,0,0);return;}
-                try{if(getContentResolver().delete(uri,null,null)>0){deleted(track);return;}}
-                catch(SecurityException held){
-                    if(Build.VERSION.SDK_INT>=29&&held instanceof RecoverableSecurityException ask){deleting=track;startIntentSenderForResult(ask.getUserAction().getActionIntent().getIntentSender(),DELETE_FILE,null,0,0,0);return;}
-                }
-            }else if(android.provider.DocumentsContract.deleteDocument(getContentResolver(),uri)){deleted(track);return;}
-        }catch(Exception e){android.util.Log.w("Sonora","cannot delete a file: "+e.getClass().getSimpleName());}
-        toast(R.string.delete_file_failed);
-    }
-    private void deleted(Track track){
-        List<Track> all=library.read();all.removeIf(t->t.id.equals(track.id));library.save(all);showRows();toast(R.string.file_deleted);
-    }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
@@ -4073,15 +3929,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             return;
         }
         if(code==RETAG){
-            Track track=retagging;Map<String,String> changes=retagChanges;retagging=null;retagChanges=null;
-            if(track!=null&&changes!=null&&result==RESULT_OK)writeTags(track,changes);
+            Track track=localFiles.retagging;Map<String,String> changes=localFiles.retagChanges;localFiles.retagging=null;localFiles.retagChanges=null;
+            if(track!=null&&changes!=null&&result==RESULT_OK)localFiles.writeTags(track,changes);
             return;
         }
         if(code==EXPORT_M3U){
-            JSONObject list=exporting;exporting=null;Uri to=data==null?null:data.getData();if(list==null||result!=RESULT_OK||to==null)return;
+            JSONObject list=localFiles.exporting;localFiles.exporting=null;Uri to=data==null?null:data.getData();if(list==null||result!=RESULT_OK||to==null)return;
             io.execute(()->{
                 int count=-1;
-                try{List<Track> tracks=localList(list);try(java.io.OutputStream out=getContentResolver().openOutputStream(to,"wt")){if(out==null)throw new java.io.IOException("unwritable");out.write(LocalMusic.m3u(this,tracks).getBytes(java.nio.charset.StandardCharsets.UTF_8));}count=tracks.size();}
+                try{List<Track> tracks=localFiles.localList(list);try(java.io.OutputStream out=getContentResolver().openOutputStream(to,"wt")){if(out==null)throw new java.io.IOException("unwritable");out.write(LocalMusic.m3u(this,tracks).getBytes(java.nio.charset.StandardCharsets.UTF_8));}count=tracks.size();}
                 catch(Exception e){android.util.Log.w("Sonora","m3u export "+e.getClass().getSimpleName());}
                 int written=count;main.post(()->{if(alive)Toast.makeText(this,written<0?getString(R.string.m3u_failed):getString(R.string.m3u_exported,written),Toast.LENGTH_SHORT).show();});
             });
@@ -4110,19 +3966,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             return;
         }
         if(code==DELETE_FILE){
-            Track track=deleting;deleting=null;if(track==null||result!=RESULT_OK)return;
+            Track track=localFiles.deleting;localFiles.deleting=null;if(track==null||result!=RESULT_OK)return;
             // From Android 11 the system has deleted the file by now; on Android 10 it only allowed it.
-            if(Build.VERSION.SDK_INT>=30){deleted(track);return;}
-            try{if(getContentResolver().delete(Uri.parse(track.id),null,null)>0){deleted(track);return;}}catch(Exception ignored){}
+            if(Build.VERSION.SDK_INT>=30){localFiles.deleted(track);return;}
+            try{if(getContentResolver().delete(Uri.parse(track.id),null,null)>0){localFiles.deleted(track);return;}}catch(Exception ignored){}
             toast(R.string.delete_file_failed);return;
         }
         if(code==IMPORT_FOLDER){
             if(result!=RESULT_OK||data==null||data.getData()==null)return;
-            Uri tree=data.getData();if(!keepAccess(tree,data.getFlags())){toast(R.string.import_failed);return;}
+            Uri tree=data.getData();if(!localFiles.keepAccess(tree,data.getFlags())){toast(R.string.import_failed);return;}
             notice(getString(R.string.loading));
             io.execute(()->{
                 List<Uri> files=new ArrayList<>();
-                try{gatherFolder(tree,android.provider.DocumentsContract.getTreeDocumentId(tree),0,files);}catch(Exception ignored){}
+                try{localFiles.gatherFolder(tree,android.provider.DocumentsContract.getTreeDocumentId(tree),0,files);}catch(Exception ignored){}
                 List<Track> added=new ArrayList<>();for(Uri uri:files)try{added.add(library.document(uri));}catch(Exception ignored){}
                 library.add(added);main.post(()->{if(!alive)return;afterImport();Toast.makeText(this,added.isEmpty()?getString(R.string.import_folder_empty):getString(R.string.imported,added.size()),Toast.LENGTH_SHORT).show();});
             });
@@ -4131,13 +3987,13 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(code!=IMPORT||result!=RESULT_OK||data==null)return;
         List<Uri> uris=new ArrayList<>();if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());else if(data.getData()!=null)uris.add(data.getData());
         List<Uri> permitted=new ArrayList<>();
-        for(Uri uri:uris){if(keepAccess(uri,data.getFlags()))permitted.add(uri);else toast(R.string.import_failed);}
+        for(Uri uri:uris){if(localFiles.keepAccess(uri,data.getFlags()))permitted.add(uri);else toast(R.string.import_failed);}
         io.execute(()->{
             List<Track> added=new ArrayList<>();for(Uri uri:permitted)try{added.add(library.document(uri));}catch(Exception ignored){}
             library.add(added);main.post(()->{if(!alive)return;afterImport();Toast.makeText(this,getString(added.isEmpty()?R.string.import_failed:R.string.imported,added.size()),Toast.LENGTH_SHORT).show();});
         });
     }
-    private void scan(){
+    void scan(){
         String permission=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE;
         if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{permission},PERMISSION);return;}
         notice(getString(R.string.loading));io.execute(()->{
@@ -4224,7 +4080,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         handleOtherIntent(intent);
     }
     private void handleOtherIntent(Intent intent){if(intent!=null&&"android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())){String asked=intent.getStringExtra(android.app.SearchManager.QUERY);AutoService.playSearch(getApplicationContext(),asked==null?"":asked);return;}if(intent!=null&&intent.getData()!=null&&Themes.isLink(intent.getData().toString())){themeSettings.offerTheme(intent.getData().toString());return;}if(intent!=null&&intent.getData()!=null){String id=spotifyId(intent.getData().toString());if(id!=null){source="all";search.setText(intent.getData().toString());open("search");}}}
-    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);Scrobbler.retry(this);awaitDesktop();askLocalMusic();clearMissingSoon();if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
+    @Override protected void onResume(){super.onResume();foreground=true;Offline.changed=this::downloadsChanged;WriteBack.retry(this);Scrobbler.retry(this);awaitDesktop();localFiles.askLocalMusic();clearMissingSoon();if(spotifyRetry!=null&&!spotifyRetry.isEmpty()){List<Track> again=spotifyRetry;int at=spotifyRetryIndex;spotifyRetry=null;main.postDelayed(()->{if(alive)PlaybackService.play(this,again,at);},2500);}PlaybackService.playerAway(false);if(account!=null)account.attach(this);updatePlayer();seenVideo();askSpotifyRemote();}
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){
