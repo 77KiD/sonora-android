@@ -239,7 +239,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** Whether a source has anything to show: a service only while it is signed in. */
     private boolean signedIn(String id){return id.equals("spotify")?account.ready:id.equals("youtube")?youtube.ready:!MediaServer.is(id)||MediaServer.ready(this,id);}
-    private void selectSource(String next){source=next;drawTabs();showRows();updatePlayer();}
+    void selectSource(String next){source=next;drawTabs();showRows();updatePlayer();}
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     private void registerUpdates(){
         if(Build.VERSION.SDK_INT>=33)registerReceiver(updates,new IntentFilter(PlaybackService.UPDATE),Context.RECEIVER_NOT_EXPORTED);
@@ -252,7 +252,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** The status line under the title bar: sync progress and search notices, hidden when idle. */
     private void drawActions(){notice(searchNotice);}
-    private void notice(CharSequence value){subtitle.setText(value);subtitle.setVisibility(value==null||value.length()==0?View.GONE:View.VISIBLE);}
+    void notice(CharSequence value){subtitle.setText(value);subtitle.setVisibility(value==null||value.length()==0?View.GONE:View.VISIBLE);}
     private void createSearchBox(){
         searchBox=horizontal();searchBox.setGravity(Gravity.CENTER_VERTICAL);searchBox.setPadding(0,dp(12),0,dp(6));
         search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint(R.string.search_prompt);
@@ -601,7 +601,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** The services whose kept home page was looked for, and where each is kept. */
     private final Set<String> homeKept=new HashSet<>();
     /** A signed-out account's home page is not kept, on the phone or in the window. */
-    private void forgetHome(String provider){homeFeeds.remove(provider);homeText.remove(provider);homeRead.remove(provider);homeFile(provider).delete();}
+    void forgetHome(String provider){homeFeeds.remove(provider);homeText.remove(provider);homeRead.remove(provider);homeFile(provider).delete();}
     private java.io.File homeFile(String provider){return new java.io.File(getCacheDir(),"home-"+provider+".json");}
     private JSONObject homeFeed(String provider){
         boolean spotify=provider.equals("spotify");
@@ -926,7 +926,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     private static final List<String> REMEMBERED=Arrays.asList("home","history","songs","favorites","albums","artists","playlists");
     private String accountsReturn="home";
-    private void open(String next){
+    void open(String next){
         if(next.equals("radio"))radioAsked=false;
         if(next.equals("artists")||next.equals("subscriptions")){subscribedAsked=false;deezerFollowedAsked=false;}
         if(next.equals("accounts")&&!page.equals("accounts"))accountsReturn=page.equals("detail")?returnPage:page;
@@ -950,7 +950,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Set when the detail page is about to be read again in place, which is not a page to go back to. */
     private boolean detailReplace;
     /** What went wrong, for the log: the kind of failure and, where a service answered, its status. Never an address. */
-    private static String why(Exception e){String m=e.getMessage();return SyncDiagnostics.code(e)+(m!=null&&(m.startsWith("HTTP ")||m.equals("rejected"))?" "+m:"");}
+    static String why(Exception e){String m=e.getMessage();return SyncDiagnostics.code(e)+(m!=null&&(m.startsWith("HTTP ")||m.equals("rejected"))?" "+m:"");}
 
     // ---- Building blocks -----------------------------------------------------------------------
     private LinearLayout strip(){HorizontalScrollView h=new HorizontalScrollView(this);h.setHorizontalScrollBarEnabled(false);LinearLayout s=horizontal();h.addView(s);rows.addView(h);return s;}
@@ -1080,7 +1080,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private JSONObject genres;private boolean genresAsked,genresFailed;
     private String genreTitle="";private JSONArray genreShelves;private boolean genreFailed;private int genreAsked;
     private void pageNote(int message){TextView t=text(getString(message),13,MUTED);t.setLineSpacing(0,1.2f);t.setPadding(dp(2),dp(18),dp(2),dp(18));rows.addView(t);}
-    private JSONArray deezerFollowed;private boolean deezerFollowedAsked,deezerFollowedFailed;
+    JSONArray deezerFollowed;boolean deezerFollowedAsked,deezerFollowedFailed;
     /** Asks Deezer whom the account follows, once each time the artists are opened. */
     private void askDeezerFollowed(){
         if(deezerFollowedAsked)return;
@@ -1244,7 +1244,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
 
     // ---- Jellyfin: steering another player ---------------------------------------------------------
     /** The other players of the Jellyfin server: one is picked to be steered, or to play a song from here. */
-    private void pickPlayer(Track play){
+    void pickPlayer(Track play){
         notice(getString(R.string.loading));
         io.execute(()->{
             JSONArray found=null;try{found=MediaServer.players(this);}catch(Exception e){android.util.Log.w("Sonora","jellyfin players "+why(e));}
@@ -1956,7 +1956,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(String kind:new String[]{"applemusic","tidal","deezer","jellyfin","plex","subsonic"}){
             boolean on=MediaServer.ready(this,kind);
             String state=!on?null:source.equals(kind)?getString(R.string.in_use):MediaServer.name(this,kind);
-            cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),state,on?null:getString(R.string.sign_in),()->serverActions(kind)));}
+            cards.add(serviceCard(getString(MediaServer.label(kind)),kind,on,source.equals(kind),state,on?null:getString(R.string.sign_in),()->serverSignIn.serverActions(kind)));}
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         cards.add(serviceCard(getString(R.string.local),"local",true,source.equals("local"),getString(R.string.song_count,local),null,localFiles::localActions));
         boolean linked=DesktopLink.paired(this);
@@ -2628,167 +2628,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     final LocalFiles localFiles=new LocalFiles(this);
     // ---- The user's own servers: Jellyfin, Plex, Subsonic ------------------------------------------------
     private final java.util.Set<String> serverBusy=new java.util.HashSet<>();
-    private void serverActions(String kind){
-        // Deezer and Apple Music sign in on the service's own website, as the desktop's sign-in window does.
-        if(!MediaServer.ready(this,kind)){if(WebAccount.is(kind))startActivityForResult(new Intent(this,WebLoginActivity.class).putExtra(WebLoginActivity.KIND,kind),993);else if(kind.equals("tidal"))tidalLogin();else serverLogin(kind);return;}
-        List<Integer> labels=new ArrayList<>(Arrays.asList(R.string.server_use,R.string.server_sync));
-        List<Runnable> actions=new ArrayList<>(Arrays.<Runnable>asList(()->{selectSource(kind);open("home");},()->syncServer(kind)));
-        if(MediaServer.own(kind)){labels.add(R.string.server_libraries);actions.add(()->chooseLibraries(kind));}
-        if(kind.equals("jellyfin")){labels.add(R.string.remote_players);actions.add(()->pickPlayer(null));}
-        if(kind.equals("deezer")){labels.add(R.string.deezer_profiles);actions.add(this::deezerProfiles);}
-        labels.add(R.string.server_logout);actions.add(
-            ()->confirmSignOut(R.string.server_logout,()->{
-                if(PlaybackService.current!=null&&PlaybackService.current.source.equals(kind))PlaybackService.command(this,"stop");
-                MediaServer.forget(this,kind);Offline.drop(this,kind);if(WebAccount.is(kind))forgetHome(kind);if(kind.equals("deezer"))getSharedPreferences("deezer",0).edit().clear().apply();library.synced(kind,Collections.emptyList());getSharedPreferences(kind+"_library",0).edit().clear().apply();loadPlaylists();
-                if(source.equals(kind))source="all";drawTabs();showRows();}));
-        choose(MediaServer.label(kind),labels,actions);
-    }
-    /** A Deezer family plan's profiles: each has its own songs and playlists, so the library is read again after a switch. */
-    private void deezerProfiles(){
-        notice(getString(R.string.loading));
-        io.execute(()->{
-            JSONArray found=null;try{found=WebMusic.deezerProfiles(this);}catch(Exception e){android.util.Log.w("Sonora","deezer profiles "+why(e));}
-            JSONArray all=found;
-            main.post(()->{
-                if(!alive)return;notice("");
-                if(all==null){toast(R.string.server_failed);return;}
-                if(all.length()<2){toast(R.string.deezer_profiles_none);return;}
-                String[] names=new String[all.length()];int current=-1;
-                for(int i=0;i<all.length();i++){JSONObject one=all.optJSONObject(i);names[i]=one.optString("name")+(one.optString("detail").isEmpty()?"":" · "+one.optString("detail"));if(one.optBoolean("current"))current=i;}
-                int on=current;
-                dialog().setTitle(R.string.deezer_profiles).setSingleChoiceItems(names,current,(d,which)->{
-                    d.dismiss();if(which==on)return;String id=all.optJSONObject(which).optString("id");
-                    notice(getString(R.string.loading));
-                    io.execute(()->{
-                        boolean moved=true;try{WebMusic.deezerSwitch(this,id);}catch(Exception e){moved=false;android.util.Log.w("Sonora","deezer switch "+why(e));}
-                        boolean done=moved;
-                        main.post(()->{
-                            if(!alive)return;notice("");
-                            if(!done){toast(R.string.deezer_profile_failed);return;}
-                            library.synced("deezer",Collections.emptyList());getSharedPreferences("deezer_library",0).edit().clear().apply();loadPlaylists();
-                            forgetHome("deezer");deezerFollowed=null;deezerFollowedAsked=false;toast(R.string.deezer_profile_switched);showRows();syncServer("deezer");
-                        });
-                    });
-                }).setNegativeButton(R.string.cancel,null).show();
-            });
-        });
-    }
-    /** Which of a server's music libraries are read. The server is read again once the choice changes. */
-    private void chooseLibraries(String kind){
-        notice(getString(R.string.loading));
-        io.execute(()->{
-            JSONArray found=null;try{found=MediaServer.libraries(this,kind);}catch(Exception e){android.util.Log.w("Sonora","server libraries "+why(e));}
-            JSONArray all=found;List<String> chosen=MediaServer.chosen(this,kind);
-            main.post(()->{
-                if(!alive)return;notice("");
-                if(all==null||all.length()==0){toast(R.string.server_failed);return;}
-                String[] names=new String[all.length()];boolean[] on=new boolean[all.length()];
-                for(int i=0;i<names.length;i++){JSONObject o=all.optJSONObject(i);names[i]=o.optString("name");on[i]=chosen.isEmpty()||chosen.contains(o.optString("id"));}
-                dialog().setTitle(R.string.server_libraries).setMultiChoiceItems(names,on,(d,which,checked)->on[which]=checked).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.save,(d,w)->{
-                    List<String> picked=new ArrayList<>();for(int i=0;i<on.length;i++)if(on[i])picked.add(all.optJSONObject(i).optString("id"));
-                    if(picked.isEmpty()){toast(R.string.server_libraries_none);return;}
-                    try{MediaServer.choose(this,kind,picked.size()==on.length?new ArrayList<>():picked);}catch(Exception e){toast(R.string.server_failed);return;}
-                    syncServer(kind);
-                }).show();
-            });
-        });
-    }
-    /** Plex signs in at plex.tv in the browser, as Tidal does on its own site; the account's servers are then found. */
-    private void plexLogin(){
-        LinearLayout form=vertical();form.setPadding(dp(22),dp(10),dp(22),0);
-        TextView state=text(getString(R.string.plex_wait),14,MUTED);state.setPadding(dp(4),dp(8),dp(4),dp(8));form.addView(state);
-        TextView note=text(getString(R.string.plex_note),12,MUTED);note.setLineSpacing(0,1.2f);note.setPadding(dp(4),dp(6),dp(4),0);form.addView(note);
-        java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
-        android.app.AlertDialog shown=dialog().setTitle(R.string.plex).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.plex_open,null).show();
-        shown.setOnDismissListener(d->cancelled.set(true));
-        android.widget.Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE);go.setEnabled(false);
-        new Thread(()->{
-            String failure=null;JSONArray servers=null;
-            try{
-                JSONObject pin=MediaServer.plexBegin();String link=MediaServer.plexLink(pin);
-                main.post(()->{if(!alive||cancelled.get())return;state.setText(R.string.plex_ready);go.setEnabled(true);go.setOnClickListener(v->openUrl(link));});
-                servers=MediaServer.plexFinish(pin,cancelled);
-            }catch(Exception e){failure=String.valueOf(e.getMessage());android.util.Log.w("Sonora","plex sign in failed: "+e.getClass().getSimpleName()+" "+(failure.startsWith("HTTP ")||failure.equals("expired")||failure.equals("rejected")?failure:""));}
-            String failed=failure;JSONArray found=servers;
-            main.post(()->{
-                if(!alive||"cancelled".equals(failed))return;
-                shown.dismiss();
-                if(failed!=null||found==null){toast("expired".equals(failed)?R.string.plex_expired:R.string.plex_failed);return;}
-                if(found.length()==0){toast(R.string.plex_no_server);return;}
-                if(found.length()==1){plexUse(found.optJSONObject(0));return;}
-                String[] names=new String[found.length()];for(int i=0;i<names.length;i++)names[i]=found.optJSONObject(i).optString("name");
-                dialog().setTitle(R.string.plex_pick).setItems(names,(d,which)->plexUse(found.optJSONObject(which))).setNegativeButton(R.string.cancel,null).show();
-            });
-        },"sonora-plex-sign-in").start();
-    }
-    private void plexUse(JSONObject server){
-        notice(getString(R.string.server_connecting));
-        io.execute(()->{
-            String failure=null;try{MediaServer.plexUse(this,server);}catch(Exception e){failure=String.valueOf(e.getMessage());android.util.Log.w("Sonora","plex server "+e.getClass().getSimpleName());}
-            String failed=failure;
-            main.post(()->{if(!alive)return;notice("");if(failed!=null){toast(R.string.plex_unreachable);return;}showRows();syncServer("plex");});
-        });
-    }
+    final ServerSignIn serverSignIn=new ServerSignIn(this);
     EditText field(int hint,int type){
         EditText box=new EditText(this);box.setSingleLine(true);box.setTextSize(15);box.setHint(hint);box.setInputType(type);box.setTextColor(TEXT);box.setHintTextColor(MUTED);box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(MUTED));return box;
     }
-    /** The server's address and the account on it. The password goes to the server once, for its token, and is not kept. */
-    private void serverLogin(String kind){
-        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
-        int text=android.text.InputType.TYPE_CLASS_TEXT;
-        EditText address=field(R.string.server_address_hint,text|android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        EditText user=field(kind.equals("plex")?R.string.server_plex_user:R.string.server_user,text|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        EditText password=field(kind.equals("plex")?R.string.server_plex_password:R.string.server_password,text|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        form.addView(address);form.addView(user);form.addView(password);
-        TextView note=text(getString(kind.equals("plex")?R.string.server_plex_note:R.string.server_note),12,MUTED);note.setLineSpacing(0,1.2f);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);
-        AlertDialog.Builder asking=dialog().setTitle(MediaServer.label(kind)).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.server_connect,null);
-        // Plex can also be signed in to on its own site, which finds the account's servers without an address.
-        if(kind.equals("plex"))asking.setNeutralButton(R.string.plex_account,(d,w)->plexLogin());
-        android.app.AlertDialog shown=asking.show();
-        android.widget.Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
-        go.setOnClickListener(v->{
-            String where=address.getText().toString().trim(),who=user.getText().toString(),secret=password.getText().toString();
-            if(where.isEmpty()||(secret.isEmpty()&&!kind.equals("jellyfin"))){toast(R.string.server_missing);return;}
-            go.setEnabled(false);go.setText(R.string.server_connecting);
-            io.execute(()->{
-                String failure=null;
-                try{MediaServer.connect(this,kind,where,who,secret);}catch(Exception e){failure=String.valueOf(e.getMessage());android.util.Log.w("Sonora","server sign in failed: "+e.getClass().getSimpleName());}
-                String failed=failure;
-                main.post(()->{
-                    if(!alive)return;
-                    if(failed!=null){go.setEnabled(true);go.setText(R.string.server_connect);toast(failed.equals("rejected")?R.string.server_rejected:R.string.server_failed);return;}
-                    shown.dismiss();showRows();syncServer(kind);
-                });
-            });
-        });
-    }
-    /** Tidal signs in with a short code approved on its own site, as the desktop does; no password is typed here. */
-    private void tidalLogin(){
-        LinearLayout form=vertical();form.setPadding(dp(22),dp(10),dp(22),0);form.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView code=text(getString(R.string.tidal_code_wait),15,MUTED);code.setGravity(Gravity.CENTER);code.setPadding(0,dp(8),0,dp(8));form.addView(code,new LinearLayout.LayoutParams(-1,-2));
-        TextView note=text(getString(R.string.tidal_note),12,MUTED);note.setLineSpacing(0,1.2f);note.setPadding(dp(4),dp(6),dp(4),0);form.addView(note);
-        java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
-        android.app.AlertDialog shown=dialog().setTitle(R.string.tidal).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.tidal_open,null).show();
-        shown.setOnDismissListener(d->cancelled.set(true));
-        android.widget.Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE);go.setEnabled(false);
-        new Thread(()->{
-            String failure=null;
-            try{
-                JSONObject device=MediaServer.tidalBegin();String link=MediaServer.tidalLink(device);
-                main.post(()->{if(!alive||cancelled.get())return;code.setText(device.optString("userCode"));code.setTextSize(30);code.setTextColor(TEXT);code.setTypeface(interBold);code.setLetterSpacing(0.12f);go.setEnabled(true);go.setOnClickListener(v->openUrl(link));});
-                MediaServer.tidalFinish(this,device,cancelled);
-            }catch(Exception e){failure=String.valueOf(e.getMessage());android.util.Log.w("Sonora","tidal sign in failed: "+e.getClass().getSimpleName()+" "+(failure.startsWith("HTTP ")||failure.equals("expired")||failure.equals("rejected")?failure:""));}
-            String failed=failure;
-            main.post(()->{
-                if(!alive||"cancelled".equals(failed))return;
-                shown.dismiss();
-                if(failed!=null){toast(failed.equals("expired")?R.string.tidal_expired:failed.equals("rejected")?R.string.tidal_refused:R.string.tidal_failed);return;}
-                showRows();syncServer("tidal");
-            });
-        },"sonora-tidal-sign-in").start();
-    }
     /** Reads every song and playlist on the server into the library, as the other services' sync does. */
-    private void syncServer(String kind){
+    void syncServer(String kind){
         if(!MediaServer.ready(this,kind)||!serverBusy.add(kind))return;
         notice(getString(R.string.syncing_library));
         io.execute(()->{
@@ -2804,7 +2649,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             });
         });
     }
-    private void confirmSignOut(int label,Runnable action){dialog().setTitle(label).setMessage(R.string.sign_out_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(label,(d,w)->action.run()).show();}
+    void confirmSignOut(int label,Runnable action){dialog().setTitle(label).setMessage(R.string.sign_out_detail).setNegativeButton(R.string.cancel,null).setPositiveButton(label,(d,w)->action.run()).show();}
 
     // ---- Settings ------------------------------------------------------------------------------------
     private static final String[] SETTING_TABS={"general","appearance","lyrics","playback"};
@@ -3156,7 +3001,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             main.post(()->{youtubeBusy=false;if(alive){drawActions();if(restored&&!syncedLately("youtube"))syncYouTube();}});
         });
     }
-    private void loadPlaylists(){
+    void loadPlaylists(){
         playlists=new JSONArray();
         for(String provider:new String[]{"spotify","youtube","applemusic","tidal","deezer","jellyfin","plex","subsonic","local"})try{JSONArray lists=new JSONArray(getSharedPreferences(provider+"_library",0).getString("playlists","[]"));for(int i=0;i<lists.length();i++)playlists.put(lists.getJSONObject(i));}catch(Exception ignored){}
     }
