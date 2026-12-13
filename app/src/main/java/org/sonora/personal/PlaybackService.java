@@ -663,6 +663,27 @@ public final class PlaybackService extends Service {
     /** Plays in the Spotify app on this phone, through its own App Remote. */
     private void playSpotify(String id,String title,int token,long at){
         viaRemote=false;remoteSeen=false;remoteAsking=true;
+        // This phone's own Soloist plays in the Spotify app's place while it is signed in. One the user started and
+        // that has since stopped, as it does with every update of Sonora, is started again for the song and given
+        // the seconds it needs to bring its sign-in back.
+        boolean starting=Soloist.running()&&Soloist.state()!=Soloist.State.RUNNING&&Soloist.age()<10000;
+        if(!SoloistRemote.chosen()&&SoloistService.wanted(this)&&(starting||Soloist.startable(this))){
+            if(!Soloist.running())try{android.util.Log.i("Sonora","soloist started for a song");SoloistService.again(this);}catch(RuntimeException e){android.util.Log.w("Sonora","soloist not started: "+e);}
+            awaitSoloist(id,title,token,at,SystemClock.elapsedRealtime());return;
+        }
+        askSpotify(id,title,token,at);
+    }
+    private void awaitSoloist(String id,String title,int token,long at,long since){
+        if(token!=generation)return;
+        long waited=SystemClock.elapsedRealtime()-since;
+        boolean over=waited>20000||(!Soloist.running()&&waited>3000)||(Soloist.running()&&Soloist.state()==Soloist.State.WAITING_LOGIN&&Soloist.age()>10000);
+        if(SoloistRemote.chosen()||over){
+            android.util.Log.i("Sonora",SoloistRemote.chosen()?"soloist ready after "+waited+"ms":"soloist not ready, the Spotify app is asked");
+            asked=SystemClock.elapsedRealtime();askSpotify(id,title,token,at);return;
+        }
+        main.postDelayed(()->awaitSoloist(id,title,token,at,since),300);
+    }
+    private void askSpotify(String id,String title,int token,long at){
         SpotifyRemote.connect(this,false,ok->main.post(()->{
             if(token!=generation)return;
             if(!ok){remoteAgain(id,title,token,at,0);return;}
@@ -1049,7 +1070,9 @@ public final class PlaybackService extends Service {
         SyncDiagnostics.record(this,"playback",current==null?"none":current.source,reason,-1,"play");
         generation++;playing=false;loading=false;dropAhead();releaseMedia();releaseWake();audio.abandonAudioFocusRequest(focus);
         video("close");
-        publish(reason.endsWith("spotify_app_offline")?R.string.spotify_open_app:R.string.playback_error);
+        // A Soloist the user runs here but has not signed in is why its song did not play.
+        boolean unsigned=reason.equals("spotify_remote_unavailable")&&Soloist.running()&&Soloist.state()==Soloist.State.WAITING_LOGIN;
+        publish(reason.endsWith("spotify_app_offline")?R.string.spotify_open_app:unsigned?R.string.soloist_phone_state_login:R.string.playback_error);
         if(foreground){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private final Runnable tick=new Runnable(){@Override public void run(){

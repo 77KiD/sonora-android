@@ -224,7 +224,7 @@ final class SoloistRemote{
         try{message=new JSONObject(text);}catch(Exception e){sample("heard, not JSON",text);return;}
         String type=message.optString("type");
         sample("heard "+type,text);
-        if(type.equals("auth_state"))return;
+        if(type.equals("auth_state")){if(message.has("logged_in"))Soloist.signedIn(message.optBoolean("logged_in"));return;}
         if(type.equals("error")){
             Runnable no;synchronized(LOCK){no=refused;refused=null;}
             if(no!=null)no.run();

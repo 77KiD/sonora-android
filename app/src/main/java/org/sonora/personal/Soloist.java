@@ -81,6 +81,18 @@ final class Soloist {
         return arm64&&new File(nativeDir(c),"libsoloist_ld.so").isFile()&&new File(nativeDir(c),"libsoloist_pulse.so").isFile();
     }
     static boolean installed(Context c){return program(c).isFile();}
+    /** Whether Soloist is set up and only needs starting. */
+    static boolean startable(Context c){return !running()&&supported(c)&&installed(c)&&!key(c).isEmpty();}
+    private static volatile long startedAt;
+    /** How long ago Soloist was started, in milliseconds: its stored sign-in takes a few seconds to come back. */
+    static long age(){return android.os.SystemClock.elapsedRealtime()-startedAt;}
+    /** What Soloist's control API says of its sign-in, which is surer than the wording of its log. */
+    static void signedIn(boolean in){
+        State next=in?State.RUNNING:State.WAITING_LOGIN;
+        synchronized(LOCK){if(process==null||!process.isAlive()||state==next||state==State.STOPPED)return;state=next;}
+        note(in?"api: Soloist is signed in":"api: Soloist is not signed in");
+        changed();
+    }
     static State state(){return state;}
     static int exitCode(){return exitCode;}
     static boolean expired(){return exitCode==EXPIRED;}
@@ -253,6 +265,14 @@ final class Soloist {
         if(version==null)return "?";Matcher m=Pattern.compile("soloist (\\S+)").matcher(version);return m.find()?m.group(1):version;
     }
 
+    /** Which Sonora this is, for the log: a report then says which build it came from. */
+    private static String build(Context c){
+        try{
+            android.content.pm.PackageInfo info=c.getPackageManager().getPackageInfo(c.getPackageName(),0);
+            return " (Sonora "+info.versionName+", installed "+java.time.Instant.ofEpochMilli(info.lastUpdateTime).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)+")";
+        }catch(Exception e){return "";}
+    }
+
     /** Starts Soloist as the Connect device {@link #DEVICE}. It waits to be picked in a Spotify app until signed in. */
     static void start(Context c)throws Exception{
         synchronized(LOCK){
@@ -266,8 +286,8 @@ final class Soloist {
                 "--cache-dir",cache(c).getAbsolutePath(),"--cache-size","500","--initial-volume","100","--ws","127.0.0.1:0","--api-key",key,"--verbose");
             ProcessBuilder builder=new ProcessBuilder(command).redirectErrorStream(true).directory(home(c));
             environment(c,builder.environment());
-            exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;apiPort=0;
-            note("starting Soloist");
+            exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;apiPort=0;startedAt=android.os.SystemClock.elapsedRealtime();
+            note("starting Soloist"+build(c));
             Process started=builder.start();process=started;
             Context app=c.getApplicationContext();
             Thread reader=new Thread(()->read(app,started,key),"soloist-log");reader.setDaemon(true);reader.start();
@@ -295,7 +315,7 @@ final class Soloist {
                 if(line.contains("login failed")){keyRefused=true;changed();}
                 // Spotify apps sign Soloist in through this endpoint, once they have found it on the network.
                 Matcher api=API.matcher(line);
-                if(api.find())try{apiPort=Integer.parseInt(api.group(1));}catch(NumberFormatException ignored){}
+                if(api.find())try{apiPort=Integer.parseInt(api.group(1));SoloistRemote.connect(null);}catch(NumberFormatException ignored){}
                 Matcher endpoint=ENDPOINT.matcher(line);
                 if(endpoint.find())try{SoloistDiscovery.start(app,Integer.parseInt(endpoint.group(1)),endpoint.group(2));}catch(RuntimeException e){note("discovery: "+e);}
                 if(next!=null&&next!=state){state=next;changed();}

@@ -20,7 +20,15 @@ public final class SoloistService extends Service implements Soloist.Listener {
     private WifiManager.MulticastLock multicast;
     private WifiManager.WifiLock wifi;
 
-    static void start(Context context){context.startForegroundService(new Intent(context,SoloistService.class));}
+    private static final String PREFS="soloist",WANTED="wanted";
+    /** Started by the user, who then wants Soloist to play this phone's Spotify songs until they stop it. */
+    static void start(Context context){
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(WANTED,true).apply();
+        again(context);
+    }
+    /** Whether the user's last word was to run Soloist: one that stopped by itself, or with an update, is started again for a song. */
+    static boolean wanted(Context context){return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(WANTED,false);}
+    static void again(Context context){context.startForegroundService(new Intent(context,SoloistService.class));}
     static void stop(Context context){context.startService(new Intent(context,SoloistService.class).setAction(STOP));}
 
     @Override public void onCreate(){
@@ -32,7 +40,7 @@ public final class SoloistService extends Service implements Soloist.Listener {
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(android.os.Build.VERSION.SDK_INT>=29)startForeground(7,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(7,notification());
-        if(intent!=null&&STOP.equals(intent.getAction())){new Thread(()->{Soloist.stop();stopSelf();},"soloist-stop").start();return START_NOT_STICKY;}
+        if(intent!=null&&STOP.equals(intent.getAction())){getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean(WANTED,false).apply();new Thread(()->{Soloist.stop();stopSelf();},"soloist-stop").start();return START_NOT_STICKY;}
         WifiManager manager=getApplicationContext().getSystemService(WifiManager.class);
         if(multicast==null&&manager!=null){multicast=manager.createMulticastLock("sonora-soloist");multicast.setReferenceCounted(false);multicast.acquire();}
         if(wifi==null&&manager!=null){wifi=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"sonora-soloist");wifi.setReferenceCounted(false);wifi.acquire();}

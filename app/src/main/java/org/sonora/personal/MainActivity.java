@@ -1498,7 +1498,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 // Soloist, desktop Sonora's player, comes first, and starts the phone's Spotify queue when the phone has one.
                 List<JSONObject> ordered=new ArrayList<>();for(int i=0;i<devices.length();i++){JSONObject device=devices.optJSONObject(i);if(device!=null)ordered.add(SpotifyWeb.soloist(device)?0:ordered.size(),device);}
                 boolean queued=SpotifyWeb.uri(PlaybackService.current)!=null;
-                if(queued&&SpotifyWeb.soloist(devices)==null){TextView missing=new TextView(themed);missing.setText(R.string.soloist_missing);missing.setPadding(dp(6),dp(4),0,dp(6));box.addView(missing);}
+                // The computer's Soloist is only missed while this phone does not run one of its own.
+                boolean here=false;for(JSONObject device:ordered)here|=Soloist.device(device);
+                if(queued&&!here&&SpotifyWeb.soloist(devices)==null){TextView missing=new TextView(themed);missing.setText(R.string.soloist_missing);missing.setPadding(dp(6),dp(4),0,dp(6));box.addView(missing);}
                 for(JSONObject device:ordered){
                     String id=device.optString("id");if(id.isEmpty())continue;
                     boolean phone=Soloist.device(device),active=device.optBoolean("is_active"),soloist=queued&&(SpotifyWeb.soloist(device)||phone);
@@ -1506,6 +1508,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     row.setText(device.optString("name")+" · "+device.optString("type")+(active?" · "+getString(R.string.in_use):""));
                     row.setOnClickListener(v->{
                         if(shown[0]!=null)shown[0].dismiss();
+                        // This phone's own Soloist, signed in, is what Sonora plays Spotify songs through anyway: the song just starts.
+                        if(soloist&&phone&&SoloistRemote.chosen()){if(!PlaybackService.playing&&!PlaybackService.loading)PlaybackService.command(getApplicationContext(),"toggle");toast(R.string.soloist_phone_playing);return;}
                         if(soloist){playOnSoloist(id,phone?R.string.soloist_phone_playing:R.string.soloist_started);return;}
                         if(active)return;
                         io.execute(()->{boolean moved=false;try{SpotifyWeb.transfer(this,id);moved=true;}catch(Exception e){android.util.Log.w("Sonora","spotify transfer "+why(e));}
