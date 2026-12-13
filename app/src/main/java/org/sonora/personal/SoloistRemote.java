@@ -2,6 +2,7 @@ package org.sonora.personal;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Base64;
 
 import org.json.JSONArray;
@@ -107,12 +108,24 @@ final class SoloistRemote{
         return bytes.toString("US-ASCII");
     }
 
-    /** Asks for the state every few seconds, in case Soloist does not tell every change by itself. */
+    /** When Sonora last sent Soloist a command other than asking for its state, on the elapsed clock. */
+    private static volatile long commandedAt;
+    /** How often the state is asked for: often while Soloist sounds or was just told something, seldom while it
+     *  waits silent, when each question only wakes the phone to hear that nothing changed. */
+    static final long ASK_OFTEN=3000,ASK_SELDOM=20000,ASK_AFTER_COMMAND=30000;
+    static long askEvery(boolean sounding,long sinceCommand){return sounding||sinceCommand<ASK_AFTER_COMMAND?ASK_OFTEN:ASK_SELDOM;}
+    private static final Object ASKER=new Object();
+    /** Soloist began or stopped sounding, or was told something: the state is asked for at the pace that now fits. */
+    static void nudge(){synchronized(ASKER){ASKER.notifyAll();}}
+    /** Asks for the state now and then, in case Soloist does not tell every change by itself. */
     private static void ask(Socket mine){
+        long asked=0;
         while(true){
             synchronized(LOCK){if(socket!=mine)return;}
-            command(new JSONObject(),"get_state");
-            try{Thread.sleep(3000);}catch(InterruptedException e){return;}
+            long now=SystemClock.elapsedRealtime();
+            long due=asked+askEvery(SoloistBridge.sounding(),now-commandedAt);
+            if(now>=due){asked=now;command(new JSONObject(),"get_state");continue;}
+            synchronized(ASKER){try{ASKER.wait(due-now);}catch(InterruptedException e){return;}}
         }
     }
 
@@ -169,7 +182,7 @@ final class SoloistRemote{
             java.util.Iterator<String> keys=more.keys();
             while(keys.hasNext()){String key=keys.next();message.put(key,more.get(key));}
             String text=message.toString();
-            if(!name.equals("get_state")&&!name.equals("get_queue"))note("api sent: "+text);
+            if(!name.equals("get_state")&&!name.equals("get_queue")){note("api sent: "+text);commandedAt=SystemClock.elapsedRealtime();nudge();}
             return frame(null,1,text.getBytes(StandardCharsets.UTF_8));
         }catch(Exception e){return false;}
     }
