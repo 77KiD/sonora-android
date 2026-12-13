@@ -2,7 +2,13 @@
 //! has no timed sheet (`sources.rs`), then YouTube Music's own lyrics page.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
-use std::{sync::OnceLock, time::Duration};
+use std::{
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use ytmusic::{Client, YtMusic, nav::Nav as _, parse::find_renderers};
 
 const ENDPOINT: &str = "https://lrclib.net/api/search";
@@ -234,31 +240,38 @@ pub async fn read(data: &Value) -> Result<Value> {
     let artist = data["artist"].as_str().unwrap_or_default();
     let seconds = data["duration"].as_f64().filter(|length| *length > 0.0).map(|length| length / 1000.0);
     let video = (data["source"].as_str() == Some("youtube")).then(|| data["id"].as_str()).flatten();
-    // With the lyric catalogues turned off nobody is told of the song but the service it is played from: a
-    // YouTube song is still looked up on YouTube, which serves it anyway, and any other song is not looked up.
-    if !data["outside"].as_bool().unwrap_or(true) {
-        let tube = match video {
-            Some(_) => match tokio::time::timeout(Duration::from_secs(30), youtube(video, title, artist)).await {
-                Ok(Ok(sheet)) => sheet,
-                Ok(Err(error)) => {
-                    log::warn!("lyrics: youtube failed: {error:#}");
-                    None
-                }
-                Err(_) => None,
-            },
-            None => None,
-        };
-        log::info!("lyrics: {title:?} by {artist:?}: catalogues are off, youtube {}", tube.is_some());
-        return Ok(tube.map(Sheet::answer).unwrap_or_else(|| json!({"lines":[],"synced":false})));
-    }
+    // Only the services the listener left on are told of the song: `sources` names them, of `lrclib`, `lrcred`,
+    // `kugou`, `netease` and `youtube`, and a request without it asks them all. A YouTube song is looked up on
+    // YouTube whatever was chosen: YouTube serves the song, so it learns nothing new.
+    let chosen = data["sources"].as_array();
+    let allowed = |service: &str| chosen.is_none_or(|chosen| chosen.iter().any(|name| name.as_str() == Some(service)));
+    // Whether a service that was asked did not answer: then finding nothing does not mean there is nothing, and
+    // the app does not keep the empty answer.
+    let troubled = AtomicBool::new(false);
+    let troubled = &troubled;
     // Lyrics that light up word by word are looked for wherever they may be, as the desktop puts word-timed
     // sheets first: the three catalogues that time words are asked beside LRCLIB, which times lines.
     let karaoke = data["words"].as_bool().unwrap_or(false);
     let catalogues = |wait: Duration| async move {
         let (apple, kugou, netease) = tokio::join!(
-            tokio::time::timeout(wait, crate::sources::lrcred(title, artist, seconds)),
-            tokio::time::timeout(wait, crate::sources::kugou(title, artist, seconds)),
-            tokio::time::timeout(wait, crate::sources::netease(title, artist, seconds))
+            async {
+                match allowed("lrcred") {
+                    true => tokio::time::timeout(wait, crate::sources::lrcred(title, artist, seconds)).await,
+                    false => Ok(Ok(None)),
+                }
+            },
+            async {
+                match allowed("kugou") {
+                    true => tokio::time::timeout(wait, crate::sources::kugou(title, artist, seconds)).await,
+                    false => Ok(Ok(None)),
+                }
+            },
+            async {
+                match allowed("netease") {
+                    true => tokio::time::timeout(wait, crate::sources::netease(title, artist, seconds)).await,
+                    false => Ok(Ok(None)),
+                }
+            }
         );
         let mut timed: Option<crate::sources::Found> = None;
         // in the desktop's order of trust: lrc.red, then Kugou, then NetEase
@@ -274,20 +287,33 @@ pub async fn read(data: &Value) -> Result<Value> {
                     }
                 }
                 Ok(Ok(None)) => {}
-                Ok(Err(error)) => log::warn!("lyrics: {name} failed: {error:#}"),
-                Err(_) => log::warn!("lyrics: {name} took too long"),
+                Ok(Err(error)) => {
+                    troubled.store(true, Ordering::Relaxed);
+                    log::warn!("lyrics: {name} failed: {error:#}");
+                }
+                Err(_) => {
+                    troubled.store(true, Ordering::Relaxed);
+                    log::warn!("lyrics: {name} took too long");
+                }
             }
         }
         timed
     };
     let library = async {
+        if !allowed("lrclib") {
+            return None;
+        }
         match tokio::time::timeout(Duration::from_secs(30), lrclib(title, artist, seconds)).await {
             Ok(Ok(sheet)) => sheet,
             Ok(Err(error)) => {
+                troubled.store(true, Ordering::Relaxed);
                 log::warn!("lyrics: lrclib failed: {error:#}");
                 None
             }
-            Err(_) => None,
+            Err(_) => {
+                troubled.store(true, Ordering::Relaxed);
+                None
+            }
         }
     };
     // With words to light up the three are asked at once, and the catalogues are not waited on for long.
@@ -311,31 +337,46 @@ pub async fn read(data: &Value) -> Result<Value> {
         log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): timed by {}, {} lines", found.sheet.source, found.sheet.lines.len());
         return Ok(found.sheet.answer());
     }
-    let tube = match tokio::time::timeout(Duration::from_secs(30), youtube(video, title, artist)).await {
-        Ok(Ok(sheet)) => sheet,
-        Ok(Err(error)) => {
-            log::warn!("lyrics: youtube failed: {error:#}");
-            None
-        }
-        Err(_) => None,
+    let tube = match video.is_some() || allowed("youtube") {
+        true => match tokio::time::timeout(Duration::from_secs(30), youtube(video, title, artist)).await {
+            Ok(Ok(sheet)) => sheet,
+            Ok(Err(error)) => {
+                troubled.store(true, Ordering::Relaxed);
+                log::warn!("lyrics: youtube failed: {error:#}");
+                None
+            }
+            Err(_) => {
+                troubled.store(true, Ordering::Relaxed);
+                None
+            }
+        },
+        false => None,
     };
     log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): library {}, youtube {}", library.is_some(), tube.is_some());
-    Ok(tube.or(library).map(Sheet::answer).unwrap_or_else(|| json!({"lines":[],"synced":false})))
+    Ok(tube.or(library).map(Sheet::answer).unwrap_or_else(|| json!({"lines":[],"synced":false,"unsure":troubled.load(Ordering::Relaxed)})))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// With the catalogues turned off a song that is not YouTube's is looked up nowhere: the answer comes without
-    /// the network being reached, which a test may not wait for.
-    #[test]
-    fn a_song_is_looked_up_nowhere_with_the_catalogues_off() {
+    fn asked(source: &str, sources: Value) -> (Value, Duration) {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("runtime");
-        let asked = json!({"source":"spotify","id":"spotify:track:4uLU6hMCjMI75M1A2tKUQC","title":"Song","artist":"Artist","duration":200000,"words":true,"outside":false});
+        let asked = json!({"source":source,"id":"4uLU6hMCjMI75M1A2tKUQC","title":"Song","artist":"Artist","duration":200000,"words":true,"sources":sources});
         let began = std::time::Instant::now();
-        let answer = runtime.block_on(read(&asked)).expect("an answer");
-        assert_eq!(answer, json!({"lines":[],"synced":false}));
-        assert!(began.elapsed() < Duration::from_millis(200), "it asked somebody");
+        (runtime.block_on(read(&asked)).expect("an answer"), began.elapsed())
+    }
+
+    /// With every service turned off a song that is not YouTube's is looked up nowhere: the answer comes without
+    /// the network being reached, which a test may not wait for, and is sure of itself.
+    #[test]
+    fn a_song_is_looked_up_nowhere_with_every_service_off() {
+        let (answer, took) = asked("spotify", json!([]));
+        assert_eq!(answer, json!({"lines":[],"synced":false,"unsure":false}));
+        assert!(took < Duration::from_millis(200), "it asked somebody");
+        // a name it does not know turns nothing on
+        let (answer, took) = asked("deezer", json!(["genius"]));
+        assert_eq!(answer["unsure"], json!(false));
+        assert!(took < Duration::from_millis(200), "it asked somebody");
     }
 }

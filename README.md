@@ -93,7 +93,7 @@ Some deliberate limits:
 
 ## Other features
 
-Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, which **Settings → Lyrics → Lyrics from other services** turns off; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and a [link with desktop Sonora](#computer-link).
+Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, each of which **Settings → Lyrics → Lyrics from other services** turns off, and asked once a song, since lyrics that were found are kept on the phone; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and a [link with desktop Sonora](#computer-link).
 
 The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 

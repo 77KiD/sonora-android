@@ -110,9 +110,18 @@ Phone and computer talk on port 47855, and the connection is **encrypted, with t
 
 ### 7. Lyric lookups tell others what you hear
 
-Lyrics are asked of LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, for Spotify's songs too; only a song whose lyrics your own server holds, and a file with lyrics inside it, are not looked up. Those servers see your IP address and the titles and artists asked for, which is what you are listening to.
+Lyrics are asked of LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, for Spotify's songs too; only a song whose lyrics your own server holds, and a file with lyrics inside it, are not looked up.
 
-**What you can do**: turn off **Lyrics from other services** under Settings → Lyrics. A YouTube song is then looked up on YouTube alone, which knows you play it anyway, and no other song is looked up anywhere, so most have no lyrics.
+**Each service that is asked is sent** the title and the artist, as words to search for, your IP address and a fixed program name, `sonora/0.53.0`; lrc.red and Kugou are also sent the song's length. **Not sent**: an account, a cookie or anything that names the device. YouTube Music is asked signed out.
+
+**What the app does to keep this small**:
+
+- **The services can be chosen**: Settings → Lyrics → **Lyrics from other services** lists the five, each to be turned off, and one that is off is never asked. With all of them off a YouTube song is looked up on YouTube alone, which knows you play it anyway, and no other song is looked up anywhere, so most have no lyrics.
+- **A song is asked about once**: lyrics that were found are kept in the app's cache folder, and for 90 days the song is not looked up again; a song with none is not looked up again for 3 days. So what these services see is which songs you have heard, not every time you play one. Clearing the app's cache in Android's settings empties it.
+
+**What cannot be taken away**: a service that is asked sees your IP address, and the app cannot hide it by itself. Only sending the connection through a VPN or Tor (Orbot in VPN mode, for one) hides it; that is set on the phone and covers the lyric lookups.
+
+**What you can do**: leave on only the services you trust (LRCLIB alone, for one), and use a VPN if your IP address matters to you.
 
 ### 8. Native code and files from outside
 
@@ -151,4 +160,4 @@ Fixes may come late, and the project may stop. A security problem upstream, in A
 2. Use a separate test account for every service.
 3. Turn the automatic update check off.
 4. Leave the computer link off, or make sure both the phone and the computer hold the encrypted link.
-5. Turn off **Lyrics from other services** under Settings → Lyrics.
+5. Under Settings → Lyrics → **Lyrics from other services**, turn off the services you do not trust, or all of them.
