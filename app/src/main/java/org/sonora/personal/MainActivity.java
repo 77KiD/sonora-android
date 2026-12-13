@@ -48,8 +48,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private final List<Object[]> songRows=new ArrayList<>();
     private int request=0;
     Library library;
-    private SpotifyAccount account;
-    private YouTubeAccount youtube;
+    SpotifyAccount account;
+    YouTubeAccount youtube;
     boolean youtubeBusy=false,foreground=false;
     private boolean spotifyBusy=false,spotifyWasReady=false;
     private int spotifyRevision=0,youtubeRevision=0;
@@ -390,14 +390,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             case "subscriptions"->{page="artists";artistsPage();}
             case "genre"->genrePage();
             case "accounts"->accountsPage();
-            case "scrobbling"->scrobblingPage();
+            case "scrobbling"->scrobbleSettings.scrobblingPage();
             // An opened album or playlist has no date a song joined it, so it is not sorted by one: asking the
             // library for those dates would also date its songs by when the list was looked at.
             case "detail"->{List<Track> t=sortSongs(filtered(results),"detail_sort");collectionHeader(detailCover,detailArtwork,detailKind,detailTitle,results.isEmpty()&&!detailMeta.isEmpty()?detailMeta:meta(t,detailMeta),t,"music",t.size()<2?null:sortButton("detail_sort"));if(detailAlbums.length()>0)albumStrip();if(!t.isEmpty())table(t);}
             default->{page="home";homePage();}
         }
     }
-    private void pageTitle(int title){TextView t=text(getString(title),26,TEXT);t.setTypeface(interBold);t.setPadding(dp(2),dp(14),0,dp(6));rows.addView(t);}
+    void pageTitle(int title){TextView t=text(getString(title),26,TEXT);t.setTypeface(interBold);t.setPadding(dp(2),dp(14),0,dp(6));rows.addView(t);}
     private void sectionTitle(String title,Runnable more){
         LinearLayout line=horizontal();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(2),dp(22),0,dp(10));
         TextView t=text(title,19,TEXT);t.setTypeface(interBold);line.addView(t,new LinearLayout.LayoutParams(0,-2,1));
@@ -1751,7 +1751,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));window.setElevation(dp(10));window.setOutsideTouchable(true);
         return window;
     }
-    private int sourceLabel(String provider){return switch(provider){case "spotify"->R.string.spotify;case "youtube"->R.string.youtube;case "local"->R.string.local;case "applemusic"->R.string.applemusic;case "deezer"->R.string.deezer;case "tidal"->R.string.tidal;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;case "subsonic"->R.string.subsonic;case "radio"->R.string.radio;default->R.string.all_sources;};}
+    int sourceLabel(String provider){return switch(provider){case "spotify"->R.string.spotify;case "youtube"->R.string.youtube;case "local"->R.string.local;case "applemusic"->R.string.applemusic;case "deezer"->R.string.deezer;case "tidal"->R.string.tidal;case "jellyfin"->R.string.jellyfin;case "plex"->R.string.plex;case "subsonic"->R.string.subsonic;case "radio"->R.string.radio;default->R.string.all_sources;};}
 
     // ---- Accounts and sync (unchanged behaviour) -------------------------------------------------
     private void accounts(){open("accounts");}
@@ -1851,88 +1851,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     /** The desktop's streaming services page: who is signed in, then a card for each service Sonora plays from. */
     // ---- Scrobbling: the services a play is reported to, linked the way the desktop links them ------
-    private static final int SCROBBLE=994;
-    private static final String[] SCROBBLE_NAMES={"Last.fm","Libre.fm","ListenBrainz","Maloja","teal.fm"};
-    private static String scrobbleName(String service){return SCROBBLE_NAMES[Math.max(0,Arrays.asList(Scrobbler.SERVICES).indexOf(service))];}
-    private String scrobbleDetail(String service){
-        return switch(service){case "lastfm"->getString(R.string.scrobble_lastfm_detail);case "listenbrainz"->getString(R.string.scrobble_listenbrainz_detail);case "maloja"->getString(R.string.scrobble_maloja_detail);case "tealfm"->getString(R.string.scrobble_tealfm_detail);default->null;};
-    }
-    private void scrobblingPage(){
-        TextView crumb=text("‹  "+getString(R.string.settings),12,MUTED);crumb.setPadding(dp(2),dp(14),0,0);crumb.setOnClickListener(v->open("settings"));rows.addView(crumb);
-        pageTitle(R.string.scrobbling);
-        for(String service:Scrobbler.SERVICES){
-            if(!Scrobbler.linked(this,service)){settingRow(scrobbleName(service),scrobbleDetail(service),valueChevron(getString(R.string.scrobble_connect)),()->scrobbleConnect(service));continue;}
-            String who=Scrobbler.name(this,service);
-            String detail=Scrobbler.keyRefused(this,service)?getString(R.string.scrobble_key_refused):who.isEmpty()?getString(R.string.scrobble_on):getString(R.string.scrobble_as,who);
-            // The switch pauses the service; a tap on the row offers to unlink it.
-            settingRow(scrobbleName(service),detail,toggleSwitch(Scrobbler.enabled(this,service),on->Scrobbler.setEnabled(this,service,on)),
-                ()->dialog().setTitle(scrobbleName(service)).setMessage(detail).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.scrobble_disconnect,(d,w)->{Scrobbler.forget(this,service);showRows();}).show());
-        }
-        // A service that already reports its own plays is switched off here, so no listen counts twice.
-        List<String> sources=new ArrayList<>();if(youtube.ready)sources.add("youtube");if(account.ready)sources.add("spotify");for(String kind:MediaServer.KINDS)if(MediaServer.ready(this,kind))sources.add(kind);
-        if(sources.isEmpty())return;
-        settingGroup(R.string.streaming_services);
-        for(String from:sources){String label=getString(sourceLabel(from));
-            settingRow(getString(R.string.scrobble_source,label),getString(R.string.scrobble_source_detail,label),toggleSwitch(Scrobbler.scrobbles(this,from),on->Scrobbler.setScrobbles(this,from,on)),null);}
-    }
-    /** What was typed for the service being approved on its own page, held until that page comes back. */
-    private JSONObject scrobbleTyped;private String scrobbleFor;
-    /** The form a service asks for. What is typed goes to the service once, for the account it makes, and is not kept. */
-    private void scrobbleConnect(String service){
-        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
-        int plain=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,hidden=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,address=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI;
-        // Each field by the name the native side reads it under; a field of the last kind may be left empty.
-        String[] names;int[] hints,kinds;int needed;int asks=0;String signup=null;
-        switch(service){
-            case "lastfm"->{names=new String[]{"key","secret"};hints=new int[]{R.string.scrobble_api_key,R.string.scrobble_secret};kinds=new int[]{plain,hidden};needed=2;asks=R.string.scrobble_request;signup="https://www.last.fm/api/account/create";}
-            case "listenbrainz"->{names=new String[]{"token","server"};hints=new int[]{R.string.scrobble_token,R.string.scrobble_server_optional};kinds=new int[]{hidden,address};needed=1;asks=R.string.scrobble_token_request;signup="https://listenbrainz.org/settings/";}
-            case "maloja"->{names=new String[]{"server","key"};hints=new int[]{R.string.scrobble_server_address,R.string.scrobble_api_key};kinds=new int[]{address,hidden};needed=2;}
-            case "tealfm"->{names=new String[]{"identifier","password"};hints=new int[]{R.string.scrobble_handle,R.string.scrobble_app_password};kinds=new int[]{plain,hidden};needed=2;asks=R.string.scrobble_password_request;signup="https://bsky.app/settings/app-passwords";}
-            default->{names=new String[0];hints=new int[0];kinds=new int[0];needed=0;}
-        }
-        EditText[] boxes=new EditText[names.length];
-        for(int i=0;i<names.length;i++){boxes[i]=field(hints[i],kinds[i]);form.addView(boxes[i]);}
-        String detail=scrobbleDetail(service);
-        if(detail!=null){TextView note=text(detail,12,MUTED);note.setLineSpacing(0,1.2f);note.setPadding(dp(4),dp(10),dp(4),0);form.addView(note);}
-        AlertDialog.Builder asking=dialog().setTitle(getString(R.string.scrobble_title,scrobbleName(service))).setView(form).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.scrobble_connect,null);
-        if(signup!=null)asking.setNeutralButton(asks,null);
-        android.app.AlertDialog shown=asking.show();
-        // The page that makes a key opens beside the form, which stays to take the key.
-        String where=signup;if(where!=null)shown.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->openUrl(where));
-        android.widget.Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
-        go.setOnClickListener(v->{
-            JSONObject typed=new JSONObject();
-            try{for(int i=0;i<names.length;i++){String value=boxes[i].getText().toString().trim();if(value.isEmpty()&&i<needed){boxes[i].requestFocus();return;}typed.put(names[i],value);}}catch(JSONException e){return;}
-            go.setEnabled(false);go.setText(R.string.server_connecting);
-            boolean approved=service.equals("lastfm")||service.equals("librefm");
-            io.execute(()->{
-                String failure=null;JSONObject step=null;
-                try{if(approved)step=Scrobbler.begin(service,typed);else Scrobbler.connect(this,service,typed);}
-                catch(Exception e){failure=SyncDiagnostics.code(e);android.util.Log.w("Sonora","scrobble "+service+" link failed: "+failure);}
-                String failed=failure;JSONObject next=step;
-                main.post(()->{
-                    if(!alive)return;
-                    if(failed!=null){go.setEnabled(true);go.setText(R.string.scrobble_connect);toast(failed.equals("scrobble_key_refused")?R.string.scrobble_key_refused:R.string.scrobble_failed);return;}
-                    shown.dismiss();
-                    if(next==null){showRows();return;}
-                    scrobbleTyped=typed;scrobbleFor=service;
-                    startActivityForResult(new Intent(this,ScrobbleLoginActivity.class).putExtra(ScrobbleLoginActivity.URL,next.optString("url")).putExtra(ScrobbleLoginActivity.CALLBACK,next.optString("callback"))
-                        .putExtra(ScrobbleLoginActivity.TITLE,getString(R.string.scrobble_title,scrobbleName(service))),SCROBBLE);
-                });
-            });
-        });
-    }
-    /** The approval page came back: its token is traded for the account. Without one the link was given up. */
-    private void scrobbleApproved(String token){
-        String service=scrobbleFor;JSONObject typed=scrobbleTyped;scrobbleFor=null;scrobbleTyped=null;
-        if(token==null||service==null||typed==null)return;
-        io.execute(()->{
-            String failure=null;
-            try{Scrobbler.finish(this,service,typed,token);}catch(Exception e){failure=SyncDiagnostics.code(e);android.util.Log.w("Sonora","scrobble "+service+" link failed: "+failure);}
-            String failed=failure;
-            main.post(()->{if(!alive)return;if(failed!=null)toast(failed.equals("scrobble_key_refused")?R.string.scrobble_key_refused:R.string.scrobble_failed);if(page.equals("scrobbling")||page.equals("settings"))showRows();});
-        });
-    }
+    static final int SCROBBLE=994;
+    final ScrobbleSettings scrobbleSettings=new ScrobbleSettings(this);
     private void accountsPage(){
         TextView crumb=text("‹  "+getString(R.string.settings),12,MUTED);crumb.setPadding(dp(2),dp(14),0,0);crumb.setOnClickListener(v->open("settings"));rows.addView(crumb);
         pageTitle(R.string.streaming_services);
@@ -2682,7 +2602,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.streaming_services),null,serviceMarks(),()->open("accounts"));
         int local=0;for(Track t:library.all())if(t.source.equals("local"))local++;
         settingRow(getString(R.string.music_folder),getString(R.string.music_folder_detail),valueChevron(getString(R.string.song_count,local)),localFiles::localActions);
-        List<String> scrobbled=new ArrayList<>();for(String service:Scrobbler.SERVICES)if(Scrobbler.linked(this,service))scrobbled.add(scrobbleName(service));
+        List<String> scrobbled=new ArrayList<>();for(String service:Scrobbler.SERVICES)if(Scrobbler.linked(this,service))scrobbled.add(ScrobbleSettings.scrobbleName(service));
         settingRow(getString(R.string.scrobbling),null,valueChevron(scrobbled.isEmpty()?getString(R.string.scrobble_not_connected):TextUtils.join(" · ",scrobbled)),()->open("scrobbling"));
         settingSection(R.string.settings_general);
         settingGroup(R.string.language);
@@ -2954,9 +2874,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         view().edit().putBoolean("wave_live",on).apply();waveFailedShown=false;applyWaveLive();
     }
     private void settingSection(int title){TextView t=text(getString(title),20,TEXT);t.setTypeface(interBold);t.setPadding(dp(2),dp(22),0,dp(4));rows.addView(t);}
-    private void settingGroup(int label){TextView t=text(getString(label),11,MUTED);t.setTypeface(interBold);t.setPadding(dp(2),dp(14),0,dp(2));rows.addView(t);}
+    void settingGroup(int label){TextView t=text(getString(label),11,MUTED);t.setTypeface(interBold);t.setPadding(dp(2),dp(14),0,dp(2));rows.addView(t);}
     /** A row: the name, and a line about it, on the left; the control on the right. A tap runs `tap`, if any. */
-    private void settingRow(String title,String detail,View control,Runnable tap){
+    void settingRow(String title,String detail,View control,Runnable tap){
         LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(10),dp(2),dp(10));row.setMinimumHeight(dp(52));
         LinearLayout names=vertical();
         TextView name=text(title,14,TEXT);names.addView(name);
@@ -2968,8 +2888,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         rows.addView(rule(ROW_BORDER));
     }
     private TextView valueText(String value){TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);return t;}
-    private TextView valueChevron(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_forward,MUTED,14),null);t.setCompoundDrawablePadding(dp(6));return t;}
-    private Switch toggleSwitch(boolean on,java.util.function.Consumer<Boolean> change){
+    TextView valueChevron(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_forward,MUTED,14),null);t.setCompoundDrawablePadding(dp(6));return t;}
+    Switch toggleSwitch(boolean on,java.util.function.Consumer<Boolean> change){
         Switch toggle=new Switch(this);toggle.setChecked(on);
         int[][] states={{android.R.attr.state_checked},{}};
         toggle.setThumbTintList(new android.content.res.ColorStateList(states,new int[]{PRIMARY,MUTED}));
@@ -3763,7 +3683,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==SpotifyRemote.AUTHORIZE){SpotifyRemote.authorized(this,result,data);return;}
-        if(code==SCROBBLE){scrobbleApproved(result==RESULT_OK&&data!=null?data.getStringExtra(ScrobbleLoginActivity.TOKEN):null);return;}
+        if(code==SCROBBLE){scrobbleSettings.scrobbleApproved(result==RESULT_OK&&data!=null?data.getStringExtra(ScrobbleLoginActivity.TOKEN):null);return;}
         if(code==AVATAR){if(result==RESULT_OK&&data!=null&&data.getData()!=null)avatarPicked(data.getData());return;}
         if(code==SpotifyAccount.AUTH_REQUEST){if(result==RESULT_OK){spotifyRevision++;spotifyWasReady=false;}return;}
         if(code==992){if(result==RESULT_OK){getSharedPreferences("youtube_library",0).edit().remove("synced_at").apply();restoreYouTube();}return;}
