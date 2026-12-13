@@ -97,7 +97,7 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 介面語言與電腦版相同，共 21 種，字詞依電腦版的語言包；在「設定 → 語言」切換，預設跟隨手機。App 只內建繁中、簡中、英、日、韓、西 6 種，其餘 15 種是語言包，原稿放在 [languages/](languages/)，發佈在公開的 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)；在「設定 → 語言 → 更多語言…」從那裡下載需要的那一種，App 本身不會變大。
 
-App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，可在「設定 → 一般 → 更新」關掉），也可以在那裡手動檢查。有新版時會詢問，同意後下載 APK、核對 SHA-256，再交給系統的安裝程式，由系統再問一次才安裝。新版本發佈在 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)（App 讀取更新的位置；這個 repo 早期是私人的，因此沒有放在這裡）：APK 放在那裡的 GitHub Releases，最新版可從 [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載，`app/latest.json` 記錄最新版本、APK 位置與雜湊。發佈方式：提交後用 `build.ps1 -Release` 建置，再執行 `python scripts/publish-release.py <sonora-android-languages 的資料夾> --push`。
+App 會檢查有沒有新版本：開啟時自動檢查（一天最多一次，可在「設定 → 一般 → 更新」關掉），也可以在那裡手動檢查。有新版時會詢問，同意後下載 APK、核對 SHA-256，再交給系統的安裝程式，由系統再問一次才安裝。新版本發佈在 [sonora-android-languages](https://github.com/77KiD/sonora-android-languages)（App 讀取更新的位置；這個 repo 早期是私人的，因此沒有放在這裡）：APK 放在那裡的 GitHub Releases，最新版可從 [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest) 下載，`app/latest.json` 記錄最新版本、APK 位置與雜湊。詢問時會列出這一版的更新內容，下載時會顯示進度，也可以取消。在同一處開啟「預覽版」後，正式發佈前的測試版本也會提供（`app/preview.json`）。發佈方式：提交後用 `build.ps1 -Release` 建置，再執行 `python scripts/publish-release.py <sonora-android-languages 的資料夾> --push`（測試版加上 `--preview`），或交給 [Release 工作流程](#在-github-上建置)全部做完。
 
 「藝人」頁列出目前播放來源的所有藝人；來源包含 YouTube Music 或 Deezer 時，也列出帳號在該服務訂閱或追蹤的藝人，點開是藝人在該服務的頁面。Deezer 帳號收藏的專輯排在它的播放清單之後。各頁面往下拉可以重新讀取：媒體庫的頁面會再同步目前來源，首頁會重新讀取各服務的推薦。
 
@@ -185,6 +185,17 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 - 不加 `-Release` 是較快的除錯版，輸出 `Sonora-Personal-<版本>.apk`。
 - `-Release` 會縮減並最佳化，輸出 `Sonora-Personal-<版本>-release.apk`，需要 `%USERPROFILE%\.sonora-signing` 裡的簽章金鑰；第一次先執行 `scripts\new-signing-key.ps1`。金鑰不屬於這個版本庫。
 - 預設只含 ARM64；模擬器用 `-Architectures arm64-v8a,x86_64`。
+
+Linux 與 macOS 用 `build.sh`，做的事相同：`./build.sh` 是除錯版，`./build.sh --release` 是發行版（金鑰在 `~/.sonora-signing` 或 `SONORA_SIGNING` 指定的資料夾，密碼放在 `SONORA_SIGN_PASS`），`--skip-native` 沿用已建好的原生函式庫，`./build.sh --preview` 則建出 **Sonora Preview**：使用自己的套件名稱（`org.sonora.personal.preview`），可以和正式版並存安裝，不會動到正式版。
+
+### 在 GitHub 上建置
+
+`.github/workflows` 裡有兩個工作流程，在 GitHub 上建置 App，不需要在電腦上裝工具：
+
+- **Build pull request**：每個 PR 自動建出 Sonora Preview；也可以在 Actions 分頁手動執行，建置任何分支。APK 在該次執行的 **Artifacts**。
+- **Release**：在 Actions 分頁手動執行，建置發行版 APK、簽章，並發佈到 App 檢查更新的位置。選 **stable** 是每支手機都會收到的正式版，選 **preview** 是測試版。
+
+Release 工作流程需要把簽章金鑰放進版本庫的 secrets：在存有金鑰的電腦上執行一次 `scripts\ci-secrets.ps1`（會用到 GitHub CLI）。要發佈的話還需要名為 `PUBLISH_TOKEN` 的 secret：一個對 `sonora-android-languages` 有 **Contents: read and write** 權限的 fine-grained personal access token。沒有它時，簽好的 APK 只會留在 Artifacts。設定好簽章 secrets 後，PR 的測試版也會用同一把金鑰簽章，新的可以直接蓋過舊的安裝。
 
 ## 授權
 
