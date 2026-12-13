@@ -3220,7 +3220,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
         rows.addView(rule(ROW_BORDER));
     }
-    private TextView valueText(String value){TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);return t;}
+    /** A row's value, beside its name. It is kept to under half the narrow side of the screen and two lines: a long
+     *  one took the whole row, the name beside it wrapped a letter to the line, and the row grew a screen tall. */
+    private TextView valueText(String value){
+        TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);
+        android.util.DisplayMetrics screen=getResources().getDisplayMetrics();
+        t.setMaxWidth(Math.min(screen.widthPixels,screen.heightPixels)*45/100);t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);t.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        return t;
+    }
     private TextView valueChevron(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_forward,MUTED,14),null);t.setCompoundDrawablePadding(dp(6));return t;}
     private Switch toggleSwitch(boolean on,java.util.function.Consumer<Boolean> change){
         Switch toggle=new Switch(this);toggle.setChecked(on);
