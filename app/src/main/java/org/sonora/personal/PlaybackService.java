@@ -660,9 +660,15 @@ public final class PlaybackService extends Service {
     // ---- Spotify's App Remote ----------------------------------------------------------------------
     /** Whether the Spotify app took the song through its App Remote, which then reports its state. */
     private boolean viaRemote,remoteSeen,remoteAsking;private String remoteUri="";private long remotePosition,remoteAt;
+    /** What Sonora decides about a Spotify song while this phone's Soloist plays, for the log its dialog copies. */
+    private static void told(String text){if(Soloist.running())Soloist.timed("player: "+text);}
+    private static String brief(String uri){return uri==null?"none":uri.startsWith("spotify:track:")?uri.substring(14):uri;}
+    /** Songs Soloist left for another one soon after they started, and when the last one was. */
+    private int strays;private long strayAt;
     /** Plays in the Spotify app on this phone, through its own App Remote. */
     private void playSpotify(String id,String title,int token,long at){
         viaRemote=false;remoteSeen=false;remoteAsking=true;
+        told("asks for "+brief(id)+" \""+title+"\" from "+at+" ms, song "+(index+1)+" of "+queue.size());
         // This phone's own Soloist plays in the Spotify app's place while it is signed in. One the user started and
         // that has since stopped, as it does with every update of Sonora, is started again for the song and given
         // the seconds it needs to bring its sign-in back.
@@ -689,9 +695,10 @@ public final class PlaybackService extends Service {
             if(!ok){remoteAgain(id,title,token,at,0);return;}
             SpotifyRemote.play(id,at,took->{
                 if(token!=generation)return;
-                if(!took){remoteAgain(id,title,token,at,0);return;}
+                if(!took){told("the play was not taken, asked again");remoteAgain(id,title,token,at,0);return;}
                 remoteAsking=false;
                 viaRemote=true;sent=token;remoteUri=id;
+                told("the play was taken after "+(SystemClock.elapsedRealtime()-asked)+" ms");
                 android.util.Log.i("Sonora","spotify remote accepted after "+(SystemClock.elapsedRealtime()-asked)+"ms");
             });
         }));
@@ -708,8 +715,9 @@ public final class PlaybackService extends Service {
                 if(!ok){remoteAgain(id,title,token,at,attempt+1);return;}
                 SpotifyRemote.play(id,at,took->{
                     if(token!=generation)return;
-                    if(!took){remoteAgain(id,title,token,at,attempt+1);return;}
+                    if(!took){told("the play was not taken, attempt "+(attempt+2));remoteAgain(id,title,token,at,attempt+1);return;}
                     remoteAsking=false;viaRemote=true;sent=token;remoteUri=id;
+                    told("the play was taken at attempt "+(attempt+2));
                 });
             }));
         },1500);
@@ -727,16 +735,26 @@ public final class PlaybackService extends Service {
         boolean mine=s.uri.equals(remoteUri)||(!remoteSeen&&!s.title.isEmpty()&&s.title.equalsIgnoreCase(current.title));
         if(!mine){
             if(!remoteSeen)return; // The app still shows the song before ours.
-            if(queuedNext>=0&&queuedNext<queue.size()&&s.uri.equals(queue.get(queuedNext).id)){advanced();remoteUri=s.uri;remoteSeen=true;remotePosition=s.position;remoteAt=SystemClock.elapsedRealtime();return;}
-            android.util.Log.i("Sonora","ended spotify, the app moved on");ended();return;
+            if(queuedNext>=0&&queuedNext<queue.size()&&s.uri.equals(queue.get(queuedNext).id)){told("Soloist went on to the song set next, "+brief(s.uri)+" \""+s.title+"\"");advanced();remoteUri=s.uri;remoteSeen=true;remotePosition=s.position;remoteAt=SystemClock.elapsedRealtime();return;}
+            android.util.Log.i("Sonora","ended spotify, the app moved on");
+            told("Soloist plays "+brief(s.uri)+" \""+s.title+"\" in place of "+brief(remoteUri)+", "+position+" of "+duration+" ms in; the song set next was "+(queuedNext>=0&&queuedNext<queue.size()?brief(queue.get(queuedNext).id):"none"));
+            if(SoloistRemote.chosen()){
+                // A Soloist that leaves song after song as soon as it starts would run through the whole queue.
+                long at=SystemClock.elapsedRealtime();
+                if(at-strayAt>30000)strays=0;
+                strayAt=at;
+                if(position<10000&&++strays>3){told("Soloist left four songs in a row, stopped");strays=0;SoloistRemote.pause();fail("soloist_strays");return;}
+            }
+            ended();return;
         }
+        if(!remoteSeen)told("Soloist has the song, as "+brief(s.uri)+(s.paused?", not sounding yet":", sounding"));
         remoteUri=s.uri;remoteSeen=true;
         boolean now=!s.paused;
         if(now&&loading)android.util.Log.i("Sonora","spotify sounding after "+(SystemClock.elapsedRealtime()-asked)+"ms");
         position=s.position;remotePosition=s.position;remoteAt=SystemClock.elapsedRealtime();
         if(s.duration>0&&s.duration!=duration){duration=s.duration;updateMetadata();}
         // A song the app stops at its very end, with nothing after it, has ended.
-        if(!now&&playing&&duration>0&&s.position>=duration-1500){android.util.Log.i("Sonora","ended spotify at its end");ended();return;}
+        if(!now&&playing&&duration>0&&s.position>=duration-1500){android.util.Log.i("Sonora","ended spotify at its end");told("the song ended, at "+s.position+" of "+duration+" ms");ended();return;}
         // The Spotify app stops for another app's sound by itself; Sonora takes the song up again after it. A pause
         // asked for elsewhere, on the computer or in the Spotify app, looks the same at first, while Spotify's own
         // sound still fades: only sound that goes on after that is another app's.
@@ -747,7 +765,7 @@ public final class PlaybackService extends Service {
                 if(audio.isMusicActive()||audio.getMode()!=AudioManager.MODE_NORMAL){savePlace();interrupted();}
             },1500);
         }
-        boolean changed=playing!=now;playing=now;if(now)loading=false;if(changed)publish(0);
+        boolean changed=playing!=now;playing=now;if(now)loading=false;if(changed){told(now?"sounding, at "+s.position+" ms":"stopped, at "+s.position+" ms");publish(0);}
     }
     /** The generation whose play Spotify accepted, and when it was asked. */
     private int sent=-1;private long asked;
@@ -973,7 +991,8 @@ public final class PlaybackService extends Service {
         if(!to.source.equals("spotify"))return;
         queuePending=true;int token=generation;
         if(!viaRemote){queuePending=false;queuedNext=-2;return;}
-        SpotifyRemote.queue(to.id,queued->{queuePending=false;if(token==generation&&queued&&upcoming==next)queuedNext=next;else if(token==generation&&!queued)queuedNext=-2;});
+        told("sets "+brief(to.id)+" \""+to.title+"\" next");
+        SpotifyRemote.queue(to.id,queued->{told(queued?"the next song was set":"the next song was not set");queuePending=false;if(token==generation&&queued&&upcoming==next)queuedNext=next;else if(token==generation&&!queued)queuedNext=-2;});
     }
     private static final long READY_EVERY=20000;
     /** The Spotify app moved on to the song Sonora set next: follow it without sending a play. */
@@ -1020,7 +1039,8 @@ public final class PlaybackService extends Service {
         if(streamed!=null)streamed.pause();
         if(media!=null)try{media.pause();}catch(IllegalStateException ignored){}
         // The pause key reaches the app on this phone when its App Remote is not there to ask.
-        if(current!=null&&current.source.equals("spotify")&&!(viaRemote&&SpotifyRemote.pause()))wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+        // This phone's Soloist is paused whether or not it had taken the song yet: a play still on its way would sound otherwise.
+        if(current!=null&&current.source.equals("spotify")){told("pause");if(!((viaRemote||SoloistRemote.chosen())&&SpotifyRemote.pause()))wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);}
         playing=false;loading=false;releaseWake();if(!held)audio.abandonAudioFocusRequest(focus);publish(0);
         if(foreground&&!held){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
@@ -1067,6 +1087,8 @@ public final class PlaybackService extends Service {
         publish(0);
     }
     private void fail(String reason){android.util.Log.w("Sonora","fail "+reason);
+        // A song Sonora gives up on must not go on sounding from this phone's Soloist with nothing here to stop it.
+        if(current!=null&&current.source.equals("spotify")&&SoloistRemote.chosen()){told("gives up on the song: "+reason);SoloistRemote.pause();}
         // A Spotify song's failure says where this phone's Soloist stood, since that decides who was asked to play it.
         String detail=current!=null&&current.source.equals("spotify")&&Soloist.installed(this)
             ?reason+";soloist="+Soloist.state()+",running="+Soloist.running()+",api="+(Soloist.apiPort()>0)+",connected="+SoloistRemote.ready()+",wanted="+SoloistService.wanted(this):reason;

@@ -205,6 +205,8 @@ final class SoloistRemote{
     private static String device="";
     /** How loud Soloist says it plays. */
     private static long volume=100;
+    /** Until when a pause still holds against a play that was on its way, and when it was last given again. */
+    private static long hushUntil,hushed;
     /** How long Soloist has to answer a command. */
     private static final long ANSWER=2000;
 
@@ -281,7 +283,7 @@ final class SoloistRemote{
     static void play(String song,long at,Consumer<Boolean> done){
         int mine;boolean is,held,skip;
         synchronized(LOCK){
-            mine=++turn;is=active;skip=deaf;taken=null;refused=null;
+            mine=++turn;is=active;skip=deaf;taken=null;refused=null;hushUntil=0;
             held=is&&paused&&song.equals(uri)&&duration>0&&at>0&&Math.abs(place(System.currentTimeMillis())-at)<2000;
         }
         if(held){
@@ -348,14 +350,15 @@ final class SoloistRemote{
     private static boolean mine(){synchronized(LOCK){return active;}}
     // These say the change was asked for. Whether it took shows in what Soloist tells next.
     static boolean pause(){
+        // A play still on its way is no longer waited for, and is paused when it lands.
+        int mine;synchronized(LOCK){mine=++turn;taken=null;refused=null;hushUntil=System.currentTimeMillis()+15000;hushed=System.currentTimeMillis();}
         if(!mine())return true;
-        int mine;synchronized(LOCK){mine=++turn;taken=null;refused=null;}
         ask("pause",new JSONObject(),(app,id)->SpotifyWeb.pause(app,id),mine,ok->{});
         return true;
     }
     static boolean resume(){
         if(!mine())return false;
-        int mine;synchronized(LOCK){mine=++turn;taken=null;refused=null;}
+        int mine;synchronized(LOCK){mine=++turn;taken=null;refused=null;hushUntil=0;}
         ask("play",new JSONObject(),(app,id)->SpotifyWeb.resume(app,id),mine,ok->{});
         return true;
     }
@@ -411,32 +414,34 @@ final class SoloistRemote{
         }
         if(!was&&mine())main.post(SoloistRemote::probe);
         SpotifyRemote.State state;
-        Runnable yes=null;
+        Runnable yes=null;boolean again;
         synchronized(LOCK){
             boolean any=false;
             long fresh=System.currentTimeMillis();
-            JSONObject track=object(message,"item","track","current_track");
-            String u=track!=null?string(track,"uri","track_uri"):null;
-            if(u==null&&track==null)u=string(message,"track_uri");
+            // Only these two tell of the song that plays. Others carry songs too, under the same names: queue_changed
+            // lists what comes next and what Spotify would play after it, each as an "item" of its own.
+            JSONObject track=type.equals("track_changed")||type.equals("playback_state")?message.optJSONObject("item"):null;
+            String u=track==null?"":track.optString("uri");
             // Only a song's own address: a playlist's or an album's would look like another song playing.
-            if(u!=null&&(u.startsWith("spotify:track:")||u.startsWith("spotify:episode:")||u.startsWith("spotify:local:"))){
+            if(u.startsWith("spotify:track:")||u.startsWith("spotify:episode:")||u.startsWith("spotify:local:")){
                 // Another song starts from its beginning until Soloist tells its place.
                 if(!u.equals(uri)){title="";artist="";duration=0;position=0;stamp=fresh;speed=0;}
                 uri=u;any=true;
-            }
-            if(track!=null){
-                String t=string(track,"name","title","track_name");if(t!=null)title=t;
+                JSONObject worn=track.optJSONObject("decorations"),named=worn==null?null:worn.optJSONObject("identity");
+                String t=named==null?"":named.optString("name");if(t.isEmpty()){String found=string(track,"name","title");if(found!=null)t=found;}
+                if(!t.isEmpty())title=t;
                 String a=artist(track);if(a!=null)artist=a;
-                Long d=number(track,"duration_ms","duration");if(d!=null&&d>0)duration=d;
+                Long d=number(track,"duration_ms");if(d!=null&&d>0)duration=d;
             }
             long now=System.currentTimeMillis();
-            Object loud=message.opt("volume");if(loud instanceof Number)volume=((Number)loud).longValue();
-            Boolean stopped=stopped(message);
-            String status=message.opt("status") instanceof String?message.optString("status"):"";
-            Long p=number(message,"position_ms");
-            if(p!=null){
-                Long at=number(message,"timestamp_ms");Object rate=find(message,"speed");
-                position=p;stamp=at!=null&&at>0?at:now;speed=rate instanceof Number?((Number)rate).doubleValue():paused?0:1;any=true;
+            if(type.equals("playback_state")||type.equals("volume_changed")){Object loud=message.opt("volume");if(loud instanceof Number)volume=((Number)loud).longValue();}
+            String status=type.equals("playback_changed")||type.equals("playback_state")?message.optString("status"):"";
+            // Buffering is neither: the song is on its way to what it was doing.
+            Boolean stopped=status.equals("playing")?Boolean.FALSE:status.equals("paused")||status.equals("idle")||status.equals("stopped")?Boolean.TRUE:null;
+            JSONObject where=type.equals("position_sync")||type.equals("playback_state")?message.optJSONObject("position"):null;
+            if(where!=null&&where.has("position_ms")){
+                long at=where.optLong("timestamp_ms",0);
+                position=where.optLong("position_ms",0);stamp=at>0?at:now;speed=where.has("speed")?where.optDouble("speed",0):paused?0:1;any=true;
             }
             // A song that stops with nothing after it goes idle near its end: that is the song ending.
             if(status.equals("idle")&&!paused&&duration>0&&place(now)>=duration-3000){position=duration;stamp=now;speed=0;}
@@ -447,8 +452,13 @@ final class SoloistRemote{
             // Another device took the account's playback: this one no longer sounds.
             if(was&&!active&&!paused){position=place(now);stamp=now;speed=0;paused=true;any=true;}
             if(taken!=null&&(type.equals("track_changed")||(stopped!=null&&!stopped))){yes=taken;taken=null;refused=null;}
-            state=any&&!uri.isEmpty()?new SpotifyRemote.State(uri,title,artist,place(now),duration,paused):null;
+            // A Soloist that is not the active device tells what the account plays elsewhere, which is not this phone playing.
+            state=any&&!uri.isEmpty()&&(active||was)?new SpotifyRemote.State(uri,title,artist,place(now),duration,paused):null;
+            // A pause asked for while a play was still on its way is given again when that play lands.
+            again=active&&stopped!=null&&!stopped&&now<hushUntil&&now-hushed>1500;
+            if(again)hushed=now;
         }
+        if(again){note("api: Soloist plays after a pause was asked for, it is paused again");ask("pause",new JSONObject(),(app,id)->SpotifyWeb.pause(app,id),-1,ok->{});}
         if(yes!=null)yes.run();
         if(state!=null)main.post(()->SpotifyRemote.heard(state));
     }
@@ -457,19 +467,6 @@ final class SoloistRemote{
     private static long place(long now){
         long at=position+(speed>0&&now>stamp?(long)((now-stamp)*speed):0);
         return Math.max(0,duration>0?Math.min(duration,at):at);
-    }
-
-    private static Boolean stopped(JSONObject message){
-        Object v=message.opt("status");
-        if(!(v instanceof String))for(String key:new String[]{"playback_state","player_state","state"}){v=find(message,key);if(v instanceof String)break;}
-        if(v instanceof String){
-            String word=((String)v).toLowerCase(java.util.Locale.ROOT);
-            if(word.equals("playing"))return false;
-            if(word.equals("paused")||word.equals("stopped")||word.equals("idle"))return true;
-        }
-        v=find(message,"is_paused");if(v instanceof Boolean)return (Boolean)v;
-        v=find(message,"is_playing");if(v instanceof Boolean)return !(Boolean)v;
-        return null;
     }
 
     private static String artist(JSONObject track){
@@ -488,10 +485,6 @@ final class SoloistRemote{
         return null;
     }
 
-    private static JSONObject object(JSONObject in,String... keys){
-        for(String key:keys){Object v=find(in,key);if(v instanceof JSONObject)return (JSONObject)v;}
-        return null;
-    }
     private static String string(JSONObject in,String... keys){
         for(String key:keys){Object v=find(in,key);if(v instanceof String&&!((String)v).isEmpty())return (String)v;}
         return null;
