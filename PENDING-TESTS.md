@@ -7,7 +7,7 @@
 - 失敗的項目在「備註」寫下看到什麼；在 Soloist 設定按**複製記錄**，把記錄一起附上。
 - 前一步失敗時，依賴它的後續項目先不用測。
 
-測試版本：**soloist19**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整與背景自動關閉。soloist17 不含這些；soloist18 不含背景自動關閉。
+測試版本：**soloist20**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整、背景自動關閉與 Android Auto 修正。
 
 相關 PR：#33 App 內更新與 CI、#35 Soloist（測試通過前不合併進 main）、#36 安全性、#38 MainActivity 拆分（已合進 `claude/integration`）。
 
@@ -38,6 +38,8 @@
 | [ ] | 14g | 不該關閉的情況 | — | 下列情況超過 30 分鐘都不應關閉：Sonora 畫面開著、播放中、連著車機（Android Auto）、投放到 Chromecast、來電打斷後等待恢復 | | |
 | [ ] | 14h | 從最近使用的 App 滑掉 | — | 暫停中滑掉 Sonora：通知立刻消失。播放中滑掉：繼續播放 | | |
 | [ ] | 14i | 記憶體不足時釋放 | — | 暫停後開很多大型 App 或遊戲，再回 Sonora：可正常繼續播放（封面重新載入、YouTube 從原位置重新載入） | | |
+| [ ] | 14j | Android Auto：Spotify App 不再搶走播放 | #35 | 連上 Android Auto，在 Sonora 播 Spotify 歌曲：由 Soloist 出聲，車機畫面維持 Sonora，不會切到 Spotify。Soloist 已停止時再點歌，等十幾秒後仍由 Soloist 播放 | | |
+| [ ] | 14k | Android Auto：停車暫停 15 分鐘以上 | #35 | 在車上暫停超過 15 分鐘再播，Soloist 應未被停止，馬上出聲。記錄裡找 `kept running in the car` | | |
 
 ## 二、Soloist 播放
 
