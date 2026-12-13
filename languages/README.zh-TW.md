@@ -15,21 +15,21 @@
 
 | 代碼 | 檔名 | 語言 | 中文名稱 | 已翻譯 |
 |---|---|---|---|---|
-| `ca` | `ca-catalan.json` | Català | 加泰隆尼亞語 | 564 / 564 |
-| `cs` | `cs-czech.json` | Čeština | 捷克語 | 564 / 564 |
-| `de` | `de-german.json` | Deutsch | 德語 | 564 / 564 |
-| `fa` | `fa-persian.json` | فارسی | 波斯語 | 564 / 564 |
-| `fr` | `fr-french.json` | Français | 法語 | 564 / 564 |
-| `id` | `id-indonesian.json` | Bahasa Indonesia | 印尼語 | 564 / 564 |
-| `it` | `it-italian.json` | Italiano | 義大利語 | 564 / 564 |
-| `pl` | `pl-polish.json` | Polski | 波蘭語 | 564 / 564 |
-| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | 葡萄牙語（巴西） | 564 / 564 |
-| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | 葡萄牙語（葡萄牙） | 564 / 564 |
-| `ru` | `ru-russian.json` | Русский | 俄語 | 564 / 564 |
-| `sq` | `sq-albanian.json` | Shqip | 阿爾巴尼亞語 | 564 / 564 |
-| `tr` | `tr-turkish.json` | Türkçe | 土耳其語 | 564 / 564 |
-| `uk` | `uk-ukrainian.json` | Українська | 烏克蘭語 | 564 / 564 |
-| `vi` | `vi-vietnamese.json` | Tiếng Việt | 越南語 | 564 / 564 |
+| `ca` | `ca-catalan.json` | Català | 加泰隆尼亞語 | 577 / 577 |
+| `cs` | `cs-czech.json` | Čeština | 捷克語 | 577 / 577 |
+| `de` | `de-german.json` | Deutsch | 德語 | 577 / 577 |
+| `fa` | `fa-persian.json` | فارسی | 波斯語 | 577 / 577 |
+| `fr` | `fr-french.json` | Français | 法語 | 577 / 577 |
+| `id` | `id-indonesian.json` | Bahasa Indonesia | 印尼語 | 577 / 577 |
+| `it` | `it-italian.json` | Italiano | 義大利語 | 577 / 577 |
+| `pl` | `pl-polish.json` | Polski | 波蘭語 | 577 / 577 |
+| `pt-BR` | `pt-BR-portuguese-brazil.json` | Português (Brasil) | 葡萄牙語（巴西） | 577 / 577 |
+| `pt-PT` | `pt-PT-portuguese-portugal.json` | Português (Portugal) | 葡萄牙語（葡萄牙） | 577 / 577 |
+| `ru` | `ru-russian.json` | Русский | 俄語 | 577 / 577 |
+| `sq` | `sq-albanian.json` | Shqip | 阿爾巴尼亞語 | 577 / 577 |
+| `tr` | `tr-turkish.json` | Türkçe | 土耳其語 | 577 / 577 |
+| `uk` | `uk-ukrainian.json` | Українська | 烏克蘭語 | 577 / 577 |
+| `vi` | `vi-vietnamese.json` | Tiếng Việt | 越南語 | 577 / 577 |
 
 ## 新增或修改語言
 

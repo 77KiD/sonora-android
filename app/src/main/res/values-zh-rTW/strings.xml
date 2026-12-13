@@ -465,6 +465,9 @@
     <string name="update_downloading">正在下載更新…</string>
     <string name="update_download_failed">無法下載更新</string>
     <string name="update_install_failed">無法安裝更新</string>
+    <string name="update_whats_new">更新內容</string>
+    <string name="update_preview">預覽版</string>
+    <string name="update_preview_detail">也提供正式發佈前的測試版本，可能比較不穩定。</string>
     <string name="project">專案</string>
     <string name="license">授權條款</string>
     <string name="license_value">GPL-3.0 或更高版本</string>

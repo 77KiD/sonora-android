@@ -465,6 +465,9 @@
     <string name="update_downloading">Descargando la actualización…</string>
     <string name="update_download_failed">No se pudo descargar la actualización</string>
     <string name="update_install_failed">No se pudo instalar la actualización</string>
+    <string name="update_whats_new">Novedades</string>
+    <string name="update_preview">Versiones preliminares</string>
+    <string name="update_preview_detail">Ofrecer también versiones de prueba antes de su publicación. Pueden tener más fallos.</string>
     <string name="project">Proyecto</string>
     <string name="license">Licencia</string>
     <string name="license_value">GPL-3.0 o posterior</string>

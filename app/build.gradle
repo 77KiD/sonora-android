@@ -22,6 +22,8 @@ android {
         // Kept above every version handed out so far: 0.11.1 was 17.
         versionCode 21 + versionSteps
         versionName "${versionText}-personal"
+        // The commits this build was made from, for the app to tell two builds of one version apart (Updates.java).
+        manifestPlaceholders = [build: commits]
     }
     // Only the languages the app is written in: the libraries bring their own words in some ninety more.
     androidResources { localeFilters += ['en', 'zh-rTW', 'zh-rCN', 'ja', 'ko', 'es'] }

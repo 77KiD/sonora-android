@@ -465,6 +465,9 @@
     <string name="update_downloading">アップデートをダウンロード中…</string>
     <string name="update_download_failed">アップデートをダウンロードできませんでした</string>
     <string name="update_install_failed">アップデートをインストールできませんでした</string>
+    <string name="update_whats_new">更新内容</string>
+    <string name="update_preview">プレビュー版</string>
+    <string name="update_preview_detail">リリース前のテスト版も案内します。不具合が多い場合があります。</string>
     <string name="project">プロジェクト</string>
     <string name="license">ライセンス</string>
     <string name="license_value">GPL-3.0 以降</string>

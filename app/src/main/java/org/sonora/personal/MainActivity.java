@@ -2021,6 +2021,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     // ---- Updates ------------------------------------------------------------------------------------
     private boolean updateAsking;
     private boolean updatesAuto(){return view().getBoolean("update_auto",true);}
+    /** Whether versions handed out for testing, before they are released, are offered too. */
+    private boolean updatePreviews(){return view().getBoolean("update_preview",false);}
     /** Looks for a newer Sonora: on opening, once a day at most and only when that is wanted, and whenever asked
      *  from the settings. One the listener put off is not offered again on opening; asking offers it. */
     private void checkUpdate(boolean asked){
@@ -2030,29 +2032,52 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         updateAsking=true;
         io.execute(()->{
             Updates.Release found=null;Exception trouble=null;
-            try{found=Updates.newer(this);}catch(Exception e){trouble=e;android.util.Log.w("Sonora","update check failed: "+e);}
+            try{found=Updates.newer(this,updatePreviews());}catch(Exception e){trouble=e;android.util.Log.w("Sonora","update check failed: "+e);}
             Updates.Release release=found;Exception failed=trouble;
             main.post(()->{
                 updateAsking=false;if(!alive)return;
                 if(failed!=null){if(asked)toast(R.string.update_failed);return;}
                 kept.edit().putLong("checked",System.currentTimeMillis()).apply();
                 if(release==null){android.util.Log.i("Sonora","update check: "+Updates.installed(this)+" is the latest");if(asked)toast(R.string.update_none);return;}
-                android.util.Log.i("Sonora","update check: "+release.version+" is published, this is "+Updates.installed(this));
-                if(!asked&&release.version.equals(kept.getString("later","")))return;
-                dialog().setTitle(R.string.updates).setMessage(getString(R.string.update_available,release.version,Updates.installed(this)))
+                android.util.Log.i("Sonora","update check: "+release.name()+" is published, this is "+Updates.installedName(this,release));
+                String later=kept.getString("later","");
+                if(!asked&&(release.key().equals(later)||release.version.equals(later)))return;
+                // What is new goes under the offer, where the release says.
+                String offer=getString(R.string.update_available,release.name(),Updates.installedName(this,release));
+                if(!release.notes.isEmpty())offer+="\n\n"+getString(R.string.update_whats_new)+"\n"+release.notes;
+                dialog().setTitle(R.string.updates).setMessage(offer)
                     .setPositiveButton(R.string.update_install,(d,which)->installUpdate(release))
-                    .setNegativeButton(R.string.update_later,(d,which)->kept.edit().putString("later",release.version).apply()).show();
+                    .setNegativeButton(R.string.update_later,(d,which)->kept.edit().putString("later",release.key()).apply()).show();
             });
         });
     }
-    /** Downloads the release and hands it to the system's installer, which asks before it installs. */
+    /** Downloads the release, showing how far it has come and a way to stop, and hands it to the system's
+     *  installer, which asks before it installs. */
     private void installUpdate(Updates.Release release){
-        toast(R.string.update_downloading);
+        var cancelled=new java.util.concurrent.atomic.AtomicBoolean();
+        LinearLayout body=vertical();body.setPadding(dp(24),dp(12),dp(24),0);
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setIndeterminate(true);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PRIMARY));bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
+        TextView count=text("",13,MUTED);count.setPadding(0,dp(8),0,0);
+        body.addView(bar,new LinearLayout.LayoutParams(-1,-2));body.addView(count);
+        AlertDialog shown=dialog().setTitle(R.string.update_downloading).setView(body).setCancelable(false)
+            .setNegativeButton(R.string.cancel,(d,which)->cancelled.set(true)).show();
         io.execute(()->{
-            try{Updates.install(this,Updates.download(this,release));}
-            catch(Exception e){android.util.Log.w("Sonora","update not downloaded: "+e);main.post(()->{if(alive)toast(R.string.update_download_failed);});}
+            try{
+                java.io.File apk=Updates.download(this,release,(done,total)->main.post(()->{
+                    if(!alive||!shown.isShowing())return;
+                    if(total>0){bar.setIndeterminate(false);bar.setProgress((int)Math.min(1000,done*1000/total));}
+                    count.setText(total>0?megabytes(done)+" / "+megabytes(total)+" MB":megabytes(done)+" MB");
+                }),cancelled);
+                main.post(()->{if(shown.isShowing())try{shown.dismiss();}catch(Exception ignored){}});
+                Updates.install(this,apk);
+            }catch(Exception e){
+                android.util.Log.w("Sonora","update not downloaded: "+e);
+                main.post(()->{if(shown.isShowing())try{shown.dismiss();}catch(Exception ignored){}if(alive&&!cancelled.get())toast(R.string.update_download_failed);});
+            }
         });
     }
+    private static String megabytes(long bytes){return String.format(Locale.ROOT,"%.1f",bytes/1048576.0);}
     /** The phone's own language, the six Sonora carries, the packs installed, and a way to more. */
     private void languageActions(){
         List<String> names=new ArrayList<>(),tags=new ArrayList<>();
@@ -2894,6 +2919,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingGroup(R.string.updates);
         settingRow("Sonora "+version,getString(R.string.update_check),valueChevron(""),()->checkUpdate(true));
         settingRow(getString(R.string.update_auto),null,toggleSwitch(updatesAuto(),on->view().edit().putBoolean("update_auto",on).apply()),null);
+        settingRow(getString(R.string.update_preview),getString(R.string.update_preview_detail),toggleSwitch(updatePreviews(),on->view().edit().putBoolean("update_preview",on).apply()),null);
         settingGroup(R.string.project);
         settingRow(getString(R.string.license),null,valueLink(getString(R.string.license_value)),()->openUrl(LICENSE_URL));
         // Sonora itself, then this Android port of it, each under its address.
