@@ -141,19 +141,60 @@ def unpack(cache: Path, sysroot: Path):
 pending = []
 
 
-# glibc starts threads with clone3 and goes back to clone when the kernel says clone3 is missing. Android's filter may
-# block clone3, and glibc makes that call with every signal held, so the filter's SIGSYS cannot be answered by
-# preload.c and stops the process instead. The one clone3 call in libc is turned into that "missing" answer here.
-SVC = (0xD4000001).to_bytes(4, "little")             # svc #0
-CLONE3 = (0xD2803668).to_bytes(4, "little")          # mov x8, #435
-ENOSYS = (0x928004A0).to_bytes(4, "little")          # mov x0, #-38
+# Android's seccomp filter answers a system call it does not allow for apps with SIGSYS. preload.c turns that into
+# ENOSYS, but only once its constructor has run and only while the signal is not held. glibc makes four such calls
+# either before that (set_robust_list and rseq while ld.so sets up the first thread) or with every signal held (the
+# same two in every new thread, clone3 in pthread_create), so the process is stopped instead. Each of those calls in
+# ld.so and libc is turned into the ENOSYS answer here; glibc copes with all four being missing: no robust futex
+# list, no rseq, clone in place of clone3, and faccessat in place of faccessat2.
+SVC = 0xD4000001                                      # svc #0
+ENOSYS = (0x928004A0).to_bytes(4, "little")           # mov x0, #-38
+BLOCKED = {99: "set_robust_list", 293: "rseq", 435: "clone3", 439: "faccessat2"}
+NEEDED = {"ld-linux-aarch64.so.1": {99, 293}, "libc.so.6": {99, 293, 435, 439}}
 
 
-def without_clone3(libc: bytes) -> bytes:
-    at = libc.find(CLONE3)
-    if at < 0 or libc.find(CLONE3, at + 4) >= 0 or libc[at + 4:at + 8] != SVC:
-        sys.exit("libc.so.6: the clone3 call is not where it is expected")
-    return libc[:at + 4] + ENOSYS + libc[at + 8:]
+def word(data: bytes, at: int) -> int:
+    return int.from_bytes(data[at:at + 4], "little")
+
+
+def writes_x8(insn: int) -> bool:
+    if insn & 0x0A000000 == 0x08000000:               # loads and stores: only a load can write x8
+        return insn & 0x00400000 != 0 and insn & 0x1F == 8
+    return insn & 0x1F == 8
+
+
+def branches(insn: int) -> bool:
+    return (insn & 0x7C000000 == 0x14000000           # b, bl
+            or insn & 0x7E000000 == 0x34000000        # cbz, cbnz
+            or insn & 0x7E000000 == 0x36000000        # tbz, tbnz
+            or insn & 0xFF000010 == 0x54000000        # b.cond
+            or insn & 0xFE000000 == 0xD6000000)       # br, blr, ret
+
+
+def without_blocked_calls(name: str, data: bytes) -> bytes:
+    out = bytearray(data)
+    found = set()
+    for at in range(0, len(data) - 4, 4):
+        insn = word(data, at)
+        if insn & 0x7FE0001F != 0x52800008:           # movz w8/x8, #imm
+            continue
+        number = (insn >> 5) & 0xFFFF
+        if number not in BLOCKED or insn & 0x00600000:
+            continue
+        for step in range(1, 17):
+            nxt = word(data, at + 4 * step)
+            if nxt == SVC:
+                out[at + 4 * step:at + 4 * step + 4] = ENOSYS
+                found.add(number)
+                break
+            if branches(nxt) or writes_x8(nxt):
+                sys.exit(f"{name}: the {BLOCKED[number]} call at {at:#x} is not shaped as expected")
+        else:
+            sys.exit(f"{name}: no system call follows the {BLOCKED[number]} number at {at:#x}")
+    missing = NEEDED.get(name, set()) - found
+    if missing:
+        sys.exit(f"{name}: {', '.join(BLOCKED[n] for n in sorted(missing))} not found")
+    return bytes(out)
 
 
 def clang(ndk: Path) -> Path:
@@ -205,8 +246,8 @@ def main():
         if not source.exists():
             sys.exit(f"{name} is missing from the packages")
         data = source.read_bytes()
-        if name == "libc.so.6":
-            data = without_clone3(data)
+        if name in NEEDED:
+            data = without_blocked_calls(name, data)
         (out / shipped).write_bytes(data)
     compiler = clang(Path(args.ndk))
     build(compiler, sysroot, ROOT / "native" / "soloist" / "pulse.c", out / "libsoloist_pulse.so", "libpulse.so.0")
