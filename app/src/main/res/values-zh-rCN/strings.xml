@@ -176,6 +176,13 @@
     <string name="spotify_devices_failed">无法获取 Spotify 的设备。此功能需要 Spotify Premium，并请重新登录 Spotify。</string>
     <string name="spotify_device_moved">已将播放移到该设备</string>
     <string name="spotify_device_volume">音量：%1$d%%</string>
+    <string name="soloist_play">电脑上的 Soloist</string>
+    <string name="soloist_asking">正在询问 Spotify…</string>
+    <string name="soloist_unreachable">无法获取 Spotify 的设备</string>
+    <string name="soloist_missing">找不到 Soloist。请在电脑上打开 Sonora 并开启 Soloist。</string>
+    <string name="soloist_started">正在电脑上的 Soloist 播放。</string>
+    <string name="soloist_refused">Spotify 拒绝在 Soloist 开始播放。此功能需要 Spotify Premium。</string>
+    <string name="soloist_failed">无法在电脑上的 Soloist 开始播放。</string>
     <string name="go_album">前往专辑</string>
     <string name="go_artist">前往艺人</string>
     <string name="catalog_none">在服务上和您的音乐库里都找不到相关内容</string>

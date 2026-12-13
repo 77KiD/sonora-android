@@ -26,7 +26,7 @@ Spotify's home recommendations, Spotify lyrics and radio. Songs of playlists you
 
 Desktop Sonora signs in as Spotify's own desktop client, so no app needs to be registered. The phone version tried that once, ran into two problems on the phone, and went back to the current approach:
 
-- **Songs would not play**: signing in to Spotify's access point worked, but Spotify refused the audio key needed to decrypt every song (error code 1). When the desktop app is refused the same way, it plays through Soloist, Spotify's official player, which only runs on computers.
+- **Songs would not play**: signing in to Spotify's access point worked, but Spotify refused the audio key needed to decrypt every song (error code 1). When the desktop app is refused the same way, it plays through Soloist, Spotify's official player, which only runs on computers. What the phone can do instead is have the Soloist that desktop Sonora runs on the computer (listed as "Sonora Soloist") play its Spotify queue, through the Web API with your own Client ID: **Soloist on the computer** in the player's playback device menu, or Soloist at the top of **Spotify Connect devices**. The sound then comes from the computer. It needs Premium and Sonora open on the computer with Soloist on, and is not yet confirmed to wake a Soloist that sits idle: when Spotify refuses, the phone says why and goes on playing.
 - **Sync was often throttled**: calling the Web API as the desktop client got HTTP 429 almost every time. Syncing through spclient, as the desktop app does, worked, but did not solve playback.
 
 Your own Client ID has its own Web API quota, and playback is handled by the official app, so neither problem applies.

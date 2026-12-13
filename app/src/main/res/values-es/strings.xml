@@ -176,6 +176,13 @@
     <string name="spotify_devices_failed">No se pudieron obtener los dispositivos de Spotify. Requiere Spotify Premium y volver a iniciar sesión en Spotify.</string>
     <string name="spotify_device_moved">Reproducción trasladada al dispositivo</string>
     <string name="spotify_device_volume">Volumen: %1$d%%</string>
+    <string name="soloist_play">Soloist en el ordenador</string>
+    <string name="soloist_asking">Preguntando a Spotify…</string>
+    <string name="soloist_unreachable">No se pudieron obtener los dispositivos de Spotify</string>
+    <string name="soloist_missing">No se encontró Soloist. Abre Sonora en el ordenador con Soloist activado.</string>
+    <string name="soloist_started">Reproduciendo en Soloist en el ordenador.</string>
+    <string name="soloist_refused">Spotify se negó a iniciar Soloist. Requiere Spotify Premium.</string>
+    <string name="soloist_failed">No se pudo iniciar Soloist en el ordenador.</string>
     <string name="go_album">Ir al álbum</string>
     <string name="go_artist">Ir al artista</string>
     <string name="catalog_none">No se encontró nada en el servicio ni en tu biblioteca</string>
