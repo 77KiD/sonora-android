@@ -485,7 +485,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         boolean keepable=false;if(!page.equals("downloads"))for(Track t:tracks)if(Offline.can(this,t)){keepable=true;break;}
         if(keepable){Glyph keep=icon("download",R.string.download_all,()->downloadAll(tracks));GradientDrawable around=round(BG,19);around.setStroke(dp(1),BORDER);keep.setBackground(around);
             LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(dp(38),dp(38));kp.leftMargin=dp(10);buttons.addView(keep,kp);}
-        if(extra!=null){buttons.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));buttons.addView(extra,new LinearLayout.LayoutParams(-2,dp(38)));}
+        // What is left of the row is the extra button's, at its end: a long label (the sort order's) is cut short with
+        // an ellipsis there instead of running off the screen.
+        if(extra!=null){
+            if(extra instanceof TextView label){label.setSingleLine(true);label.setEllipsize(TextUtils.TruncateAt.END);}
+            FrameLayout room=new FrameLayout(this);room.setPadding(dp(10),0,0,0);
+            room.addView(extra,new FrameLayout.LayoutParams(-2,dp(38),Gravity.END|Gravity.CENTER_VERTICAL));
+            buttons.addView(room,new LinearLayout.LayoutParams(0,-2,1));
+        }
         if(landscape)info.addView(buttons);else rows.addView(buttons);
     }
     private void playAll(List<Track> tracks,boolean shuffled){
@@ -2624,7 +2631,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
         rows.addView(rule(ROW_BORDER));
     }
-    private TextView valueText(String value){TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);return t;}
+    /** A row's value, beside its name. It is kept to under half the narrow side of the screen and two lines: a long
+     *  one took the whole row, the name beside it wrapped a letter to the line, and the row grew a screen tall. */
+    private TextView valueText(String value){
+        TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);
+        android.util.DisplayMetrics screen=getResources().getDisplayMetrics();
+        t.setMaxWidth(Math.min(screen.widthPixels,screen.heightPixels)*45/100);t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);t.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        return t;
+    }
     TextView valueChevron(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_forward,MUTED,14),null);t.setCompoundDrawablePadding(dp(6));return t;}
     Switch toggleSwitch(boolean on,java.util.function.Consumer<Boolean> change){
         Switch toggle=new Switch(this);toggle.setChecked(on);
