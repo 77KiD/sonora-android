@@ -364,6 +364,16 @@ final class Soloist {
         changed();
     }
 
+    /** Where a Soloist that waits to be signed in takes a sign-in, while it runs. */
+    private static volatile int[] signIn;private static volatile String signInPath="";
+    /** Tries once more to sign Soloist in as the account Sonora uses: after Sonora was signed in to Spotify anew. */
+    static void signInAgain(Context c){int[] at=signIn;if(at!=null&&running()&&state==State.WAITING_LOGIN)SoloistPairing.begin(c,at[0],signInPath);}
+    /** What a Soloist that waits to be signed in tells the listener to do. */
+    static int loginText(Context c){
+        if(SoloistPairing.busy())return R.string.soloist_phone_state_signing;
+        if(SoloistPairing.needsSignIn(c))return R.string.soloist_phone_state_relogin;
+        return R.string.soloist_phone_state_login;
+    }
     private static final Pattern COLOR=Pattern.compile("\u001b\\[[0-9;]*m");
     /** Where Soloist's control API listens on the loopback address, which SoloistRemote speaks; 0 while it does not. */
     private static volatile int apiPort;
@@ -386,13 +396,18 @@ final class Soloist {
                 Matcher api=API.matcher(line);
                 if(api.find())try{apiPort=Integer.parseInt(api.group(1));SoloistRemote.connect(null);}catch(NumberFormatException ignored){}
                 Matcher endpoint=ENDPOINT.matcher(line);
-                if(endpoint.find())try{SoloistDiscovery.start(app,Integer.parseInt(endpoint.group(1)),endpoint.group(2));}catch(RuntimeException e){note("discovery: "+e);}
+                if(endpoint.find())try{
+                    int port=Integer.parseInt(endpoint.group(1));
+                    SoloistDiscovery.start(app,port,endpoint.group(2));
+                    // Sonora signs it in itself where it can, as on a computer; a Spotify app still can.
+                    signIn=new int[]{port};signInPath=endpoint.group(2);SoloistPairing.begin(app,port,endpoint.group(2));
+                }catch(RuntimeException e){note("discovery: "+e);}
                 if(next!=null&&next!=state){state=next;changed();}
             }
         }catch(IOException ignored){}
         int code;try{code=p.waitFor();}catch(InterruptedException e){code=-1;}
         synchronized(LOCK){if(process==p)process=null;}
-        SoloistDiscovery.stop();
+        SoloistDiscovery.stop();signIn=null;
         apiPort=0;SoloistRemote.disconnect();
         // Stopped because Sonora asked is not a failure to show a code for.
         exitCode=asked?Integer.MIN_VALUE:code;asked=false;state=State.STOPPED;note("Soloist stopped with code "+code);

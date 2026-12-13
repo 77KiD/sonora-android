@@ -66,7 +66,7 @@ final class SoloistSettings {
             String text;
             if(downloading.get())text=status.getText().toString();
             else if(!installed)text=a.getString(R.string.soloist_phone_state_missing);
-            else if(running&&state==Soloist.State.WAITING_LOGIN)text=a.getString(R.string.soloist_phone_state_login);
+            else if(running&&state==Soloist.State.WAITING_LOGIN)text=a.getString(Soloist.loginText(a));
             else if(running&&state==Soloist.State.RUNNING)text=a.getString(R.string.soloist_phone_state_running);
             else if(running)text=a.getString(R.string.soloist_phone_state_starting);
             else if(Soloist.expired())text=a.getString(R.string.soloist_phone_state_expired);

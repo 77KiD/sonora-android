@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s siap. Spotify akan menghentikan build ini dalam %2$d hari, jadi unduh lagi sebelum itu.",
   "soloist_phone_state_starting": "Memulai Soloist…",
   "soloist_phone_state_login": "Soloist menunggu untuk masuk: di aplikasi Spotify di ponsel ini, buka daftar perangkat dan pilih “Sonora Phone Soloist”. Ponsel harus terhubung ke Wi-Fi.",
+  "soloist_phone_state_signing": "Soloist sedang masuk dengan akun Spotify yang dipakai Sonora…",
+  "soloist_phone_state_relogin": "Untuk memasukkan Soloist tanpa aplikasi Spotify, keluar dari Spotify di Sonora lalu masuk lagi satu kali: diperlukan satu izin tambahan. Atau pilih “Sonora Phone Soloist” dari daftar perangkat di aplikasi Spotify.",
   "soloist_phone_state_running": "Soloist sedang berjalan. Pilih “Sonora Phone Soloist” di perangkat Spotify untuk memutar melaluinya.",
   "soloist_phone_state_stopped": "Soloist berhenti (kode %1$d). Salin log-nya untuk melihat penyebabnya.",
   "soloist_phone_state_expired": "Build Soloist ini sudah kedaluwarsa. Unduh lagi.",

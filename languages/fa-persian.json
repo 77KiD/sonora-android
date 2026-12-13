@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s آماده است. Spotify این نسخه را تا %2$d روز دیگر متوقف می‌کند، پس پیش از آن دوباره دانلودش کنید.",
   "soloist_phone_state_starting": "در حال شروع Soloist…",
   "soloist_phone_state_login": "Soloist منتظر ورود است: در برنامهٔ Spotify روی این گوشی، فهرست دستگاه‌ها را باز کنید و «Sonora Phone Soloist» را انتخاب کنید. گوشی باید به Wi-Fi وصل باشد.",
+  "soloist_phone_state_signing": "Soloist با حساب Spotify که Sonora استفاده می‌کند وارد می‌شود…",
+  "soloist_phone_state_relogin": "برای ورود Soloist بدون برنامهٔ Spotify، در Sonora یک بار از Spotify خارج شوید و دوباره وارد شوید: یک مجوز دیگر لازم است. یا در فهرست دستگاه‌های برنامهٔ Spotify «Sonora Phone Soloist» را انتخاب کنید.",
   "soloist_phone_state_running": "Soloist در حال اجراست. برای پخش از طریق آن، «Sonora Phone Soloist» را در دستگاه‌های Spotify انتخاب کنید.",
   "soloist_phone_state_stopped": "Soloist متوقف شد (کد %1$d). برای دیدن علت، گزارش آن را کپی کنید.",
   "soloist_phone_state_expired": "این نسخهٔ Soloist منقضی شده است. دوباره دانلودش کنید.",

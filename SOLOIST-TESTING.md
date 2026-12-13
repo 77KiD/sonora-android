@@ -72,6 +72,7 @@ soloist17 是整合測試版：除了 Soloist 分支，還含 App 內更新（PR
 | 省電：登入後不再接收群播 | soloist18 起，只有在 Soloist 等待登入時才讓 Wi-Fi 接收群播（讓 Spotify App 在區域網路找到它）；登入後放開。記錄裡找 `multicast is`。若登入後 Spotify App 的裝置清單裡找不到「Sonora Phone Soloist」，請回報 |
 | Android Auto 不再被 Spotify App 搶走 | soloist20 起：(1) 為一首歌重新啟動 Soloist 時，最多等 15 秒讓它啟動（以前 3 秒就改交給 Spotify App）；(2) 在車上（Android Auto 連線中）不再把歌交給 Spotify App，Soloist 45 秒內沒就緒就讓這首歌失敗；(3) 在車上不做 15 分鐘閒置停止。記錄裡找 `Android Auto is connected`、`Soloist was not ready`、`kept running in the car` |
 | Spotify 不再和其他服務的歌同時播放 | soloist21 起：Spotify 歌曲之後接 YouTube Music 等其他服務的歌（手動點歌或自動下一首）時，Sonora 會暫停 Spotify（Soloist 或 Spotify App）；而且只要 Sonora 在播其他服務的歌，Soloist 的聲音一律靜音。記錄裡找 `leaves Spotify for a` 與 `held silent, Sonora plays another service's song` |
+| 不經 Spotify App 直接登入 Soloist | soloist22 起，Soloist 等待登入時，Sonora 會用自己的 Spotify 帳號直接讓它登入（和電腦版相同的做法），不需要 Spotify App。Sonora 的 Spotify 登入若是舊的，設定畫面會提示先登出再登入一次（多一項 streaming 權限），登入後會自動再試。失敗時仍可從 Spotify App 的裝置清單登入。記錄裡找 `sign-in:` 開頭的行。**尚未實機驗證：Spotify 是否接受以使用者自己的 Client ID 發出這種登入碼** |
 
 ## 未驗證：登入與維護
 

@@ -121,7 +121,7 @@ public final class SoloistService extends Service implements Soloist.Listener {
     private Notification notification(){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,SoloistService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
-        int text=Soloist.state()==Soloist.State.WAITING_LOGIN?R.string.soloist_phone_state_login:R.string.soloist_phone_notification;
+        int text=Soloist.state()==Soloist.State.WAITING_LOGIN?Soloist.loginText(this):R.string.soloist_phone_notification;
         String soon=expiring,body=soon!=null&&Soloist.state()!=Soloist.State.WAITING_LOGIN?soon:getString(text);
         String title=getString(R.string.soloist_phone_notification);
         Notification.Builder made=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_notification)

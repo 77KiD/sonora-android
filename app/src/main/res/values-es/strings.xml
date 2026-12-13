@@ -200,6 +200,8 @@
     <string name="soloist_phone_state_ready">Soloist %1$s está listo. Spotify detendrá esta versión dentro de %2$d días, así que vuelve a descargarla antes.</string>
     <string name="soloist_phone_state_starting">Iniciando Soloist…</string>
     <string name="soloist_phone_state_login">Soloist espera que inicies sesión: en la app de Spotify de este teléfono, abre la lista de dispositivos y elige «Sonora Phone Soloist». El teléfono debe estar conectado a Wi-Fi.</string>
+    <string name="soloist_phone_state_signing">Iniciando sesión en Soloist con la cuenta de Spotify que usa Sonora…</string>
+    <string name="soloist_phone_state_relogin">Para iniciar sesión en Soloist sin la app de Spotify, cierra la sesión de Spotify en Sonora y vuelve a iniciarla una vez: hace falta un permiso más. O elige «Sonora Phone Soloist» en la lista de dispositivos de la app de Spotify.</string>
     <string name="soloist_phone_state_running">Soloist está en ejecución. Elige «Sonora Phone Soloist» en los dispositivos de Spotify para reproducir a través de él.</string>
     <string name="soloist_phone_state_stopped">Soloist se detuvo (código %1$d). Copia su registro para ver el motivo.</string>
     <string name="soloist_phone_state_expired">Esta versión de Soloist ha caducado. Descárgala de nuevo.</string>

@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "Soloist %1$s đã sẵn sàng. Spotify sẽ dừng bản dựng này sau %2$d ngày, vì vậy hãy tải xuống lại trước thời điểm đó.",
   "soloist_phone_state_starting": "Đang khởi động Soloist…",
   "soloist_phone_state_login": "Soloist đang chờ đăng nhập: trong ứng dụng Spotify trên điện thoại này, hãy mở danh sách thiết bị và chọn “Sonora Phone Soloist”. Điện thoại cần kết nối Wi-Fi.",
+  "soloist_phone_state_signing": "Đang đăng nhập Soloist bằng tài khoản Spotify mà Sonora dùng…",
+  "soloist_phone_state_relogin": "Để đăng nhập Soloist mà không cần ứng dụng Spotify, hãy đăng xuất Spotify trong Sonora rồi đăng nhập lại một lần: cần thêm một quyền. Hoặc chọn “Sonora Phone Soloist” trong danh sách thiết bị của ứng dụng Spotify.",
   "soloist_phone_state_running": "Soloist đang chạy. Chọn “Sonora Phone Soloist” trong thiết bị Spotify để phát qua Soloist.",
   "soloist_phone_state_stopped": "Soloist đã dừng (mã %1$d). Hãy sao chép nhật ký để xem lý do.",
   "soloist_phone_state_expired": "Bản dựng Soloist này đã hết hạn. Hãy tải xuống lại.",

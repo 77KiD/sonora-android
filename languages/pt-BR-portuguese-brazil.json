@@ -203,6 +203,8 @@
   "soloist_phone_state_ready": "O Soloist %1$s está pronto. O Spotify vai desativar esta versão em %2$d dias, então baixe-a novamente antes disso.",
   "soloist_phone_state_starting": "Iniciando o Soloist…",
   "soloist_phone_state_login": "O Soloist está aguardando login: no app do Spotify neste celular, abra a lista de dispositivos e escolha \"Sonora Phone Soloist\". O celular precisa estar no Wi-Fi.",
+  "soloist_phone_state_signing": "Entrando no Soloist com a conta do Spotify que o Sonora usa…",
+  "soloist_phone_state_relogin": "Para entrar no Soloist sem o app do Spotify, saia do Spotify no Sonora e entre de novo uma vez: é preciso mais uma permissão. Ou escolha “Sonora Phone Soloist” na lista de dispositivos do app do Spotify.",
   "soloist_phone_state_running": "O Soloist está em execução. Escolha \"Sonora Phone Soloist\" nos dispositivos do Spotify para tocar por ele.",
   "soloist_phone_state_stopped": "O Soloist parou (código %1$d). Copie o log para ver o motivo.",
   "soloist_phone_state_expired": "Esta versão do Soloist expirou. Baixe-a novamente.",

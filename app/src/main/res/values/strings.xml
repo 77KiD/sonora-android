@@ -210,6 +210,8 @@
     <string name="soloist_phone_state_ready">Soloist %1$s is ready. Spotify stops this build in %2$d days, so download it again before then.</string>
     <string name="soloist_phone_state_starting">Starting Soloist…</string>
     <string name="soloist_phone_state_login">Soloist is waiting to be signed in: in the Spotify app on this phone, open the devices list and pick “Sonora Phone Soloist”. The phone needs to be on Wi-Fi.</string>
+    <string name="soloist_phone_state_signing">Soloist is being signed in with the Spotify account Sonora uses…</string>
+    <string name="soloist_phone_state_relogin">To sign Soloist in without the Spotify app, sign out of Spotify in Sonora and sign in again once: it needs one more permission. Or pick “Sonora Phone Soloist” from the devices list in the Spotify app.</string>
     <string name="soloist_phone_state_running">Soloist is running. Pick “Sonora Phone Soloist” under Spotify devices to play through it.</string>
     <string name="soloist_phone_state_stopped">Soloist stopped (code %1$d). Copy its log to see why.</string>
     <string name="soloist_phone_state_expired">This Soloist build has expired. Download it again.</string>
