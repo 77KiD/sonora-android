@@ -64,11 +64,13 @@ public final class SoloistService extends Service implements Soloist.Listener {
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,SoloistService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
         int text=Soloist.state()==Soloist.State.WAITING_LOGIN?R.string.soloist_phone_state_login:R.string.soloist_phone_notification;
         String soon=expiring,body=soon!=null&&Soloist.state()!=Soloist.State.WAITING_LOGIN?soon:getString(text);
-        return new Notification.Builder(this,"soloist").setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.soloist_phone_notification)).setContentText(body)
-            .setStyle(new Notification.BigTextStyle().bigText(body))
-            .setContentIntent(open).setOngoing(true)
-            .addAction(new Notification.Action.Builder(null,getString(R.string.soloist_phone_stop),stop).build()).build();
+        String title=getString(R.string.soloist_phone_notification);
+        Notification.Builder made=new Notification.Builder(this,"soloist").setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title).setContentIntent(open).setOngoing(true)
+            .addAction(new Notification.Action.Builder(null,getString(R.string.soloist_phone_stop),stop).build());
+        // A second line only where it says more than the first: that Soloist waits to be signed in, or is in its last week.
+        if(!body.equals(title))made.setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body));
+        return made.build();
     }
 
     @Override public void changed(){
