@@ -263,10 +263,10 @@ final class Soloist {
             prepare(c);
             SoloistBridge.start(c);
             List<String> command=command(c,"--device-name",DEVICE,"--data-dir",data(c).getAbsolutePath(),
-                "--cache-dir",cache(c).getAbsolutePath(),"--cache-size","500","--initial-volume","100","--api-key",key,"--verbose");
+                "--cache-dir",cache(c).getAbsolutePath(),"--cache-size","500","--initial-volume","100","--ws","127.0.0.1:0","--api-key",key,"--verbose");
             ProcessBuilder builder=new ProcessBuilder(command).redirectErrorStream(true).directory(home(c));
             environment(c,builder.environment());
-            exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;
+            exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;apiPort=0;
             note("starting Soloist");
             Process started=builder.start();process=started;
             Context app=c.getApplicationContext();
@@ -276,6 +276,10 @@ final class Soloist {
     }
 
     private static final Pattern COLOR=Pattern.compile("\u001b\\[[0-9;]*m");
+    /** Where Soloist's control API listens on the loopback address, which SoloistRemote speaks; 0 while it does not. */
+    private static volatile int apiPort;
+    static int apiPort(){return apiPort;}
+    private static final Pattern API=Pattern.compile("websocket server listening on 127\\.0\\.0\\.1:(\\d+)");
     private static final Pattern ENDPOINT=Pattern.compile("Started ZeroConf service on port (\\d+) path (/\\S*)");
     private static void read(Context app,Process p,String key){
         try(BufferedReader r=new BufferedReader(new InputStreamReader(p.getInputStream(),StandardCharsets.UTF_8))){
@@ -290,6 +294,8 @@ final class Soloist {
                 else if(line.contains("logged in as ")||line.contains("Session restored from store"))next=State.RUNNING;
                 if(line.contains("login failed")){keyRefused=true;changed();}
                 // Spotify apps sign Soloist in through this endpoint, once they have found it on the network.
+                Matcher api=API.matcher(line);
+                if(api.find())try{apiPort=Integer.parseInt(api.group(1));}catch(NumberFormatException ignored){}
                 Matcher endpoint=ENDPOINT.matcher(line);
                 if(endpoint.find())try{SoloistDiscovery.start(app,Integer.parseInt(endpoint.group(1)),endpoint.group(2));}catch(RuntimeException e){note("discovery: "+e);}
                 if(next!=null&&next!=state){state=next;changed();}
@@ -298,6 +304,7 @@ final class Soloist {
         int code;try{code=p.waitFor();}catch(InterruptedException e){code=-1;}
         synchronized(LOCK){if(process==p)process=null;}
         SoloistDiscovery.stop();
+        apiPort=0;SoloistRemote.disconnect();
         exitCode=code;state=State.STOPPED;note("Soloist stopped with code "+code);
         changed();
     }

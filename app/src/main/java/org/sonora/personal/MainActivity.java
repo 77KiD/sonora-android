@@ -4379,7 +4379,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private static boolean remoteAsked;
     /** Once a Spotify account is linked, the Spotify app asks the user once to let Sonora control it directly. */
     private void askSpotifyRemote(){
-        if(remoteAsked||SpotifyRemote.authorized(this)||!SpotifyWeb.ready(this))return;
+        // Nothing to ask while this phone's Soloist plays in the Spotify app's place.
+        if(remoteAsked||SoloistRemote.chosen()||SpotifyRemote.authorized(this)||!SpotifyWeb.ready(this))return;
         main.postDelayed(()->{if(alive&&foreground&&!remoteAsked){remoteAsked=true;SpotifyRemote.authorize(this);}},1500);
     }
     // Out of sight, nothing is drawn: the service stops telling the window of every half second, the lyrics stop

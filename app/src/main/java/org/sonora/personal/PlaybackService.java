@@ -731,6 +731,8 @@ public final class PlaybackService extends Service {
     /** The generation whose play Spotify accepted, and when it was asked. */
     private int sent=-1;private long asked;
     private boolean wakeSpotify(int key){
+        // The Spotify app would pass the key on to whatever plays for the account, this phone's Soloist included.
+        if(SoloistRemote.chosen())return false;
         try{getPackageManager().getPackageInfo("com.spotify.music",0);}catch(Exception e){return false;}
         for(int act:new int[]{android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP})
             sendBroadcast(new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage("com.spotify.music").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES).putExtra(Intent.EXTRA_KEY_EVENT,new android.view.KeyEvent(act,key)));
