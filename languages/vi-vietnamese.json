@@ -606,6 +606,8 @@
   "scrobble_api_key": "Khóa API",
   "scrobble_not_connected": "Chưa kết nối",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Làm nổi bật lời bài hát theo từng từ khi có dữ liệu thời gian"
+  "karaoke_lyrics_detail": "Làm nổi bật lời bài hát theo từng từ khi có dữ liệu thời gian",
+  "lyric_catalogues": "Lời bài hát từ dịch vụ khác",
+  "lyric_catalogues_detail": "Tìm lời bài hát trên LRCLIB, lrc.red, Kugou, NetEase và YouTube Music; các dịch vụ này nhờ đó biết bạn đang nghe gì. Khi tắt, lời bài hát chỉ lấy từ tệp của bài hát, máy chủ của bạn hoặc YouTube."
  }
 }

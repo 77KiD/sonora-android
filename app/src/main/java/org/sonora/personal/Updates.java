@@ -143,7 +143,45 @@ final class Updates {
         finally{connection.disconnect();}
         if(!hex(digest.digest()).equalsIgnoreCase(release.sha256)||(release.size>0&&total!=release.size)){apk.delete();throw new IOException("checksum");}
         Log.i("Sonora","update "+release.version+" downloaded, "+total+" bytes, checksum as published");
+        try{signed(context,apk);}catch(IOException e){apk.delete();throw e;}
         return apk;
+    }
+
+    /**
+     * Refuses an APK that is not this app, is older than it, or is signed with another key. The checksum above comes
+     * from the same place as the APK, so whoever could change one could change the other; the signing key is kept
+     * elsewhere. The system's installer makes the same checks: this says so before the listener is asked anything,
+     * and in the log. Where the phone does not let an APK's signers be read, the installer is left to decide.
+     */
+    static void signed(Context context,File apk)throws IOException{
+        android.content.pm.PackageManager packages=context.getPackageManager();
+        int flags=android.os.Build.VERSION.SDK_INT>=28?android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES:android.content.pm.PackageManager.GET_SIGNATURES;
+        android.content.pm.PackageInfo theirs,ours;
+        try{theirs=packages.getPackageArchiveInfo(apk.getPath(),flags);ours=packages.getPackageInfo(context.getPackageName(),flags);}
+        catch(Exception e){Log.w("Sonora","update: the APK could not be read here, the installer decides: "+e);return;}
+        if(theirs==null)throw new IOException("not_an_apk");
+        if(!context.getPackageName().equals(theirs.packageName))throw new IOException("another_app");
+        if(build(theirs)<build(ours))throw new IOException("older_build");
+        java.util.Set<String> mine=signers(ours),its=signers(theirs);
+        if(mine.isEmpty()||its.isEmpty()){Log.w("Sonora","update: the signers could not be read here, the installer decides");return;}
+        if(!mine.equals(its)){Log.w("Sonora","update refused: signed by "+its+", this app by "+mine);throw new IOException("another_key");}
+        Log.i("Sonora","update is signed with this app's key "+mine);
+    }
+    @SuppressWarnings("deprecation")
+    private static long build(android.content.pm.PackageInfo info){return android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}
+    /** The SHA-256 of each certificate an app or an APK is signed with. */
+    @SuppressWarnings("deprecation")
+    private static java.util.Set<String> signers(android.content.pm.PackageInfo info){
+        java.util.Set<String> found=new java.util.TreeSet<>();
+        android.content.pm.Signature[] all=null;
+        if(android.os.Build.VERSION.SDK_INT>=28&&info.signingInfo!=null)all=info.signingInfo.hasMultipleSigners()?info.signingInfo.getApkContentsSigners():info.signingInfo.getSigningCertificateHistory();
+        if(all==null)all=info.signatures;
+        if(all==null)return found;
+        // A key that was rotated lists the earlier ones too: the newest is the one an update has to carry.
+        if(android.os.Build.VERSION.SDK_INT>=28&&info.signingInfo!=null&&!info.signingInfo.hasMultipleSigners()&&all.length>1)all=new android.content.pm.Signature[]{all[all.length-1]};
+        try{for(android.content.pm.Signature one:all)found.add(hex(MessageDigest.getInstance("SHA-256").digest(one.toByteArray())));}
+        catch(Exception e){found.clear();}
+        return found;
     }
 
     /** Hands an APK to the system's installer; what comes of it reaches {@link UpdateReceiver}. Not for the main thread. */

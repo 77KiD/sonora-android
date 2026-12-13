@@ -3215,6 +3215,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.lyric_follow),null,toggleSwitch(view().getBoolean("lyric_follow",true),on->view().edit().putBoolean("lyric_follow",on).apply()),null);
         settingRow(getString(R.string.lyric_tap),null,toggleSwitch(view().getBoolean("lyric_tap",true),on->view().edit().putBoolean("lyric_tap",on).apply()),null);
         settingRow(getString(R.string.karaoke_lyrics),getString(R.string.karaoke_lyrics_detail),toggleSwitch(karaokeOn(),on->{view().edit().putBoolean("karaoke_lyrics",on).apply();lyricsChanged();}),null);
+        settingRow(getString(R.string.lyric_catalogues),getString(R.string.lyric_catalogues_detail),valueChevron(lyricServiceSummary()),this::chooseLyricServices);
         int scale=lyricScale();
         settingRow(getString(R.string.lyric_size),null,stepper(scale+"%",()->setLyricScale(scale-10),()->setLyricScale(scale+10)),null);
         settingRow(getString(R.string.romanized_lyrics),getString(R.string.romanized_lyrics_detail),toggleSwitch(romanizedOn(),on->{view().edit().putBoolean("romanized_lyrics",on).apply();lyricsChanged();main.post(this::showRows);}),null);
@@ -3717,8 +3718,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(MediaServer.own(track.source)&&MediaServer.ready(this,track.source))found=MediaServer.lyrics(this,track);
             // A file on the phone shows the lyrics written inside it before any are looked for elsewhere.
             if(track.source.equals("local"))found=LocalMusic.lyrics(this,track);
-            if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length).put("words",karaokeOn()));}
-            catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
+            // A lyric service that is asked learns the song is played: what it answered is kept, and it is asked
+            // once and not each time the song plays. Only the services the listener left on are asked.
+            if(found==null){
+                java.util.Set<String> on=lyricServices();JSONArray sources=new JSONArray();StringBuilder named=new StringBuilder();
+                for(String service:LYRIC_SERVICES)if(on.contains(service)){sources.put(service);named.append(service).append(' ');}
+                String song=key+(karaokeOn()?"|words":"|lines"),services=named.toString();
+                found=LyricCache.read(this,song,services);
+                if(found!=null)android.util.Log.i("Sonora","lyrics kept on the phone, nobody asked");
+                else try{
+                    found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length).put("words",karaokeOn()).put("sources",sources));
+                    LyricCache.write(this,song,services,found);
+                }catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
+            }
             if(found!=null)found=romanized(found);
             JSONObject result=found;
             android.util.Log.i("Sonora","lyrics read in "+(SystemClock.elapsedRealtime()-asked)+"ms");
@@ -3828,6 +3840,28 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     // ---- The desktop's karaoke: the line being sung fills with light as its words are sung ---------------
     private boolean karaokeOn(){return view().getBoolean("karaoke_lyrics",true);}
+    /** The services a song's lyrics may be looked up with, as the native side names them, and as they are shown. */
+    private static final String[] LYRIC_SERVICES={"lrclib","lrcred","kugou","netease","youtube"},LYRIC_SERVICE_NAMES={"LRCLIB","lrc.red","Kugou 酷狗","NetEase 網易雲","YouTube Music"};
+    /** The lyric services the listener left on: all of them until some are turned off. Each one that is asked
+     *  learns of the song; with none on, lyrics come only from the file itself, the listener's own server, or
+     *  YouTube for a song of its own. */
+    private java.util.Set<String> lyricServices(){
+        java.util.Set<String> kept=view().getStringSet("lyric_services",null);
+        return kept!=null?kept:new java.util.HashSet<>(Arrays.asList(LYRIC_SERVICES));
+    }
+    private String lyricServiceSummary(){
+        java.util.Set<String> on=lyricServices();List<String> names=new ArrayList<>();
+        for(int i=0;i<LYRIC_SERVICES.length;i++)if(on.contains(LYRIC_SERVICES[i]))names.add(LYRIC_SERVICE_NAMES[i]);
+        return names.isEmpty()?getString(R.string.off):TextUtils.join(", ",names);
+    }
+    private void chooseLyricServices(){
+        java.util.Set<String> chosen=lyricServices();boolean[] on=new boolean[LYRIC_SERVICES.length];
+        for(int i=0;i<on.length;i++)on[i]=chosen.contains(LYRIC_SERVICES[i]);
+        dialog().setTitle(R.string.lyric_catalogues).setMultiChoiceItems(LYRIC_SERVICE_NAMES,on,(d,which,checked)->on[which]=checked).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.save,(d,w)->{
+            java.util.Set<String> picked=new java.util.HashSet<>();for(int i=0;i<on.length;i++)if(on[i])picked.add(LYRIC_SERVICES[i]);
+            view().edit().putStringSet("lyric_services",picked).apply();lyricsChanged();if(page.equals("settings"))showRows();
+        }).show();
+    }
     /** For each line whose words are timed: every word's start, its end, and where in the line's text it ends. */
     private long[][] lyricWords;
     /** How many letters of the line being sung are lit (-1 before it is first drawn), and the time they were lit for. */

@@ -604,4 +604,6 @@
     <string name="scrobble_not_connected">No conectado</string>
     <string name="karaoke_lyrics">Karaoke</string>
     <string name="karaoke_lyrics_detail">Resalta la letra palabra por palabra cuando hay sincronización disponible</string>
+    <string name="lyric_catalogues">Letras de otros servicios</string>
+    <string name="lyric_catalogues_detail">Busca las letras en LRCLIB, lrc.red, Kugou, NetEase y YouTube Music, que así saben qué escuchas. Desactivado, las letras solo vienen del archivo de la canción, de tu servidor o de YouTube.</string>
 </resources>

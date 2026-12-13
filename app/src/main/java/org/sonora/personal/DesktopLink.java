@@ -3,13 +3,10 @@ package org.sonora.personal;
 import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +15,9 @@ import java.util.Map;
 
 /**
  * The Sonora on the listener's computer, reached over the local network. It is spoken to in the one-line commands
- * its own command line sends, each on a connection of its own that opens with the code `sonora link` printed there.
+ * its own command line sends, each on a connection of its own. The code `sonora link` printed there is never sent:
+ * each connection opens with the two proving to one another that they hold it, and is sealed from then on, see
+ * {@link LinkChannel}.
  */
 final class DesktopLink {
     static final int PORT=47855;
@@ -77,11 +76,9 @@ final class DesktopLink {
 
     /** Sends one command and gives what it answered: null when it only did it, else the value it reported. */
     static JSONObject ask(String host,String code,Object body)throws IOException{
-        try(Socket socket=new Socket()){
-            socket.connect(new InetSocketAddress(host,PORT),3000);socket.setSoTimeout(20000);socket.setTcpNoDelay(true);
-            String lines="sonora-link 1 "+code+"\n"+new JSONObject().put("v",VERSION).put("body",body)+"\n";
-            socket.getOutputStream().write(lines.getBytes(StandardCharsets.UTF_8));socket.getOutputStream().flush();
-            String line=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8)).readLine();
+        try(Socket socket=new Socket();LinkChannel channel=LinkChannel.open(socket,host,code,20000)){
+            channel.send(new JSONObject().put("v",VERSION).put("body",body).toString());
+            String line=channel.receive();
             if(line==null)throw new Refused("unreachable");
             if(!line.startsWith("{"))throw new Refused(line.trim());
             Object answer=new JSONObject(line).get("body");
@@ -118,15 +115,17 @@ final class DesktopLink {
             String code=code(context),host=host(context);if(code==null||host.isEmpty())return;
             try(Socket socket=new Socket()){
                 synchronized(open){if(open[0]==null)return;open[0]=socket;}
-                socket.connect(new InetSocketAddress(host,PORT),3000);socket.setSoTimeout(30000);
-                socket.getOutputStream().write(("sonora-link 1 "+code+(plainWait?"\nwait\n":"\nwait favorites playing\n")).getBytes(StandardCharsets.UTF_8));socket.getOutputStream().flush();
-                BufferedReader lines=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8));
-                for(String line;(line=lines.readLine())!=null;){
+                LinkChannel channel=LinkChannel.open(socket,host,code,30000);
+                channel.send(plainWait?"wait":"wait favorites playing");
+                for(String line;(line=channel.receive())!=null;){
                     if(line.equals("push"))pushed.run();else if(line.equals("favorites"))liked.run();else if(line.equals("playing"))played.run();
                     // A Sonora from before it told of favorites answers the longer word as a command it cannot read.
                     else if(!line.equals("ping")){if(plainWait||told||!line.startsWith("{"))return;plainWait=true;again=true;break;}
                     if(!told){told=true;tells=!plainWait;reached.run();}
                 }
+            // A computer that holds another code, takes none for now or is a Sonora from before the sealed
+            // connection is not asked over and over: each try would count there as a wrong code.
+            }catch(Refused no){if(!no.why.equals("unreachable")){tells=false;return;}
             }catch(IOException lost){}
             tells=false;
             if(again)continue;
