@@ -1,0 +1,310 @@
+package org.sonora.personal;
+
+import android.content.Context;
+import android.os.Build;
+import android.system.Os;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
+
+/**
+ * Spotify's Soloist player, run on the phone itself. Experimental.
+ *
+ * Soloist is a Linux program built against glibc. The app ships glibc's loader and libraries, a stand-in for
+ * PulseAudio and a preload for the network (scripts/soloist-runtime.py, native/soloist), and downloads Soloist from
+ * Spotify only when the listener asks. Android lets an app run programs only from its own native library folder, so
+ * Soloist is started through glibc's loader from there, which then reads Soloist from the app's files.
+ *
+ * Soloist then shows up as a Spotify Connect device named {@link #DEVICE}: the listener signs it in once by picking it
+ * in the Spotify app, and from then on Sonora starts songs on it through the Web API as it does for the computer's.
+ */
+final class Soloist {
+    static final String DEVICE="Sonora Phone Soloist";
+    static final String DASHBOARD="https://developer.spotify.com/dashboard/soloist";
+    static final String TERMS="https://www.spotify.com/legal/end-user-agreement/";
+    private static final String ARCHIVE="https://soloist-builds.spotifycdn.com/soloist_release_arm64.tar.gz";
+    private static final long ARCHIVE_LIMIT=64L*1024*1024,PROGRAM_LIMIT=128L*1024*1024;
+    /** Spotify stops a Soloist build 90 days after it was built (its exit code 10). */
+    private static final int LIFE_DAYS=90,EXPIRED=10;
+    /** The name glibc looks for, and the name the app ships it under (scripts/soloist-runtime.py keeps the same list). */
+    private static final String[][] LIBRARIES={
+        {"ld-linux-aarch64.so.1","libsoloist_ld.so"},{"libc.so.6","libsoloist_c.so"},{"libm.so.6","libsoloist_m.so"},
+        {"libpthread.so.0","libsoloist_pthread.so"},{"libdl.so.2","libsoloist_dl.so"},{"librt.so.1","libsoloist_rt.so"},
+        {"libatomic.so.1","libsoloist_atomic.so"},{"libgcc_s.so.1","libsoloist_gcc_s.so"},{"libpulse.so.0","libsoloist_pulse.so"}};
+
+    enum State{STOPPED,STARTING,WAITING_LOGIN,RUNNING}
+    interface Listener{void changed();}
+
+    private static final Object LOCK=new Object();
+    private static final ArrayDeque<String> LOG=new ArrayDeque<>();
+    private static final CopyOnWriteArrayList<Listener> LISTENERS=new CopyOnWriteArrayList<>();
+    private static Process process;
+    private static volatile State state=State.STOPPED;
+    private static volatile int exitCode=Integer.MIN_VALUE;
+    private static volatile String version;
+    /** Soloist said the API key did not let it sign in. */
+    private static volatile boolean keyRefused;
+
+    private Soloist(){}
+
+    static File home(Context c){return new File(c.getFilesDir(),"soloist");}
+    private static File program(Context c){return new File(home(c),"soloist");}
+    private static File libraries(Context c){return new File(home(c),"lib");}
+    private static File data(Context c){return new File(home(c),"data");}
+    private static File certificates(Context c){return new File(home(c),"cacert.pem");}
+    private static File cache(Context c){return new File(c.getCacheDir(),"soloist");}
+    private static String nativeDir(Context c){return c.getApplicationInfo().nativeLibraryDir;}
+
+    /** Whether this phone and this build of the app can run Soloist at all. */
+    static boolean supported(Context c){
+        boolean arm64=false;for(String abi:Build.SUPPORTED_64_BIT_ABIS)if(abi.equals("arm64-v8a"))arm64=true;
+        return arm64&&new File(nativeDir(c),"libsoloist_ld.so").isFile()&&new File(nativeDir(c),"libsoloist_pulse.so").isFile();
+    }
+    static boolean installed(Context c){return program(c).isFile();}
+    static State state(){return state;}
+    static int exitCode(){return exitCode;}
+    static boolean expired(){return exitCode==EXPIRED;}
+    static boolean keyRefused(){return keyRefused;}
+    static void listen(Listener l){LISTENERS.addIfAbsent(l);}
+    static void unlisten(Listener l){LISTENERS.remove(l);}
+    private static void changed(){for(Listener l:LISTENERS)l.changed();}
+
+    static String log(){synchronized(LOG){return String.join("\n",LOG);}}
+    static void note(String line){
+        android.util.Log.i("SonoraSoloist",line);
+        synchronized(LOG){LOG.addLast(line);while(LOG.size()>400)LOG.removeFirst();}
+    }
+
+    // ---- API key ---------------------------------------------------------------------------------------------------
+
+    static String key(Context c){try{String k=new SecureStore(c,"soloist").read();return k==null?"":k.trim();}catch(Exception e){return "";}}
+    static void saveKey(Context c,String key)throws Exception{
+        key=key.trim();if(key.isEmpty())new SecureStore(c,"soloist").clear();else new SecureStore(c,"soloist").save(key);
+    }
+
+    // ---- Install ---------------------------------------------------------------------------------------------------
+
+    interface Progress{void at(long done,long total);}
+
+    /** Downloads Spotify's arm64 Linux build and keeps the program out of it. */
+    static void download(Context c,Progress progress,AtomicBoolean cancelled)throws Exception{
+        HttpURLConnection connection=open(ARCHIVE);
+        try{
+            long total=connection.getContentLengthLong();if(total>ARCHIVE_LIMIT)throw new IOException("archive too large");
+            File partial=new File(home(c),"soloist.part");home(c).mkdirs();
+            boolean found=false;
+            try(InputStream raw=new Counting(connection.getInputStream(),total,progress,cancelled);
+                GZIPInputStream archive=new GZIPInputStream(raw,65536)){
+                byte[] header=new byte[512];
+                while(readFully(archive,header)){
+                    if(isZero(header))break;
+                    String name=text(header,0,100),prefix=text(header,345,155);if(!prefix.isEmpty())name=prefix+"/"+name;
+                    long size=Long.parseLong(text(header,124,12).trim().isEmpty()?"0":text(header,124,12).trim(),8);
+                    char type=(char)header[156];
+                    String base=name.substring(name.lastIndexOf('/')+1);
+                    if((type=='0'||type==0)&&base.equals("soloist")){
+                        if(size>PROGRAM_LIMIT)throw new IOException("program too large");
+                        try(OutputStream out=new FileOutputStream(partial)){copy(archive,out,size);}
+                        skip(archive,(512-size%512)%512);found=true;break;
+                    }
+                    skip(archive,size+(512-size%512)%512);
+                }
+            }
+            if(!found){partial.delete();throw new IOException("no soloist in the archive");}
+            stop();
+            if(!partial.renameTo(program(c)))throw new IOException("cannot install");
+            version=null;exitCode=Integer.MIN_VALUE;
+            note("downloaded Soloist, "+program(c).length()+" bytes");
+        }finally{connection.disconnect();}
+        changed();
+    }
+
+    /** Follows redirects only to Spotify's own hosts, as the desktop app does. */
+    private static HttpURLConnection open(String address)throws IOException{
+        for(int hop=0;hop<5;hop++){
+            URL url=new URL(address);String host=url.getHost().toLowerCase(Locale.ROOT);
+            if(!url.getProtocol().equals("https")||!(host.equals("spotifycdn.com")||host.endsWith(".spotifycdn.com")||host.equals("spotify.com")||host.endsWith(".spotify.com")))
+                throw new IOException("unexpected host "+host);
+            HttpURLConnection connection=(HttpURLConnection)url.openConnection();
+            connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(15000);connection.setReadTimeout(60000);
+            int code=connection.getResponseCode();
+            if(code/100==3){String next=connection.getHeaderField("Location");connection.disconnect();if(next==null)throw new IOException("redirect");address=new URL(url,next).toString();continue;}
+            if(code!=200){connection.disconnect();throw new IOException("HTTP "+code);}
+            return connection;
+        }
+        throw new IOException("too many redirects");
+    }
+
+    private static final class Counting extends java.io.FilterInputStream{
+        final long total;final Progress progress;final AtomicBoolean cancelled;long done,shown;
+        Counting(InputStream in,long total,Progress progress,AtomicBoolean cancelled){super(in);this.total=total;this.progress=progress;this.cancelled=cancelled;}
+        @Override public int read()throws IOException{byte[] one=new byte[1];int n=read(one,0,1);return n<0?-1:one[0]&0xff;}
+        @Override public int read(byte[] b,int off,int len)throws IOException{
+            if(cancelled!=null&&cancelled.get())throw new IOException("cancelled");
+            int n=super.read(b,off,len);
+            if(n>0){done+=n;if(done>ARCHIVE_LIMIT)throw new IOException("archive too large");if(progress!=null&&done-shown>=256*1024){shown=done;progress.at(done,total);}}
+            return n;
+        }
+    }
+    private static boolean readFully(InputStream in,byte[] b)throws IOException{int at=0;while(at<b.length){int n=in.read(b,at,b.length-at);if(n<0)return false;at+=n;}return true;}
+    private static boolean isZero(byte[] b){for(byte x:b)if(x!=0)return false;return true;}
+    private static String text(byte[] b,int at,int length){int end=at;while(end<at+length&&b[end]!=0)end++;return new String(b,at,end-at,StandardCharsets.US_ASCII);}
+    private static void copy(InputStream in,OutputStream out,long size)throws IOException{byte[] buffer=new byte[65536];while(size>0){int n=in.read(buffer,0,(int)Math.min(buffer.length,size));if(n<0)throw new IOException("archive ended early");out.write(buffer,0,n);size-=n;}}
+    private static void skip(InputStream in,long size)throws IOException{byte[] buffer=new byte[65536];while(size>0){int n=in.read(buffer,0,(int)Math.min(buffer.length,size));if(n<0)return;size-=n;}}
+
+    // ---- Running ---------------------------------------------------------------------------------------------------
+
+    /** Links the names glibc looks for to the libraries the app ships, and gathers Android's certificates for Soloist. */
+    private static void prepare(Context c)throws Exception{
+        File lib=libraries(c);lib.mkdirs();data(c).mkdirs();cache(c).mkdirs();
+        for(String[] pair:LIBRARIES){
+            File link=new File(lib,pair[0]);String target=new File(nativeDir(c),pair[1]).getAbsolutePath();
+            try{if(Os.readlink(link.getAbsolutePath()).equals(target))continue;}catch(Exception ignored){}
+            link.delete();Os.symlink(target,link.getAbsolutePath());
+        }
+        // Android 14 moved its certificates into the Conscrypt module; older versions keep them in /system.
+        File store=new File("/apex/com.android.conscrypt/cacerts");if(!store.isDirectory())store=new File("/system/etc/security/cacerts");
+        File[] certs=store.listFiles();
+        if(certs!=null&&certs.length>0){
+            File partial=new File(home(c),"cacert.part");
+            try(OutputStream out=new FileOutputStream(partial)){
+                for(File cert:certs){
+                    // Each file is one certificate in PEM, sometimes followed by a readable dump of it.
+                    String pem=new String(java.nio.file.Files.readAllBytes(cert.toPath()),StandardCharsets.US_ASCII);
+                    int from=pem.indexOf("-----BEGIN CERTIFICATE-----"),to=pem.indexOf("-----END CERTIFICATE-----");
+                    if(from>=0&&to>from)out.write((pem.substring(from,to+25)+"\n").getBytes(StandardCharsets.US_ASCII));
+                }
+            }
+            partial.renameTo(certificates(c));
+        }
+    }
+
+    private static List<String> command(Context c,String... arguments){
+        List<String> command=new ArrayList<>();
+        command.add(new File(nativeDir(c),"libsoloist_ld.so").getAbsolutePath());
+        command.add("--library-path");command.add(libraries(c).getAbsolutePath());
+        command.add("--preload");command.add(new File(nativeDir(c),"libsoloist_preload.so").getAbsolutePath());
+        command.add(program(c).getAbsolutePath());
+        for(String a:arguments)command.add(a);
+        return command;
+    }
+
+    private static void environment(Context c,Map<String,String> env){
+        env.clear();
+        env.put("HOME",data(c).getAbsolutePath());
+        env.put("XDG_DATA_HOME",data(c).getAbsolutePath());
+        env.put("XDG_CACHE_HOME",cache(c).getAbsolutePath());
+        env.put("TMPDIR",c.getCacheDir().getAbsolutePath());
+        env.put("SSL_CERT_FILE",certificates(c).getAbsolutePath());
+        env.put("SONORA_SOLOIST_BRIDGE",SoloistBridge.name());
+        // No PipeWire here, so Soloist goes straight to the PulseAudio stand-in.
+        env.put("PIPEWIRE_REMOTE","sonora-none");
+        env.put("LANG","C.UTF-8");
+        // glibc's restartable sequences need a system call Android may not allow; it works without them.
+        env.put("GLIBC_TUNABLES","glibc.pthread.rseq=0");
+        env.put("TZ",java.util.TimeZone.getDefault().getID());
+    }
+
+    /** The installed build's version and the days left before Spotify stops it, or null. Blocks. */
+    static String version(Context c){
+        if(version!=null||!installed(c)||!supported(c))return version;
+        try{
+            prepare(c);
+            ProcessBuilder builder=new ProcessBuilder(command(c,"--version")).redirectErrorStream(true);environment(c,builder.environment());
+            Process p=builder.start();String out;
+            try(BufferedReader r=new BufferedReader(new InputStreamReader(p.getInputStream(),StandardCharsets.UTF_8))){StringBuilder all=new StringBuilder();String line;while((line=r.readLine())!=null)all.append(line).append('\n');out=all.toString().trim();}
+            if(!p.waitFor(20,TimeUnit.SECONDS))p.destroyForcibly();
+            note("--version: "+out);
+            version=out.isEmpty()?null:out;
+        }catch(Exception e){note("--version failed: "+e);}
+        return version;
+    }
+
+    /** Days left of the build `version` names, from its build date, or -1. */
+    static int daysLeft(String version){
+        if(version==null)return -1;
+        Matcher m=Pattern.compile("\\((20\\d{2})(\\d{2})(\\d{2})\\)").matcher(version);if(!m.find())return -1;
+        Calendar built=Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));built.clear();
+        built.set(Integer.parseInt(m.group(1)),Integer.parseInt(m.group(2))-1,Integer.parseInt(m.group(3)));
+        long left=built.getTimeInMillis()+LIFE_DAYS*86400000L-System.currentTimeMillis();
+        return (int)Math.max(0,left/86400000L);
+    }
+    static String shortVersion(String version){
+        if(version==null)return "?";Matcher m=Pattern.compile("soloist (\\S+)").matcher(version);return m.find()?m.group(1):version;
+    }
+
+    /** Starts Soloist as the Connect device {@link #DEVICE}. It waits to be picked in a Spotify app until signed in. */
+    static void start(Context c)throws Exception{
+        synchronized(LOCK){
+            if(process!=null&&process.isAlive())return;
+            if(!supported(c))throw new IOException("unsupported");
+            if(!installed(c))throw new IOException("not downloaded");
+            String key=key(c);if(key.isEmpty())throw new IOException("no API key");
+            prepare(c);
+            SoloistBridge.start(c);
+            List<String> command=command(c,"--device-name",DEVICE,"--data-dir",data(c).getAbsolutePath(),
+                "--cache-dir",cache(c).getAbsolutePath(),"--cache-size","500","--initial-volume","100","--api-key",key,"--verbose");
+            ProcessBuilder builder=new ProcessBuilder(command).redirectErrorStream(true).directory(home(c));
+            environment(c,builder.environment());
+            exitCode=Integer.MIN_VALUE;keyRefused=false;state=State.STARTING;
+            note("starting Soloist");
+            Process started=builder.start();process=started;
+            Thread reader=new Thread(()->read(started,key),"soloist-log");reader.setDaemon(true);reader.start();
+        }
+        changed();
+    }
+
+    private static final Pattern COLOR=Pattern.compile("\u001b\\[[0-9;]*m");
+    private static void read(Process p,String key){
+        try(BufferedReader r=new BufferedReader(new InputStreamReader(p.getInputStream(),StandardCharsets.UTF_8))){
+            String line;
+            while((line=r.readLine())!=null){
+                line=COLOR.matcher(line).replaceAll("").replaceAll("\\[f:\\d+\\s*\\] ","");
+                if(!key.isEmpty())line=line.replace(key,"<key>");
+                note(line);
+                State next=null;
+                // Soloist's own wording, as its 2.0 build logs it.
+                if(line.contains("waiting for login")||line.contains("pairing mode")||line.endsWith("logged out"))next=State.WAITING_LOGIN;
+                else if(line.contains("logged in as ")||line.contains("Session restored from store"))next=State.RUNNING;
+                if(line.contains("login failed")){keyRefused=true;changed();}
+                if(next!=null&&next!=state){state=next;changed();}
+            }
+        }catch(IOException ignored){}
+        int code;try{code=p.waitFor();}catch(InterruptedException e){code=-1;}
+        synchronized(LOCK){if(process==p)process=null;}
+        exitCode=code;state=State.STOPPED;note("Soloist stopped with code "+code);
+        changed();
+    }
+
+    static void stop(){
+        Process p;synchronized(LOCK){p=process;}
+        if(p==null)return;
+        p.destroy();
+        try{if(!p.waitFor(4,TimeUnit.SECONDS))p.destroyForcibly();}catch(InterruptedException e){p.destroyForcibly();}
+    }
+
+    static boolean running(){Process p;synchronized(LOCK){p=process;}return p!=null&&p.isAlive();}
+
+    /** Whether a Spotify Connect device is this phone's Soloist. */
+    static boolean device(org.json.JSONObject device){return device!=null&&device.optString("name").trim().equalsIgnoreCase(DEVICE);}
+}

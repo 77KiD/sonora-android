@@ -1501,12 +1501,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 if(queued&&SpotifyWeb.soloist(devices)==null){TextView missing=new TextView(themed);missing.setText(R.string.soloist_missing);missing.setPadding(dp(6),dp(4),0,dp(6));box.addView(missing);}
                 for(JSONObject device:ordered){
                     String id=device.optString("id");if(id.isEmpty())continue;
-                    boolean active=device.optBoolean("is_active"),soloist=queued&&SpotifyWeb.soloist(device);
+                    boolean phone=Soloist.device(device),active=device.optBoolean("is_active"),soloist=queued&&(SpotifyWeb.soloist(device)||phone);
                     Button row=new Button(themed);row.setAllCaps(false);row.setEnabled(!device.optBoolean("is_restricted"));
                     row.setText(device.optString("name")+" · "+device.optString("type")+(active?" · "+getString(R.string.in_use):""));
                     row.setOnClickListener(v->{
                         if(shown[0]!=null)shown[0].dismiss();
-                        if(soloist){playOnSoloist(id);return;}
+                        if(soloist){playOnSoloist(id,phone?R.string.soloist_phone_playing:R.string.soloist_started);return;}
                         if(active)return;
                         io.execute(()->{boolean moved=false;try{SpotifyWeb.transfer(this,id);moved=true;}catch(Exception e){android.util.Log.w("Sonora","spotify transfer "+why(e));}
                             boolean ok=moved;main.post(()->{if(alive)toast(ok?R.string.spotify_device_moved:R.string.spotify_devices_failed);});});
@@ -2163,8 +2163,70 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             labels.add(R.string.logout);actions.add(()->confirmSignOut(R.string.logout,()->{spotifyRevision++;forgetHome("spotify");if(PlaybackService.current!=null&&PlaybackService.current.source.equals("spotify"))PlaybackService.command(this,"stop");account.logout();if(source.equals("spotify"))source="all";library.synced("spotify",Collections.emptyList());getSharedPreferences("spotify_library",0).edit().clear().apply();loadPlaylists();drawTabs();showRows();}));
         }else if(!account.busy&&account.web()){labels.add(R.string.spotify_web_login);actions.add(this::loginSpotify);}
         if(!account.busy){labels.add(R.string.spotify_client);actions.add(this::spotifyClient);}
+        labels.add(R.string.soloist_phone);actions.add(this::soloistPhone);
         if(labels.isEmpty()){toast(account.status);return;}
         choose(R.string.spotify,labels,actions);
+    }
+    /** Spotify's Soloist player run on this phone (Soloist.java): its API key, its download, and starting it. Experimental. */
+    private void soloistPhone(){
+        if(!Soloist.supported(this)){toast(R.string.soloist_phone_unsupported);return;}
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),0);
+        TextView status=text("",14,TEXT);status.setLineSpacing(0,1.25f);status.setPadding(dp(4),dp(4),dp(4),dp(10));form.addView(status);
+        TextView about=text(getString(R.string.soloist_phone_detail),12,MUTED);about.setLineSpacing(0,1.25f);about.setPadding(dp(4),0,dp(4),dp(8));form.addView(about);
+        EditText key=field(R.string.soloist_phone_key_hint,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        key.setText(Soloist.key(this));form.addView(key);
+        LinearLayout links=new LinearLayout(this);links.setOrientation(LinearLayout.HORIZONTAL);
+        Button getKey=new Button(this);getKey.setAllCaps(false);getKey.setText(R.string.soloist_phone_get_key);getKey.setOnClickListener(v->openUrl(Soloist.DASHBOARD));links.addView(getKey);
+        Button copy=new Button(this);copy.setAllCaps(false);copy.setText(R.string.soloist_phone_copy_log);
+        copy.setOnClickListener(v->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Soloist",Soloist.log()));toast(R.string.soloist_phone_log_copied);});
+        links.addView(copy);form.addView(links);
+        TextView terms=text(getString(R.string.soloist_phone_terms),11,MUTED);terms.setPadding(dp(4),dp(6),dp(4),0);terms.setOnClickListener(v->openUrl(Soloist.TERMS));form.addView(terms);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        android.app.AlertDialog shown=dialog().setTitle(R.string.soloist_phone).setView(scroll).setNegativeButton(R.string.close,null)
+            .setNeutralButton(R.string.soloist_phone_download,null).setPositiveButton(R.string.soloist_phone_start,null).show();
+        Button go=shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE),fetch=shown.getButton(android.app.AlertDialog.BUTTON_NEUTRAL);
+        java.util.concurrent.atomic.AtomicBoolean downloading=new java.util.concurrent.atomic.AtomicBoolean(),cancelled=new java.util.concurrent.atomic.AtomicBoolean();String[] version={null};
+        Runnable show=()->{
+            if(!alive||!shown.isShowing())return;
+            boolean installed=Soloist.installed(this),running=Soloist.running();
+            Soloist.State state=Soloist.state();
+            String text;
+            if(downloading.get())text=status.getText().toString();
+            else if(!installed)text=getString(R.string.soloist_phone_state_missing);
+            else if(running&&state==Soloist.State.WAITING_LOGIN)text=getString(R.string.soloist_phone_state_login);
+            else if(running&&state==Soloist.State.RUNNING)text=getString(R.string.soloist_phone_state_running);
+            else if(running)text=getString(R.string.soloist_phone_state_starting);
+            else if(Soloist.expired())text=getString(R.string.soloist_phone_state_expired);
+            else if(Soloist.keyRefused())text=getString(R.string.soloist_phone_key_refused);
+            else if(Soloist.exitCode()!=Integer.MIN_VALUE)text=getString(R.string.soloist_phone_state_stopped,Soloist.exitCode());
+            else if(version[0]!=null)text=getString(R.string.soloist_phone_state_ready,Soloist.shortVersion(version[0]),Soloist.daysLeft(version[0]));
+            else text=getString(R.string.soloist_phone_state_checking);
+            if(running&&Soloist.keyRefused())text=text+"\n"+getString(R.string.soloist_phone_key_refused);
+            status.setText(text);
+            go.setText(running?R.string.soloist_phone_stop:R.string.soloist_phone_start);go.setEnabled(installed&&!downloading.get());
+            fetch.setText(installed?R.string.soloist_phone_update:R.string.soloist_phone_download);fetch.setEnabled(!downloading.get()&&!running);
+        };
+        Soloist.Listener listener=()->main.post(show);Soloist.listen(listener);
+        shown.setOnDismissListener(d->{Soloist.unlisten(listener);cancelled.set(true);});
+        show.run();
+        if(Soloist.installed(this))io.execute(()->{version[0]=Soloist.version(this);main.post(show);});
+        fetch.setOnClickListener(v->{
+            downloading.set(true);cancelled.set(false);status.setText(getString(R.string.soloist_phone_downloading,""));show.run();
+            io.execute(()->{
+                String failed=null;
+                try{Soloist.download(this,(done,total)->main.post(()->{if(alive&&shown.isShowing())status.setText(getString(R.string.soloist_phone_downloading,total>0?(done*100/total)+"%":String.format(Locale.ROOT,"%.1f MB",done/1048576.0)));}),cancelled);}
+                catch(Exception e){failed=String.valueOf(e.getMessage());Soloist.note("download failed: "+e);}
+                String found=failed==null?Soloist.version(this):null;String problem=failed;
+                main.post(()->{downloading.set(false);version[0]=found;if(problem!=null&&alive)Toast.makeText(this,getString(R.string.soloist_phone_failed,problem),Toast.LENGTH_LONG).show();show.run();});
+            });
+        });
+        go.setOnClickListener(v->{
+            if(Soloist.running()){SoloistService.stop(this);return;}
+            String typed=key.getText().toString().trim();
+            if(typed.isEmpty()){toast(R.string.soloist_phone_need_key);return;}
+            try{Soloist.saveKey(this,typed);}catch(Exception e){Toast.makeText(this,getString(R.string.soloist_phone_failed,String.valueOf(e.getMessage())),Toast.LENGTH_LONG).show();return;}
+            SoloistService.start(this);status.setText(R.string.soloist_phone_state_starting);
+        });
     }
     /** The Client ID of the app the user registered with Spotify, and what that registration has to hold. */
     private void spotifyClient(){
@@ -2562,7 +2624,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Has Soloist, the Spotify player desktop Sonora runs on the computer, play the Spotify song this phone plays,
      *  from where it is here, with the Spotify songs lined up after it, and pauses the phone, which then only steers
      *  it. `device` is Soloist's id when it is known, or null to look it up. The phone plays on if Soloist does not. */
-    private void playOnSoloist(String device){
+    private void playOnSoloist(String device){playOnSoloist(device,R.string.soloist_started);}
+    private void playOnSoloist(String device,int started){
         Track song=PlaybackService.current;String first=SpotifyWeb.uri(song);if(first==null){toast(R.string.desktop_nothing);return;}
         long at=PlaybackService.position;boolean sounding=PlaybackService.playing||PlaybackService.loading;
         List<Track> queue=PlaybackService.queue();int stands=PlaybackService.index();
@@ -2578,7 +2641,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 PlaybackService.yielded=true;
                 SpotifyWeb.play(this,id,uris,0,at);
                 android.util.Log.i("Sonora","soloist plays "+uris.size()+" songs from the phone's queue");
-                later(R.string.soloist_started);
+                later(started);
             }catch(Exception e){
                 int code=SpotifyWeb.status(e);android.util.Log.w("Sonora","soloist play failed: "+(code>0?"HTTP "+code:why(e)));
                 boolean resume=stopped;PlaybackService.yielded=false;

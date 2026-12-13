@@ -31,6 +31,18 @@ Desktop Sonora signs in as Spotify's own desktop client, so no app needs to be r
 
 Your own Client ID has its own Web API quota, and playback is handled by the official app, so neither problem applies.
 
+## Soloist on this phone (experimental)
+
+Soloist is Spotify's player for Linux and does not run on Android by itself. This experimental feature brings what it needs into Sonora: glibc's loader and libraries, a small library in place of PulseAudio that hands the sound to Android, and name lookups and network interfaces asked of Sonora (see `native/soloist`). Soloist itself is not in the app: it is downloaded from Spotify when you ask for it.
+
+1. Get an API key on [the Soloist page of Spotify's developer dashboard](https://developer.spotify.com/dashboard/soloist) (Premium needed).
+2. Settings → Spotify → **Soloist on this phone**: paste the key, tap **Download Soloist**, then **Start**.
+3. The first time it has to be signed in: with the phone on Wi-Fi, pick "Sonora Phone Soloist" in the Spotify app's device list.
+4. From then on, pick "Sonora Phone Soloist" under Sonora's **Spotify Connect devices**, and the phone's Spotify queue plays through the Soloist on this phone.
+
+Spotify lets each Soloist build run for 90 days, so download it again on the same page before then. This has not been tried on a real phone yet: when something goes wrong, tap **Copy log** and attach the log to your report.
+
+
 ## Common issues
 
 - **Spotify refuses the sign-in**: check the Client ID, the Redirect URI, and that your account is under User Management.
