@@ -560,6 +560,8 @@
   "scrobble_api_key": "API-Schlüssel",
   "scrobble_not_connected": "Nicht verbunden",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Den Songtext Wort für Wort hervorheben, wenn Timings vorliegen"
+  "karaoke_lyrics_detail": "Den Songtext Wort für Wort hervorheben, wenn Timings vorliegen",
+  "lyric_catalogues": "Songtexte von anderen Diensten",
+  "lyric_catalogues_detail": "Sucht Songtexte bei LRCLIB, lrc.red, Kugou, NetEase und YouTube Music, die dadurch erfahren, was du hörst. Ausgeschaltet kommen Songtexte nur aus der Datei des Titels, von deinem Server oder von YouTube."
  }
 }

@@ -560,6 +560,8 @@
   "scrobble_api_key": "کلید API",
   "scrobble_not_connected": "متصل نیست",
   "karaoke_lyrics": "کارائوکه",
-  "karaoke_lyrics_detail": "وقتی زمان‌بندی موجود است، متن ترانه کلمه‌به‌کلمه برجسته می‌شود"
+  "karaoke_lyrics_detail": "وقتی زمان‌بندی موجود است، متن ترانه کلمه‌به‌کلمه برجسته می‌شود",
+  "lyric_catalogues": "متن ترانه از سرویس‌های دیگر",
+  "lyric_catalogues_detail": "متن ترانه را در LRCLIB، lrc.red، Kugou، NetEase و YouTube Music جست‌وجو می‌کند؛ این سرویس‌ها به این ترتیب می‌فهمند چه چیزی پخش می‌کنید. در حالت خاموش، متن ترانه فقط از فایل خود آهنگ، سرور شما یا YouTube گرفته می‌شود."
  }
 }

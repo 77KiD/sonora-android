@@ -560,6 +560,8 @@
   "scrobble_api_key": "API-ключ",
   "scrobble_not_connected": "Не подключено",
   "karaoke_lyrics": "Караоке",
-  "karaoke_lyrics_detail": "Подсвечивать текст по словам, когда есть тайминги"
+  "karaoke_lyrics_detail": "Подсвечивать текст по словам, когда есть тайминги",
+  "lyric_catalogues": "Тексты из других сервисов",
+  "lyric_catalogues_detail": "Ищет тексты в LRCLIB, lrc.red, Kugou, NetEase и YouTube Music, которые таким образом узнают, что вы слушаете. Если выключено, тексты берутся только из файла песни, с вашего сервера или из YouTube."
  }
 }

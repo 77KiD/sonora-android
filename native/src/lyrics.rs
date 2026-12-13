@@ -234,6 +234,23 @@ pub async fn read(data: &Value) -> Result<Value> {
     let artist = data["artist"].as_str().unwrap_or_default();
     let seconds = data["duration"].as_f64().filter(|length| *length > 0.0).map(|length| length / 1000.0);
     let video = (data["source"].as_str() == Some("youtube")).then(|| data["id"].as_str()).flatten();
+    // With the lyric catalogues turned off nobody is told of the song but the service it is played from: a
+    // YouTube song is still looked up on YouTube, which serves it anyway, and any other song is not looked up.
+    if !data["outside"].as_bool().unwrap_or(true) {
+        let tube = match video {
+            Some(_) => match tokio::time::timeout(Duration::from_secs(30), youtube(video, title, artist)).await {
+                Ok(Ok(sheet)) => sheet,
+                Ok(Err(error)) => {
+                    log::warn!("lyrics: youtube failed: {error:#}");
+                    None
+                }
+                Err(_) => None,
+            },
+            None => None,
+        };
+        log::info!("lyrics: {title:?} by {artist:?}: catalogues are off, youtube {}", tube.is_some());
+        return Ok(tube.map(Sheet::answer).unwrap_or_else(|| json!({"lines":[],"synced":false})));
+    }
     // Lyrics that light up word by word are looked for wherever they may be, as the desktop puts word-timed
     // sheets first: the three catalogues that time words are asked beside LRCLIB, which times lines.
     let karaoke = data["words"].as_bool().unwrap_or(false);
@@ -304,4 +321,21 @@ pub async fn read(data: &Value) -> Result<Value> {
     };
     log::info!("lyrics: {title:?} by {artist:?} ({seconds:?}s): library {}, youtube {}", library.is_some(), tube.is_some());
     Ok(tube.or(library).map(Sheet::answer).unwrap_or_else(|| json!({"lines":[],"synced":false})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With the catalogues turned off a song that is not YouTube's is looked up nowhere: the answer comes without
+    /// the network being reached, which a test may not wait for.
+    #[test]
+    fn a_song_is_looked_up_nowhere_with_the_catalogues_off() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("runtime");
+        let asked = json!({"source":"spotify","id":"spotify:track:4uLU6hMCjMI75M1A2tKUQC","title":"Song","artist":"Artist","duration":200000,"words":true,"outside":false});
+        let began = std::time::Instant::now();
+        let answer = runtime.block_on(read(&asked)).expect("an answer");
+        assert_eq!(answer, json!({"lines":[],"synced":false}));
+        assert!(began.elapsed() < Duration::from_millis(200), "it asked somebody");
+    }
 }

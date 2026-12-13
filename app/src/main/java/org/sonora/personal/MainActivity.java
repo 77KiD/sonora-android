@@ -3033,6 +3033,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.lyric_follow),null,toggleSwitch(view().getBoolean("lyric_follow",true),on->view().edit().putBoolean("lyric_follow",on).apply()),null);
         settingRow(getString(R.string.lyric_tap),null,toggleSwitch(view().getBoolean("lyric_tap",true),on->view().edit().putBoolean("lyric_tap",on).apply()),null);
         settingRow(getString(R.string.karaoke_lyrics),getString(R.string.karaoke_lyrics_detail),toggleSwitch(karaokeOn(),on->{view().edit().putBoolean("karaoke_lyrics",on).apply();lyricsChanged();}),null);
+        settingRow(getString(R.string.lyric_catalogues),getString(R.string.lyric_catalogues_detail),toggleSwitch(lyricCatalogues(),on->{view().edit().putBoolean("lyric_catalogues",on).apply();lyricsChanged();}),null);
         int scale=lyricScale();
         settingRow(getString(R.string.lyric_size),null,stepper(scale+"%",()->setLyricScale(scale-10),()->setLyricScale(scale+10)),null);
         settingRow(getString(R.string.romanized_lyrics),getString(R.string.romanized_lyrics_detail),toggleSwitch(romanizedOn(),on->{view().edit().putBoolean("romanized_lyrics",on).apply();lyricsChanged();main.post(this::showRows);}),null);
@@ -3535,7 +3536,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(MediaServer.own(track.source)&&MediaServer.ready(this,track.source))found=MediaServer.lyrics(this,track);
             // A file on the phone shows the lyrics written inside it before any are looked for elsewhere.
             if(track.source.equals("local"))found=LocalMusic.lyrics(this,track);
-            if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length).put("words",karaokeOn()));}
+            if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length).put("words",karaokeOn()).put("outside",lyricCatalogues()));}
             catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
             if(found!=null)found=romanized(found);
             JSONObject result=found;
@@ -3646,6 +3647,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     // ---- The desktop's karaoke: the line being sung fills with light as its words are sung ---------------
     private boolean karaokeOn(){return view().getBoolean("karaoke_lyrics",true);}
+    /** Whether a song's lyrics are looked up with the lyric catalogues, which learn of the song that way. Off, only
+     *  the service a song is played from is asked, and the listener's own server or the file itself. */
+    private boolean lyricCatalogues(){return view().getBoolean("lyric_catalogues",true);}
     /** For each line whose words are timed: every word's start, its end, and where in the line's text it ends. */
     private long[][] lyricWords;
     /** How many letters of the line being sung are lit (-1 before it is first drawn), and the time they were lit for. */

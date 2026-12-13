@@ -568,4 +568,6 @@
     <string name="scrobble_not_connected">Not connected</string>
     <string name="karaoke_lyrics">Karaoke</string>
     <string name="karaoke_lyrics_detail">Highlight lyrics word by word when timing is available</string>
+    <string name="lyric_catalogues">Lyrics from other services</string>
+    <string name="lyric_catalogues_detail">Look songs up on LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, which then see what you play. Turned off, lyrics only come from the file itself, your own server or YouTube.</string>
 </resources>
