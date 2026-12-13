@@ -96,8 +96,11 @@ final class Updates {
         }catch(Exception e){Log.i("Sonora","update check: no test version is published ("+e+")");}
         return ahead(release.version,release.build,installed(context),build(context))?release:null;
     }
-    private static Release read(String url,boolean preview)throws Exception{
-        JSONObject found=new JSONObject(new String(fetch(url,64*1024),StandardCharsets.UTF_8));
+    private static Release read(String url,boolean preview)throws Exception{return parse(new String(fetch(url,64*1024),StandardCharsets.UTF_8),preview);}
+    /** The release a published file names. One that names no version, or an APK from anywhere but that repository's
+     *  own releases, or no checksum, is refused: nothing else decides where an update is downloaded from. */
+    static Release parse(String text,boolean preview)throws Exception{
+        JSONObject found=new JSONObject(text);
         Release release=new Release(found.getString("version"),found.getString("apk"),found.getString("sha256"),found.optLong("size"),Math.max(0,found.optInt("build")),notes(found),preview);
         if(!release.version.matches("[0-9]+(\\.[0-9]+){1,3}")||!release.apk.startsWith(DOWNLOADS)||!release.sha256.matches("[0-9a-fA-F]{64}"))throw new IOException("not_a_release");
         return release;

@@ -188,11 +188,21 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 
 Linux 與 macOS 用 `build.sh`，做的事相同：`./build.sh` 是除錯版，`./build.sh --release` 是發行版（金鑰在 `~/.sonora-signing` 或 `SONORA_SIGNING` 指定的資料夾，密碼放在 `SONORA_SIGN_PASS`），`--skip-native` 沿用已建好的原生函式庫，`./build.sh --preview` 則建出 **Sonora Preview**：使用自己的套件名稱（`org.sonora.personal.preview`），可以和正式版並存安裝，不會動到正式版。
 
+### 測試
+
+不需要手機就能驗證的部分，在建置的電腦上測試：
+
+- `./gradlew :app:testDebugUnitTest`（Windows 用 `.\gradlew.bat`）執行 `app/src/test` 裡 App 的測試，例如：哪些發佈檔會被當成更新、版本怎樣才算比較新。
+- 在 `native` 裡執行 `cargo test --locked --lib`，跑原生函式庫自己的測試。
+- `python3 scripts/language-packs.py check` 拿每個語言包和英文字串比對。
+
+這些測試都不會執行 App：一項修改在手機上的實際表現，仍然要在手機上試。
+
 ### 在 GitHub 上建置
 
 `.github/workflows` 裡有一個工作流程，在 GitHub 上建置 App，測試一項修改時不需要在電腦上裝工具：
 
-- **Build pull request**：每個 PR 自動建出 Sonora Preview；也可以在 Actions 分頁手動執行，建置任何分支。APK 在該次執行的 **Artifacts**。每次建置用的是當次產生的除錯金鑰，所以新的測試版不能直接蓋過舊的，要先移除舊的。
+- **Build pull request**：每個 PR 自動建出 Sonora Preview；也可以在 Actions 分頁手動執行，建置任何分支。建置前會先跑上面的測試，測試沒過就不會有 APK。APK 在該次執行的 **Artifacts**。每次建置用的是當次產生的除錯金鑰，所以新的測試版不能直接蓋過舊的，要先移除舊的。
 
 GitHub 不建置發行版，也沒有簽章金鑰：金鑰只在維護者的電腦上，GitHub 上建出的任何東西都蓋不過 Sonora 的安裝。發佈一個版本在那台電腦上分成兩步，工作目錄不能有未提交的修改：
 

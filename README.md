@@ -190,11 +190,21 @@ When only Java or the interface changed, the native library already built can be
 
 On Linux and macOS `build.sh` does the same: `./build.sh` for the debug build, `./build.sh --release` for the release (the key is looked for in `~/.sonora-signing` or `SONORA_SIGNING`, its password in `SONORA_SIGN_PASS`), `--skip-native` to reuse the native library, and `./build.sh --preview` for **Sonora Preview**, a copy under its own package (`org.sonora.personal.preview`) that installs beside the real app without touching it.
 
+### Tests
+
+What needs no phone is tested on the computer that builds:
+
+- `./gradlew :app:testDebugUnitTest` (`.\gradlew.bat` on Windows) runs the app's tests in `app/src/test`: for one, which published files are taken for an update and when a version counts as newer.
+- `cargo test --locked --lib` in `native` runs the native library's own.
+- `python3 scripts/language-packs.py check` sets every language pack against the English strings.
+
+Nothing here runs the app: what a change does on a phone is still tried on one.
+
 ### Building on GitHub
 
 One workflow in `.github/workflows` builds the app on GitHub, so testing a change needs no computer with the tools:
 
-- **Build pull request** builds Sonora Preview for every pull request, and for any branch when run by hand from the Actions tab. The APK is under the run's **Artifacts**. Each build is signed with a debug key made for that run, so a newer test build does not install over an older one: remove the older one first.
+- **Build pull request** builds Sonora Preview for every pull request, and for any branch when run by hand from the Actions tab. It runs the tests above first, and a build whose tests fail gives no APK. The APK is under the run's **Artifacts**. Each build is signed with a debug key made for that run, so a newer test build does not install over an older one: remove the older one first.
 
 GitHub does not build the release and holds no signing key: the key stays on the maintainer's computer, and nothing built on GitHub installs over Sonora. A release takes two steps there, from a tree with nothing uncommitted:
 
