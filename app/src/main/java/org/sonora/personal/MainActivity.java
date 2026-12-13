@@ -1502,13 +1502,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 waiting.dismiss();
                 AlertDialog.Builder builder=dialog();Context themed=builder.getContext();AlertDialog[] shown={null};
                 LinearLayout box=new LinearLayout(themed);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),dp(8),dp(18),0);
-                for(int i=0;i<devices.length();i++){
-                    JSONObject device=devices.optJSONObject(i);String id=device==null?"":device.optString("id");if(id.isEmpty())continue;
-                    boolean active=device.optBoolean("is_active");
+                // Soloist, desktop Sonora's player, comes first, and starts the phone's Spotify queue when the phone has one.
+                List<JSONObject> ordered=new ArrayList<>();for(int i=0;i<devices.length();i++){JSONObject device=devices.optJSONObject(i);if(device!=null)ordered.add(SpotifyWeb.soloist(device)?0:ordered.size(),device);}
+                boolean queued=SpotifyWeb.uri(PlaybackService.current)!=null;
+                if(queued&&SpotifyWeb.soloist(devices)==null){TextView missing=new TextView(themed);missing.setText(R.string.soloist_missing);missing.setPadding(dp(6),dp(4),0,dp(6));box.addView(missing);}
+                for(JSONObject device:ordered){
+                    String id=device.optString("id");if(id.isEmpty())continue;
+                    boolean active=device.optBoolean("is_active"),soloist=queued&&SpotifyWeb.soloist(device);
                     Button row=new Button(themed);row.setAllCaps(false);row.setEnabled(!device.optBoolean("is_restricted"));
                     row.setText(device.optString("name")+" · "+device.optString("type")+(active?" · "+getString(R.string.in_use):""));
                     row.setOnClickListener(v->{
-                        if(shown[0]!=null)shown[0].dismiss();if(active)return;
+                        if(shown[0]!=null)shown[0].dismiss();
+                        if(soloist){playOnSoloist(id);return;}
+                        if(active)return;
                         io.execute(()->{boolean moved=false;try{SpotifyWeb.transfer(this,id);moved=true;}catch(Exception e){android.util.Log.w("Sonora","spotify transfer "+why(e));}
                             boolean ok=moved;main.post(()->{if(alive)toast(ok?R.string.spotify_device_moved:R.string.spotify_devices_failed);});});
                     });
@@ -2457,6 +2463,9 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout computer=deviceRow(R.drawable.up_monitor,getString(R.string.desktop_send),getString(R.string.desktop_asking),false,
             ()->{window.dismiss();if(!computerSounds[0]&&here!=null)sendToDesktop();});
         list.addView(computer);
+        // A Spotify song can also start on Soloist, the Spotify player desktop Sonora runs, through the Web API.
+        LinearLayout soloist=here!=null&&here.source.equals("spotify")&&SpotifyWeb.ready(this)?deviceRow(R.drawable.up_spotify,getString(R.string.soloist_play),getString(R.string.soloist_asking),false,()->{window.dismiss();playOnSoloist(null);}):null;
+        if(soloist!=null)list.addView(soloist);
         list.addView(menuRule());
         if(here!=null&&Casting.can(this,here))list.addView(menuRow(R.drawable.up_external,MUTED,getString(R.string.cast_to),false,()->{window.dismiss();cast(here);}));
         list.addView(menuRow(R.drawable.up_settings,MUTED,getString(R.string.desktop_link),false,()->{window.dismiss();desktopActions();}));
@@ -2474,6 +2483,17 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                 computerSounds[0]=song!=null&&(state.equals("playing")||state.equals("loading"));
                 detail.setText(song==null?getString(R.string.device_idle):song.title+(song.artist.isEmpty()?"":" · "+song.artist)+(computerSounds[0]?"":" · "+getString(R.string.remote_paused)));
                 if(computerSounds[0])chosen(computer);
+            });
+        });
+        // Spotify is asked whether it lists Soloist, and whether it plays there.
+        if(soloist!=null)io.execute(()->{
+            JSONObject found=null;boolean failed=false;try{found=SpotifyWeb.soloist(SpotifyWeb.devices(this));}catch(Exception e){failed=true;android.util.Log.w("Sonora","spotify devices "+why(e));}
+            JSONObject device=found;boolean trouble=failed;
+            main.post(()->{
+                if(!alive||!window.isShowing())return;
+                boolean active=device!=null&&device.optBoolean("is_active");
+                ((TextView)soloist.getTag()).setText(trouble?getString(R.string.soloist_unreachable):device==null?getString(R.string.soloist_missing):getString(active?R.string.in_use:R.string.device_idle));
+                if(active)chosen(soloist);
             });
         });
     }
@@ -2568,6 +2588,37 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             }catch(Exception e){
                 boolean resume=stopped;PlaybackService.yielded=false;
                 main.post(()->{if(!alive)return;if(resume)PlaybackService.command(this,"toggle");toast(desktopTrouble(e));});
+            }
+        });
+    }
+    /** Has Soloist, the Spotify player desktop Sonora runs on the computer, play the Spotify song this phone plays,
+     *  from where it is here, with the Spotify songs lined up after it, and pauses the phone, which then only steers
+     *  it. `device` is Soloist's id when it is known, or null to look it up. The phone plays on if Soloist does not. */
+    private void playOnSoloist(String device){
+        Track song=PlaybackService.current;String first=SpotifyWeb.uri(song);if(first==null){toast(R.string.desktop_nothing);return;}
+        long at=PlaybackService.position;boolean sounding=PlaybackService.playing||PlaybackService.loading;
+        List<Track> queue=PlaybackService.queue();int stands=PlaybackService.index();
+        List<String> uris=new ArrayList<>();uris.add(first);
+        for(int i=stands+1;stands>=0&&i<queue.size()&&uris.size()<SpotifyWeb.PLAY_LIMIT;i++){String uri=SpotifyWeb.uri(queue.get(i));if(uri!=null)uris.add(uri);}
+        // The phone stops first: both are one account's players, and Soloist is to be the one left playing.
+        io.execute(()->{
+            boolean stopped=false;
+            try{
+                String id=device;
+                if(id==null){JSONObject found=SpotifyWeb.soloist(SpotifyWeb.devices(this));if(found==null){later(R.string.soloist_missing);return;}id=found.optString("id");}
+                if(sounding){startService(new Intent(this,PlaybackService.class).setAction("widget_pause"));stopped=true;Thread.sleep(700);}
+                PlaybackService.yielded=true;
+                SpotifyWeb.play(this,id,uris,0,at);
+                android.util.Log.i("Sonora","soloist plays "+uris.size()+" songs from the phone's queue");
+                later(R.string.soloist_started);
+            }catch(Exception e){
+                int code=SpotifyWeb.status(e);android.util.Log.w("Sonora","soloist play failed: "+(code>0?"HTTP "+code:why(e)));
+                boolean resume=stopped;PlaybackService.yielded=false;
+                main.post(()->{
+                    // The phone goes on with the song, Sonora's window open or not.
+                    if(resume)PlaybackService.command(getApplicationContext(),"toggle");
+                    if(alive)toast(code==401||code==403?R.string.soloist_refused:code==404?R.string.soloist_missing:R.string.soloist_failed);
+                });
             }
         });
     }

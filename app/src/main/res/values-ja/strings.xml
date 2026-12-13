@@ -176,6 +176,13 @@
     <string name="spotify_devices_failed">Spotify のデバイスを取得できませんでした。Spotify Premium と、Spotify への再サインインが必要です。</string>
     <string name="spotify_device_moved">再生をそのデバイスに移しました</string>
     <string name="spotify_device_volume">音量: %1$d%%</string>
+    <string name="soloist_play">パソコンの Soloist</string>
+    <string name="soloist_asking">Spotify に問い合わせています…</string>
+    <string name="soloist_unreachable">Spotify のデバイスを取得できませんでした</string>
+    <string name="soloist_missing">Soloist が見つかりません。パソコンで Soloist をオンにして Sonora を開いてください。</string>
+    <string name="soloist_started">パソコンの Soloist で再生しています。</string>
+    <string name="soloist_refused">Spotify が Soloist での再生を拒否しました。Spotify Premium が必要です。</string>
+    <string name="soloist_failed">パソコンの Soloist で再生を開始できませんでした。</string>
     <string name="go_album">アルバムへ移動</string>
     <string name="go_artist">アーティストへ移動</string>
     <string name="catalog_none">サービスにもライブラリにも見つかりませんでした</string>
