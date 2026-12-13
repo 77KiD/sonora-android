@@ -32,6 +32,32 @@ final class SoloistBridge {
     private static final String NAME="org.sonora.soloist."+android.os.Process.myPid();
 
     private SoloistBridge(){}
+
+    /** The streams that play now, how loud the app lets them be over what Soloist asks, and until when they are held silent. */
+    private static final java.util.concurrent.CopyOnWriteArrayList<Sound> SOUNDS=new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static volatile float level=1f;
+    private static volatile long silentUntil;
+    /** Turns Soloist's sound down for another app's short sound, and up again: 1 is as loud as Soloist asks. */
+    static void level(float now){
+        if(now==level)return;
+        level=now;for(Sound s:SOUNDS)s.apply();
+        if(!SOUNDS.isEmpty())Soloist.timed("sound: let through at "+Math.round(now*100)+"%");
+    }
+    /** Holds Soloist's sound silent for at most this long, for a song it plays that Sonora is about to replace. */
+    static void silence(long millis){
+        long until=System.nanoTime()+millis*1_000_000L;silentUntil=until;
+        for(Sound s:SOUNDS)s.apply();
+        Soloist.timed("sound: held silent for up to "+millis+" ms");
+        Thread back=new Thread(()->{
+            try{Thread.sleep(millis+30);}catch(InterruptedException e){return;}
+            if(silentUntil==until){silentUntil=0;for(Sound s:SOUNDS)s.apply();Soloist.timed("sound: no longer held silent, the time is up");}
+        },"soloist-silence");
+        back.setDaemon(true);back.start();
+    }
+    static void sound(){
+        if(silentUntil==0)return;
+        silentUntil=0;for(Sound s:SOUNDS)s.apply();Soloist.timed("sound: no longer held silent");
+    }
     static String name(){return NAME;}
 
     static synchronized void start(Context context)throws IOException{
@@ -102,6 +128,9 @@ final class SoloistBridge {
         volatile int flushes;
         /** How much went into the track, how often Soloist was told the sound ran dry, and what was last said of the volume. */
         long given;int dry,told;boolean silent;
+        /** How loud Soloist asks the stream to be; the app's own level and silence go over it. */
+        volatile float loud=1f;
+        void apply(){try{track.setVolume(System.nanoTime()<silentUntil?0f:loud*level);}catch(Exception ignored){}}
         /** When the track was last set playing: it starts empty, and running dry in that moment is not Soloist's doing. */
         volatile long startedAt;
 
@@ -130,6 +159,7 @@ final class SoloistBridge {
         void run()throws IOException{
             Thread writer=new Thread(this::write,"soloist-sound");writer.setDaemon(true);writer.start();
             Thread reporter=new Thread(this::report,"soloist-played");reporter.setDaemon(true);reporter.start();
+            SOUNDS.add(this);apply();
             DataInputStream data=new DataInputStream(in);
             try{
                 while(true){
@@ -157,7 +187,7 @@ final class SoloistBridge {
                                 notifyAll();break;
                             case 'V':
                                 if(size==4){
-                                    float v=Math.min(1f,(ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getInt()&0xffffffffL)/65536f);track.setVolume(v);
+                                    float v=Math.min(1f,(ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getInt()&0xffffffffL)/65536f);loud=v;apply();
                                     // A volume that goes to nothing or comes back is told each time; steps in between a few times.
                                     boolean none=v<=0f;
                                     if(none!=silent||told<8){told++;silent=none;Soloist.timed("sound: volume "+Math.round(v*100)+"%");}
@@ -169,6 +199,7 @@ final class SoloistBridge {
                 }
             }finally{
                 String end;
+                SOUNDS.remove(this);
                 synchronized(this){end=counts()+", ran dry "+dry+" times";closed=true;queue.clear();notifyAll();}
                 try{track.pause();track.flush();track.stop();}catch(Exception ignored){}
                 track.release();

@@ -91,7 +91,7 @@ final class SoloistRemote{
     static void disconnect(){
         Socket s;
         // Another Soloist may answer where this one did not, and Spotify may list it under another id.
-        synchronized(LOCK){s=socket;socket=null;out=null;active=false;deaf=false;probed=false;device="";waiting.clear();taken=null;refused=null;}
+        synchronized(LOCK){s=socket;socket=null;out=null;active=false;deaf=false;probed=false;device="";waiting.clear();taken=null;refused=null;lined.clear();}
         if(s!=null)try{s.close();}catch(IOException ignored){}
     }
 
@@ -169,7 +169,7 @@ final class SoloistRemote{
             java.util.Iterator<String> keys=more.keys();
             while(keys.hasNext()){String key=keys.next();message.put(key,more.get(key));}
             String text=message.toString();
-            if(!name.equals("get_state"))note("api sent: "+text);
+            if(!name.equals("get_state")&&!name.equals("get_queue"))note("api sent: "+text);
             return frame(null,1,text.getBytes(StandardCharsets.UTF_8));
         }catch(Exception e){return false;}
     }
@@ -207,6 +207,10 @@ final class SoloistRemote{
     private static long volume=100;
     /** Until when a pause still holds against a play that was on its way, and when it was last given again. */
     private static long hushUntil,hushed;
+    /** The songs set in Spotify's own queue for this Soloist, soonest first: they play before anything else does. */
+    private static final java.util.ArrayList<String> lined=new java.util.ArrayList<>();
+    /** The song Spotify's queue holds next for this Soloist, or nothing. One Sonora set and then left is still there. */
+    static String lined(){synchronized(LOCK){return lined.isEmpty()?"":lined.get(0);}}
     /** How long Soloist has to answer a command. */
     private static final long ANSWER=2000;
 
@@ -368,7 +372,8 @@ final class SoloistRemote{
     }
     static void queue(String song,Consumer<Boolean> done){
         if(!mine()){main.post(()->done.accept(false));return;}
-        try{ask("add_to_queue",new JSONObject().put("uri",song),(app,id)->SpotifyWeb.queue(app,id,song),-1,done);}
+        // What the queue then holds is asked for, in case Soloist does not tell of the change by itself.
+        try{ask("add_to_queue",new JSONObject().put("uri",song),(app,id)->SpotifyWeb.queue(app,id,song),-1,ok->{if(ok)main.postDelayed(()->command(new JSONObject(),"get_queue"),700);done.accept(ok);});}
         catch(Exception e){main.post(()->done.accept(false));}
     }
 
@@ -413,6 +418,19 @@ final class SoloistRemote{
             return;
         }
         if(!was&&mine())main.post(SoloistRemote::probe);
+        if(type.equals("queue_changed")){
+            // The songs set by hand, or by Sonora for a song's end, play before the rest; the others follow what plays.
+            java.util.ArrayList<String> now=new java.util.ArrayList<>();
+            JSONArray next=message.optJSONArray("upcoming");
+            for(int i=0;next!=null&&i<next.length();i++){
+                JSONObject entry=next.optJSONObject(i),item=entry==null?null:entry.optJSONObject("item");
+                if(item!=null&&entry.optString("source").equals("queue")&&!item.optString("uri").isEmpty())now.add(item.optString("uri"));
+            }
+            boolean changed;
+            synchronized(LOCK){changed=!now.equals(lined);lined.clear();lined.addAll(now);}
+            if(changed)note("api: Spotify's queue holds "+(now.isEmpty()?"nothing set ahead":now.size()+" set ahead, first "+now.get(0)));
+            return;
+        }
         SpotifyRemote.State state;
         Runnable yes=null;boolean again;
         synchronized(LOCK){

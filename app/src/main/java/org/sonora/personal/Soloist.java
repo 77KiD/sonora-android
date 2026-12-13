@@ -104,8 +104,14 @@ final class Soloist {
     static String log(){synchronized(LOG){return String.join("\n",LOG);}}
     static void note(String line){
         android.util.Log.i("SonoraSoloist",line);
-        synchronized(LOG){LOG.addLast(line);while(LOG.size()>400)LOG.removeFirst();}
+        synchronized(LOG){LOG.addLast(line);while(LOG.size()>600)LOG.removeFirst();}
     }
+    /**
+     * Lines Soloist writes by the dozen for every song, about what it reports to Spotify and how long things took.
+     * None has helped to explain a fault, and they pushed the lines that do out of the log before it was copied.
+     */
+    private static final String[] CHATTER={" timeline_reporter: "," StreamReporter: ","TimeMeasurement for "," ConcurrentCollector ","list_transform::resolvePlaybackRequestForItem","Anchor observer","remove anchor observers"," updateCurrentClipSlice"," Update! reason: periodic"};
+    private static boolean chatter(String line){for(String part:CHATTER)if(line.contains(part))return true;return false;}
 
     // ---- API key ---------------------------------------------------------------------------------------------------
 
@@ -249,6 +255,7 @@ final class Soloist {
             try(BufferedReader r=new BufferedReader(new InputStreamReader(p.getInputStream(),StandardCharsets.UTF_8))){StringBuilder all=new StringBuilder();String line;while((line=r.readLine())!=null)all.append(line).append('\n');out=all.toString().trim();}
             if(!p.waitFor(20,TimeUnit.SECONDS))p.destroyForcibly();
             note("--version: "+out);
+            int left=daysLeft(out);if(left>=0)note("Spotify stops this build in "+left+" days");
             version=out.isEmpty()?null:out;
         }catch(Exception e){note("--version failed: "+e);}
         return version;
@@ -320,7 +327,7 @@ final class Soloist {
             while((line=r.readLine())!=null){
                 line=COLOR.matcher(line).replaceAll("").replaceAll("\\[f:\\d+\\s*\\] ","");
                 if(!key.isEmpty())line=line.replace(key,"<key>");
-                note(line);
+                if(!chatter(line))note(line);
                 State next=null;
                 // Soloist's own wording, as its 2.0 build logs it.
                 if(line.contains("waiting for login")||line.contains("pairing mode")||line.endsWith("logged out"))next=State.WAITING_LOGIN;

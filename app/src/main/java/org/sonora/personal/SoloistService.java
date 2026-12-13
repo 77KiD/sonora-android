@@ -19,6 +19,8 @@ public final class SoloistService extends Service implements Soloist.Listener {
     static final String STOP="org.sonora.personal.SOLOIST_STOP";
     private WifiManager.MulticastLock multicast;
     private WifiManager.WifiLock wifi;
+    /** What the notification says of a build in its last week, or null. */
+    private volatile String expiring;
 
     private static final String PREFS="soloist",WANTED="wanted";
     /** Started by the user, who then wants Soloist to play this phone's Spotify songs until they stop it. */
@@ -46,7 +48,12 @@ public final class SoloistService extends Service implements Soloist.Listener {
         if(multicast==null&&manager!=null){multicast=manager.createMulticastLock("sonora-soloist");multicast.setReferenceCounted(false);multicast.acquire();}
         if(wifi==null&&manager!=null){wifi=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"sonora-soloist");wifi.setReferenceCounted(false);wifi.acquire();}
         new Thread(()->{
-            try{Soloist.start(this);}
+            try{
+                // In its last week the notification says how long the build has left, so it is downloaded again in time.
+                String version=Soloist.version(this);int left=Soloist.daysLeft(version);
+                expiring=left>=0&&left<=7?getString(R.string.soloist_phone_state_ready,Soloist.shortVersion(version),left):null;
+                Soloist.start(this);
+            }
             catch(Exception e){Soloist.note("cannot start: "+e);stopSelf();}
         },"soloist-start").start();
         return START_NOT_STICKY;
@@ -56,9 +63,10 @@ public final class SoloistService extends Service implements Soloist.Listener {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,SoloistService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
         int text=Soloist.state()==Soloist.State.WAITING_LOGIN?R.string.soloist_phone_state_login:R.string.soloist_phone_notification;
+        String soon=expiring,body=soon!=null&&Soloist.state()!=Soloist.State.WAITING_LOGIN?soon:getString(text);
         return new Notification.Builder(this,"soloist").setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.soloist_phone_notification)).setContentText(getString(text))
-            .setStyle(new Notification.BigTextStyle().bigText(getString(text)))
+            .setContentTitle(getString(R.string.soloist_phone_notification)).setContentText(body)
+            .setStyle(new Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setOngoing(true)
             .addAction(new Notification.Action.Builder(null,getString(R.string.soloist_phone_stop),stop).build()).build();
     }
