@@ -190,26 +190,14 @@ Linux 與 macOS 用 `build.sh`，做的事相同：`./build.sh` 是除錯版，`
 
 ### 在 GitHub 上建置
 
-`.github/workflows` 裡有兩個工作流程，在 GitHub 上建置 App，不需要在電腦上裝工具：
+`.github/workflows` 裡有一個工作流程，在 GitHub 上建置 App，測試一項修改時不需要在電腦上裝工具：
 
 - **Build pull request**：每個 PR 自動建出 Sonora Preview；也可以在 Actions 分頁手動執行，建置任何分支。APK 在該次執行的 **Artifacts**。每次建置用的是當次產生的除錯金鑰，所以新的測試版不能直接蓋過舊的，要先移除舊的。
-- **Release**：main 的每個提交、每個 PR 都會執行，也可以手動執行。它建出**未簽章**的發行版 `Sonora-Personal-<版本>-unsigned.apk`，放在 **Artifacts**，並附上 GitHub 的建置證明（attestation）：一份由 GitHub 簽署、說明這個 APK 是哪個提交、哪個工作流程建出來的聲明。
 
-GitHub 上沒有簽章金鑰，金鑰只在維護者的電腦上。發佈一個版本分成三步：
+GitHub 不建置發行版，也沒有簽章金鑰：金鑰只在維護者的電腦上，GitHub 上建出的任何東西都蓋不過 Sonora 的安裝。發佈一個版本在那台電腦上分成兩步，工作目錄不能有未提交的修改：
 
-1. 把要發佈的提交推到 main，等 Release 工作流程跑完。
-2. 在存有金鑰的電腦上，於版本庫資料夾執行 `powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1`。它會下載那個提交的未簽章 APK、核對 GitHub 的建置證明、用金鑰簽章，再確認簽章後的 APK 與未簽章的內容完全相同。
-3. 執行 `python scripts/publish-release.py <sonora-android-languages 的資料夾> --push`。簽章版與未簽章版會一起放進同一個 Release。加上 `--preview` 則發佈成只有開啟「預覽版」的手機才會收到的測試版。
-
-這樣一來，取得這個 GitHub 帳號的人可以改變建置的內容，卻做不出能蓋過 Sonora 安裝的 APK；而任何人都能核對發佈的 APK 是不是 GitHub 從公開原始碼建出來的那一份：
-
-```
-gh attestation verify Sonora-Personal-<版本>-unsigned.apk --repo 77KiD/sonora-android
-python scripts/verify-release.py Sonora-Personal-<版本>-release.apk Sonora-Personal-<版本>-unsigned.apk
-apksigner verify --print-certs Sonora-Personal-<版本>-release.apk
-```
-
-第一行確認未簽章版是這個版本庫的工作流程建的，第二行確認發佈版就是那一份，第三行確認它是用 Sonora 的金鑰簽的。
+1. `powershell -ExecutionPolicy Bypass -File build.ps1 -Release` 建置並簽章，產生 `Sonora-Personal-<版本>-release.apk`。
+2. `python scripts/publish-release.py <sonora-android-languages 的資料夾> --push` 發佈。加上 `--preview` 則發佈成只有開啟「預覽版」的手機才會收到的測試版。
 
 ## 授權
 

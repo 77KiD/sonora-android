@@ -192,26 +192,14 @@ On Linux and macOS `build.sh` does the same: `./build.sh` for the debug build, `
 
 ### Building on GitHub
 
-Two workflows in `.github/workflows` build the app on GitHub, so no computer needs the tools:
+One workflow in `.github/workflows` builds the app on GitHub, so testing a change needs no computer with the tools:
 
 - **Build pull request** builds Sonora Preview for every pull request, and for any branch when run by hand from the Actions tab. The APK is under the run's **Artifacts**. Each build is signed with a debug key made for that run, so a newer test build does not install over an older one: remove the older one first.
-- **Release** runs for every commit on main and every pull request, and by hand. It builds the release **without signing it**, `Sonora-Personal-<version>-unsigned.apk`, kept under **Artifacts** with GitHub's attestation: a statement GitHub signs of which commit and which workflow built that APK.
 
-GitHub holds no signing key; the key stays on the maintainer's computer. A release takes three steps:
+GitHub does not build the release and holds no signing key: the key stays on the maintainer's computer, and nothing built on GitHub installs over Sonora. A release takes two steps there, from a tree with nothing uncommitted:
 
-1. Push the commit to release to main and wait for the Release workflow.
-2. On the computer that holds the key, in the repository's folder, run `powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1`. It downloads that commit's unsigned APK, checks GitHub's attestation, signs it, and checks that the signed APK holds exactly what the unsigned one does.
-3. Run `python scripts/publish-release.py <folder of sonora-android-languages> --push`. The signed and the unsigned APK go into the same release. With `--preview` it is published as a version for testing, offered only to phones with **Preview versions** turned on.
-
-So someone who took this GitHub account could change what is built, but could not make an APK that installs over Sonora; and anyone can check that a published APK is the one GitHub built from the public source:
-
-```
-gh attestation verify Sonora-Personal-<version>-unsigned.apk --repo 77KiD/sonora-android
-python scripts/verify-release.py Sonora-Personal-<version>-release.apk Sonora-Personal-<version>-unsigned.apk
-apksigner verify --print-certs Sonora-Personal-<version>-release.apk
-```
-
-The first shows the unsigned APK was built by this repository's workflow, the second that the release is that same build, the third that it is signed with Sonora's key.
+1. `powershell -ExecutionPolicy Bypass -File build.ps1 -Release` builds and signs `Sonora-Personal-<version>-release.apk`.
+2. `python scripts/publish-release.py <folder of sonora-android-languages> --push` publishes it. With `--preview` it is published as a version for testing, offered only to phones with **Preview versions** turned on.
 
 ## License
 

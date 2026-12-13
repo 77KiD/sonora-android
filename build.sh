@@ -4,7 +4,6 @@
 #   ./build.sh                 the quick debug build, Sonora-Personal-<version>.apk
 #   ./build.sh --preview       a copy that installs beside the real app, Sonora-Preview-<version>.apk
 #   ./build.sh --release       shrunk, optimised and not debuggable, Sonora-Personal-<version>-release.apk
-#   ./build.sh --release --unsigned   the same APK before it is signed, Sonora-Personal-<version>-unsigned.apk
 #   ./build.sh --skip-native   keep the native library already in app/src/main/jniLibs
 #
 # It needs ANDROID_HOME with an NDK in it, a JDK, and Rust with the aarch64-linux-android target.
@@ -13,25 +12,19 @@
 # SONORA_SIGNING (a folder holding sonora-release.jks, old-debug.keystore and lineage.bin, by default
 # ~/.sonora-signing), and the key's password is read from SONORA_SIGN_PASS. Without them a debug or preview
 # build keeps the debug key, and a release stops, since an unsigned APK installs nowhere.
-#
-# --unsigned is what the Release workflow builds: GitHub never holds the key. scripts/sign-release.ps1 signs that
-# APK on the computer that does, and scripts/verify-release.py shows the two hold the same files.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-kind=debug; native=1; unsigned=0; architectures=(arm64-v8a)
+kind=debug; native=1; architectures=(arm64-v8a)
 for arg in "$@"; do
     case "$arg" in
         --release) kind=release ;;
         --preview) kind=preview ;;
         --skip-native) native=0 ;;
-        --unsigned) unsigned=1 ;;
         --x86_64) architectures+=(x86_64) ;;
         *) echo "Unknown option: $arg" >&2; exit 2 ;;
     esac
 done
-
-[ "$unsigned" = 0 ] || [ "$kind" = release ] || { echo '--unsigned goes with --release.' >&2; exit 2; }
 
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [ -n "$sdk" ] && [ -d "$sdk" ] || { echo 'Android SDK not found. Set ANDROID_HOME.' >&2; exit 1; }
@@ -77,13 +70,6 @@ case "$kind" in
     preview) destination="Sonora-Preview-$version.apk" ;;
     *) destination="Sonora-Personal-$version.apk" ;;
 esac
-
-if [ "$unsigned" = 1 ]; then
-    destination="Sonora-Personal-$version-unsigned.apk"
-    cp "$built" "$destination"
-    echo "APK, not signed: $destination"
-    exit 0
-fi
 
 signing="${SONORA_SIGNING:-$HOME/.sonora-signing}"
 if [ -f "$signing/sonora-release.jks" ] && [ -n "${SONORA_SIGN_PASS:-}" ]; then
