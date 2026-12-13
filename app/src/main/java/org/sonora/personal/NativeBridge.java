@@ -13,6 +13,13 @@ final class NativeBridge {
         available=loaded;
     }
     private native void nativeInit();
+    private native void nativeAttach(android.content.Context context);
+    /** Hands the app to the native library once, so the desktop's `music` crate can check certificates against Android's
+     *  trust store. Every entry point that may reach the network calls it before its first native request. */
+    void attach(android.content.Context context){
+        if(!available||context==null)return;
+        try{nativeAttach(context.getApplicationContext());}catch(Throwable e){android.util.Log.w("Sonora","native attach failed",e);}
+    }
     private native String nativeCall(String command,String payload);
     JSONObject call(String command,JSONObject payload) throws Exception {
         if(!available) throw new IllegalStateException("native core unavailable");

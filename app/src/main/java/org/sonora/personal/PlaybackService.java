@@ -249,7 +249,7 @@ public final class PlaybackService extends Service {
     }
     static void seek(long value){if(active!=null)active.main.post(()->active.seekTo(value));}
     @Override public void onCreate(){
-        super.onCreate();active=this;Tuning.apply(this);SpotifyRemote.listen(this::remoteState);
+        super.onCreate();NativeBridge.INSTANCE.attach(this);active=this;Tuning.apply(this);SpotifyRemote.listen(this::remoteState);
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{

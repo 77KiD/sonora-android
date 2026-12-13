@@ -1,6 +1,8 @@
-//! Android bindings for Sonora's YouTube Music library, lyrics and scrobbling. No audio passes through here: the app plays
+//! Android bindings for Sonora's YouTube Music library, lyrics, scrobbling and the desktop app's own `music` and `logic`
+//! crates (src/official.rs). No audio passes through here: the app plays
 //! through Android's own players, and Spotify is reached from Java alone.
 mod lyrics;
+mod official;
 mod romanize;
 mod scrobble;
 mod scrobbling;
@@ -40,6 +42,9 @@ fn dispatch(command: &str, data: Value) -> Result<Value> {
     }
     if command.starts_with("yt_") {
         return runtime().block_on(upstream::read(command, &data)).with_context(||match command{"yt_playlists"=>"sync_stage_playlists","yt_liked"=>"sync_stage_collection","yt_open"=>"sync_stage_session","yt_playlist"=>"sync_stage_playlist_items",_=>"sync_stage_request"});
+    }
+    if command.starts_with("official_") {
+        return runtime().block_on(official::read(command, &data));
     }
     if command.starts_with("scrobble_") {
         return runtime().block_on(scrobbling::read(command, &data));

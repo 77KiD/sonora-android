@@ -62,7 +62,7 @@ These screenshots show the English interface; the [Traditional Chinese README](R
 
 ## Technology
 
-The interface and playback are written in Java. YouTube Music's account, library and search use the original project's Rust library `ytmusic-rs`, built as a native library and called through JNI. Spotify goes through its public Web API, and songs play in the official Spotify app.
+The interface and playback are written in Java. YouTube Music's account, library and search use the original project's Rust library `ytmusic-rs`, built as a native library and called through JNI. Spotify goes through its public Web API, and songs play in the official Spotify app. The native library also carries the desktop app's own `music` and `logic` crates, pinned to one desktop commit in `native/Cargo.toml`, so the port can move onto the desktop's queue, lyrics and matching code one piece at a time.
 
 The version number comes from `app/build.gradle`: it starts at `versionBase`, and the last digit goes up by one every 10 commits.
 
@@ -172,7 +172,7 @@ Each service's sign-in credentials are encrypted with a device-bound Android Key
 
 ## Build
 
-You need Java 17, Android SDK 36, the NDK, Rust stable with the ARM64 Android target (plus x86_64 for the emulator), and libclang (used by QuickJS's Android bindgen; set `LIBCLANG_PATH` to the folder holding `libclang.dll`).
+You need Java 17, Android SDK 36, the NDK, Rust 1.100 with the ARM64 Android target (plus x86_64 for the emulator; `native/rust-toolchain.toml` asks rustup for both), libclang (used by QuickJS's Android bindgen; set `LIBCLANG_PATH` to the folder holding `libclang.dll`), and CMake and Ninja on `PATH` (the desktop's sound crate builds libopus with them).
 
 ```powershell
 .\build.ps1 -Release

@@ -60,7 +60,7 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 ## 技術
 
-畫面與播放以 Java 撰寫。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，編成原生庫經 JNI 呼叫。Spotify 走公開的 Web API，歌曲由官方 Spotify App 播放。
+畫面與播放以 Java 撰寫。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，編成原生庫經 JNI 呼叫。Spotify 走公開的 Web API，歌曲由官方 Spotify App 播放。原生庫也帶著桌面版自己的 `music` 與 `logic` crate（在 `native/Cargo.toml` 釘在桌面版的某個 commit），好讓移植版逐步改用桌面版的播放佇列、歌詞與比對程式碼。
 
 版本號由 `app/build.gradle` 決定：以 `versionBase` 為起點，每 10 次提交末位加一。
 
@@ -170,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 
 ## 建置
 
-需要 Java 17、Android SDK 36、NDK、Rust stable 與 ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄）。
+需要 Java 17、Android SDK 36、NDK、Rust 1.100 與 ARM64 Android target（模擬器另需 x86_64；`native/rust-toolchain.toml` 會讓 rustup 自動安裝），libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄），以及放在 `PATH` 上的 CMake 與 Ninja（桌面版的 sound crate 用它們編譯 libopus）。
 
 ```powershell
 .\build.ps1 -Release

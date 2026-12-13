@@ -3,6 +3,8 @@
 -dontobfuscate
 # The native library finds these by name.
 -keep class org.sonora.personal.NativeBridge { *; }
+# rustls-platform-verifier calls its Kotlin half by name to check certificates against Android's trust store.
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
 # Google's Cast library finds this by the name the manifest gives.
 -keep class org.sonora.personal.CastSetup { *; }
 # Spotify's App Remote reads and writes its messages by reflection.
