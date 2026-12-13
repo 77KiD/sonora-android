@@ -210,6 +210,27 @@ public final class PlaybackService extends Service {
     /** Whether Sonora's window is on screen, and whether the screen is on: with nobody looking, the half-second tick
      *  keeps its time but tells neither the window nor the home screen widget. */
     static volatile boolean watched;private volatile boolean lit=true;
+    // ---- Closing in the background -----------------------------------------------------------------
+    /** As other players do, a song left paused with Sonora out of sight this long closes the player: the
+     *  notification goes, the player and its memory are let go, and Android may end the app. Where the song stood is
+     *  kept, so play in the window, the widget or the car goes on from there. */
+    static final long CLOSE_AFTER=30*60*1000L;
+    /** Since when nothing has played with the window out of sight, on the elapsed clock (which runs on while the
+     *  phone sleeps), or 0. */
+    private long stillSince;
+    /** Whether a car's media service is bound here: the car may want the player while it shows nothing. */
+    private boolean carBound;
+    static boolean closes(boolean still,long since,long now){return still&&since>0&&now-since>=CLOSE_AFTER;}
+    /** Whether the player is idle in a way that may close it: paused, out of sight, with no car, cast or other app's
+     *  interruption still waiting on it. */
+    private boolean idleOutOfSight(){
+        return !playing&&!loading&&!skipping&&!watched&&!carBound&&interruptedAt==0&&!Casting.connected();
+    }
+    /** Closes the player as the notification's own dismissal does. */
+    private void close(String why){
+        android.util.Log.i("Sonora","player closed: "+why);
+        showsNone();stopSelf();
+    }
     private final BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
         lit=Intent.ACTION_SCREEN_ON.equals(i.getAction());if(lit)SonoraWidget.update(PlaybackService.this);}};
     private final BroadcastReceiver unplugged=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pause();}};
@@ -1164,6 +1185,8 @@ public final class PlaybackService extends Service {
             if(watched)sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));
             if(lit)SonoraWidget.update(PlaybackService.this);
         }
+        if(!idleOutOfSight())stillSince=0;else if(stillSince==0)stillSince=tickNow;
+        if(closes(stillSince>0,stillSince,tickNow)){close("paused and out of sight for "+CLOSE_AFTER/60000+" minutes");return;}
         main.postDelayed(this,playing||loading||skipping?500:3000);
     }};
     private long statusAsked,sessionAt;
@@ -1317,5 +1340,20 @@ public final class PlaybackService extends Service {
     /** The session a car steers. The car's own service binds here, which keeps this one alive while it is. */
     MediaSession.Token token(){return session.getSessionToken();}
     private final IBinder held=new Binder();
-    @Override public IBinder onBind(Intent intent){return held;}
+    @Override public IBinder onBind(Intent intent){carBound=true;return held;}
+    @Override public boolean onUnbind(Intent intent){carBound=false;return false;}
+    /** Swiping Sonora away from the recent apps closes a player that is paused, as other players do; one that plays
+     *  goes on. */
+    @Override public void onTaskRemoved(Intent root){
+        super.onTaskRemoved(root);
+        if(!playing&&!loading&&!skipping&&!carBound&&!Casting.connected())close("swiped away while paused");
+    }
+    /** Android asks for memory back: what a paused player can do without is let go. */
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        // The window going out of sight is not a want of memory; the window lets its own pictures go then.
+        if(level<TRIM_MEMORY_RUNNING_LOW||level==TRIM_MEMORY_UI_HIDDEN)return;
+        Artwork.trim();
+        if(!playing&&!loading&&!skipping){dropAhead();park();android.util.Log.i("Sonora","memory let go at trim level "+level);}
+    }
 }

@@ -7,7 +7,7 @@
 - 失敗的項目在「備註」寫下看到什麼；在 Soloist 設定按**複製記錄**，把記錄一起附上。
 - 前一步失敗時，依賴它的後續項目先不用測。
 
-測試版本：**soloist18**（0.13.6，從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）與省電調整。soloist17 不含這兩項。
+測試版本：**soloist19**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整與背景自動關閉。soloist17 不含這些；soloist18 不含背景自動關閉。
 
 相關 PR：#33 App 內更新與 CI、#35 Soloist（測試通過前不合併進 main）、#36 安全性、#38 MainActivity 拆分（已合進 `claude/integration`）。
 
@@ -34,6 +34,10 @@
 | [ ] | 14c | 省電：休眠中的閒置停止 | #35 | 暫停後關螢幕 20 分鐘再開，Soloist 應已停止；再點 Spotify 歌曲，Soloist 會重新啟動並出聲 | | |
 | [ ] | 14d | 省電：登入後不接收群播 | #35 | 記錄裡登入後要有 `multicast is no longer let in`；Spotify App 的裝置清單裡仍看得到「Sonora Phone Soloist」 | | |
 | [ ] | 14e | 整體耗電比較 | — | 同樣播 1 小時（含暫停 20 分鐘），比較 soloist17 與 soloist18 在「設定 → 電池」裡 Sonora 的用量 | | |
+| [ ] | 14f | 背景閒置自動關閉 | — | 暫停後回主畫面（或關螢幕）超過 30 分鐘：播放通知消失、Sonora 可被系統結束。再從 App、小工具或車用畫面按播放，從原本的歌和位置繼續 | | |
+| [ ] | 14g | 不該關閉的情況 | — | 下列情況超過 30 分鐘都不應關閉：Sonora 畫面開著、播放中、連著車機（Android Auto）、投放到 Chromecast、來電打斷後等待恢復 | | |
+| [ ] | 14h | 從最近使用的 App 滑掉 | — | 暫停中滑掉 Sonora：通知立刻消失。播放中滑掉：繼續播放 | | |
+| [ ] | 14i | 記憶體不足時釋放 | — | 暫停後開很多大型 App 或遊戲，再回 Sonora：可正常繼續播放（封面重新載入、YouTube 從原位置重新載入） | | |
 
 ## 二、Soloist 播放
 
