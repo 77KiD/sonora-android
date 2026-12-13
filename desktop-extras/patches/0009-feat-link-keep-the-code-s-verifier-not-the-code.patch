@@ -1,4 +1,4 @@
-From 8f65f5476f2efbcffa555338a0094fa9d2eed864 Mon Sep 17 00:00:00 2001
+From 2ae7d1c804cf17dcc4aee06592da26a3f4dfa473 Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 11:54:39 +0000
 Subject: [PATCH 9/9] feat(link): keep the code's verifier, not the code
@@ -16,11 +16,11 @@ changes in what a phone sends or reads.
  assets/i18n/en-US/settings.ftl             |   4 +-
  assets/i18n/zh-TW/settings.ftl             |   4 +-
  crates/sonora/src/link.rs                  |  65 ++++--
- crates/sonora/src/link/sealed.rs           |  74 ++++--
+ crates/sonora/src/link/sealed.rs           |  83 +++++--
  crates/state/src/phone.rs                  | 252 ++++++++++++++++++---
  crates/views/src/chrome/sessions_button.rs |   4 +-
  crates/views/src/screens/settings/phone.rs |  28 ++-
- 7 files changed, 353 insertions(+), 78 deletions(-)
+ 7 files changed, 362 insertions(+), 78 deletions(-)
 
 diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
 index 21ab44c..d5dad19 100644
@@ -206,7 +206,7 @@ index b5e0160..b906fd1 100644
          }
      }
 diff --git a/crates/sonora/src/link/sealed.rs b/crates/sonora/src/link/sealed.rs
-index 3852870..1a8a719 100644
+index 3852870..e114548 100644
 --- a/crates/sonora/src/link/sealed.rs
 +++ b/crates/sonora/src/link/sealed.rs
 @@ -1,11 +1,12 @@
@@ -290,7 +290,7 @@ index 3852870..1a8a719 100644
          (greeting.answered(phone, &answer).unwrap(), there)
      }
  
-@@ -272,16 +291,37 @@ mod tests {
+@@ -272,16 +291,46 @@ mod tests {
  
      #[test]
      fn a_greeting_that_gives_the_secret_away_is_refused() {
@@ -315,6 +315,15 @@ index 3852870..1a8a719 100644
 +        assert_eq!(kept.len(), WIDTH);
 +        assert_eq!(kept, verifier("ABCD2345").unwrap());
 +        assert_ne!(kept, verifier("ABCD2346").unwrap());
++        // As worked out apart from this code, and what the phone app's tests hold its side to.
++        let print: String = hashed(&[&kept])
++            .iter()
++            .map(|byte| format!("{byte:02x}"))
++            .collect();
++        assert_eq!(
++            print,
++            "7ca96ad4933f4e65e144d07dcc8272818755ada0fccc486545a5323e8ae1b39b"
++        );
 +        assert!(!kept.windows(8).any(|window| window == b"ABCD2345"));
 +        assert!(!STANDARD.encode(&kept).contains("ABCD2345"));
 +    }

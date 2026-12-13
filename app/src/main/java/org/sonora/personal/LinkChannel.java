@@ -60,9 +60,11 @@ final class LinkChannel implements Closeable {
     /** Greets the computer on a socket not yet connected. Throws {@link DesktopLink.Refused} with `locked` when it
      *  takes no codes for now, `version` when it is a Sonora from before this greeting, and `unreachable` when it
      *  does not answer as a Sonora would. A wrong code shows at the first line read. */
-    static LinkChannel open(Socket socket,String host,String code,int patience)throws IOException{
+    static LinkChannel open(Socket socket,String host,String code,int patience)throws IOException{return open(socket,host,DesktopLink.PORT,code,patience);}
+    /** As above, on a port of the caller's choosing: the tests stand a computer of their own on one that is free. */
+    static LinkChannel open(Socket socket,String host,int port,String code,int patience)throws IOException{
         try{
-            socket.connect(new InetSocketAddress(host,DesktopLink.PORT),3000);socket.setSoTimeout(patience);socket.setTcpNoDelay(true);
+            socket.connect(new InetSocketAddress(host,port),3000);socket.setSoTimeout(patience);socket.setTcpNoDelay(true);
             byte[] random=new byte[32];RANDOM.nextBytes(random);
             BigInteger own=new BigInteger(1,random),ours=TWO.modPow(own,GROUP);
             OutputStream out=socket.getOutputStream();
