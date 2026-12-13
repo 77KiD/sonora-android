@@ -55,7 +55,7 @@ public final class AutoService extends MediaBrowserService {
     private boolean bound;
 
     @Override public void onCreate(){
-        super.onCreate();
+        super.onCreate();NativeBridge.INSTANCE.attach(this);
         bound=bindService(new Intent(this,PlaybackService.class),player,BIND_AUTO_CREATE);
         // The library is read while the car is still connecting, so its first page does not wait for that.
         io.execute(()->{try{Library library=new Library(this);library.all();library.history("all");}catch(Exception ignored){}});

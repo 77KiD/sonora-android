@@ -93,6 +93,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        NativeBridge.INSTANCE.attach(this);
         applyPalette();
         inter=getResources().getFont(R.font.inter_regular);interBold=getResources().getFont(R.font.inter_semibold);
         library=new Library(this);warmLibrary();account=SpotifyAccount.get(this);youtube=new YouTubeAccount(this);

@@ -10,6 +10,9 @@ if (-not $SkipNative) {
     $ndk = Get-ChildItem -LiteralPath (Join-Path $sdk 'ndk') -Directory | Sort-Object Name -Descending | Select-Object -First 1
     if (-not $ndk) { throw 'Install Android NDK with SDK Manager first.' }
     $bin = Join-Path $ndk.FullName 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+    # The desktop's `sound` crate, which `music` brings in, builds libopus with CMake and Ninja against this NDK.
+    $env:ANDROID_NDK_HOME = $ndk.FullName
+    foreach ($tool in 'cmake','ninja') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Install $tool and put it on PATH: the native build needs it for libopus." } }
     if (-not $env:LIBCLANG_PATH) {
         $portableClang = Join-Path $PSScriptRoot '.sonora-tools-online/libclang/libclang-18.1.1.data/platlib/clang/native'
         if (Test-Path -LiteralPath (Join-Path $portableClang 'libclang.dll')) { $env:LIBCLANG_PATH = (Resolve-Path -LiteralPath $portableClang).Path }
@@ -26,7 +29,7 @@ if (-not $SkipNative) {
         [Environment]::SetEnvironmentVariable('AR_'+$target.Replace('-','_'),(Join-Path $bin 'llvm-ar.exe'),'Process')
         [Environment]::SetEnvironmentVariable('BINDGEN_EXTRA_CLANG_ARGS_'+$target.Replace('-','_'),"--target=$($target)26 --sysroot=`"$sysroot`" -resource-dir=`"$($clangResources.FullName)`"",'Process')
         Push-Location -LiteralPath 'native'
-        try { & cargo +stable build --release --locked --target $target; if ($LASTEXITCODE -ne 0) { throw "Native build failed: $target" } }
+        try { & cargo build --release --locked --target $target; if ($LASTEXITCODE -ne 0) { throw "Native build failed: $target" } }
         finally { Pop-Location }
         $destination = Join-Path 'app/src/main/jniLibs' $architecture
         New-Item -ItemType Directory -Force -Path $destination | Out-Null

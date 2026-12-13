@@ -1,0 +1,5 @@
+# The desktop crates in Cargo.toml need the Rust release the desktop project builds with (its own rust-toolchain.toml).
+[toolchain]
+channel = "1.100.0"
+targets = ["aarch64-linux-android", "x86_64-linux-android"]
+profile = "minimal"

@@ -1,4 +1,12 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories {
+    google(); mavenCentral()
+    // The Android half of rustls-platform-verifier, which the desktop's `music` crate checks certificates with.
+    // Its project publishes it only here. A checkout of that branch can stand in: -PrustlsMaven=<its android-release-support/maven>.
+    maven {
+        url = providers.gradleProperty('rustlsMaven').orElse('https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/').get()
+        content { includeGroup 'org.rustls' }
+    }
+} }
 rootProject.name = 'SonoraPersonal'
 include ':app'
