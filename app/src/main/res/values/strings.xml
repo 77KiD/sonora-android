@@ -555,6 +555,12 @@
     <string name="desktop_used">Now linked with %1$s.</string>
     <string name="desktop_add">Pair another computer</string>
     <string name="desktop_unpair_named">Unpair %1$s</string>
+    <string name="phone_open">Sonora is open there</string>
+    <string name="phone_other">another phone</string>
+    <string name="phone_handed">Now playing on %1$s.</string>
+    <string name="phone_absent">%1$s no longer has Sonora open.</string>
+    <string name="phone_took">Continuing from %1$s.</string>
+    <string name="phone_cannot_hand">This song cannot be handed to another phone; only Spotify and YouTube Music songs can.</string>
     <string name="desktop_follow_start">Turn playback sync on</string>
     <string name="desktop_follow_stop">Turn playback sync off</string>
     <string name="desktop_playing_there">Playing on %1$s</string>
