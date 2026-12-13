@@ -437,6 +437,7 @@
     <string name="server_sync">Sync the library again</string>
     <string name="server_logout">Disconnect</string>
     <string name="signed_in">Signed in</string>
+    <string name="spotify_soloist_alone">Soloist only</string>
     <string name="sign_in">Sign in</string>
     <string name="sign_out_detail">After signing out, the songs and playlists this service synced to Sonora are removed from the phone.</string>
     <string name="settings_general">General</string>

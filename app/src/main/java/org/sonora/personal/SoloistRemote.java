@@ -167,12 +167,20 @@ final class SoloistRemote{
         else{frame.write(0x80|127);for(int shift=56;shift>=0;shift-=8)frame.write((int)((long)payload.length>>shift));}
         frame.write(mask,0,4);
         for(int i=0;i<payload.length;i++)frame.write(payload[i]^mask[i%4]);
+        // Written from a thread of its own, in the order asked: commands come from the main thread, where Android
+        // lets nothing be written to a socket, and each one failed there before it reached Soloist.
+        OutputStream into;byte[] bytes=frame.toByteArray();
         synchronized(LOCK){
             if(out==null||(to!=null&&socket!=to))return false;
-            try{out.write(frame.toByteArray());out.flush();return true;}
-            catch(IOException e){return false;}
+            into=out;
         }
+        writer.execute(()->{
+            try{synchronized(into){into.write(bytes);into.flush();}}
+            catch(IOException e){note("api: a message could not be written to Soloist: "+e.getClass().getSimpleName());}
+        });
+        return true;
     }
+    private static final java.util.concurrent.ExecutorService writer=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"soloist-api-write");t.setDaemon(true);return t;});
 
     private static void note(String text){Soloist.timed(text);}
 
@@ -183,8 +191,10 @@ final class SoloistRemote{
             while(keys.hasNext()){String key=keys.next();message.put(key,more.get(key));}
             String text=message.toString();
             if(!name.equals("get_state")&&!name.equals("get_queue")){note("api sent: "+text);commandedAt=SystemClock.elapsedRealtime();nudge();}
-            return frame(null,1,text.getBytes(StandardCharsets.UTF_8));
-        }catch(Exception e){return false;}
+            boolean went=frame(null,1,text.getBytes(StandardCharsets.UTF_8));
+            if(!went)note("api: "+name+" could not be written to Soloist");
+            return went;
+        }catch(Exception e){note("api: "+name+" was not sent: "+e);return false;}
     }
 
     /** The first few messages of each kind go into the log, whole: they are how the API's wording is learnt. */
@@ -297,10 +307,13 @@ final class SoloistRemote{
      * so Spotify starts the song on it, which also makes it the active device. A song Soloist holds paused at that
      * place goes on instead of starting again.
      */
+    /** The song last asked for, and whether Soloist was already told to go on with it, see below. */
+    private static String asked="";
+    private static boolean nudged;
     static void play(String song,long at,Consumer<Boolean> done){
         int mine;boolean is,held,skip;
         synchronized(LOCK){
-            mine=++turn;is=active;skip=deaf;taken=null;refused=null;hushUntil=0;
+            mine=++turn;is=active;skip=deaf;taken=null;refused=null;hushUntil=0;asked=song;nudged=false;
             held=is&&paused&&song.equals(uri)&&duration>0&&at>0&&Math.abs(place(System.currentTimeMillis())-at)<2000;
         }
         if(held){
@@ -445,7 +458,7 @@ final class SoloistRemote{
             return;
         }
         SpotifyRemote.State state;
-        Runnable yes=null;boolean again;
+        Runnable yes=null;boolean again,nudge=false;
         synchronized(LOCK){
             boolean any=false;
             long fresh=System.currentTimeMillis();
@@ -482,6 +495,10 @@ final class SoloistRemote{
             }
             // Another device took the account's playback: this one no longer sounds.
             if(was&&!active&&!paused){position=place(now);stamp=now;speed=0;paused=true;any=true;}
+            // A Soloist that is not the account's active device takes the song and holds it paused. Spotify makes it
+            // the active one when Sonora is signed in; signed out, Soloist is told once to go on with the song,
+            // which starts it and makes it the active device by itself.
+            if(taken!=null&&stopped!=null&&stopped&&!nudged&&!asked.isEmpty()&&asked.equals(uri)&&!web()){nudged=true;nudge=true;}
             if(taken!=null&&(type.equals("track_changed")||(stopped!=null&&!stopped))){yes=taken;taken=null;refused=null;}
             // A Soloist that is not the active device tells what the account plays elsewhere, which is not this phone playing.
             state=any&&!uri.isEmpty()&&(active||was)?new SpotifyRemote.State(uri,title,artist,place(now),duration,paused):null;
@@ -490,6 +507,7 @@ final class SoloistRemote{
             if(again)hushed=now;
         }
         if(again){note("api: Soloist plays after a pause was asked for, it is paused again");ask("pause",new JSONObject(),(app,id)->SpotifyWeb.pause(app,id),-1,ok->{});}
+        if(nudge){note("api: Soloist holds the song paused and Sonora is signed out of Spotify, it is told to go on");command(new JSONObject(),"play");}
         if(yes!=null)yes.run();
         if(state!=null)main.post(()->SpotifyRemote.heard(state));
     }

@@ -427,6 +427,7 @@
     <string name="server_sync">ライブラリを再同期</string>
     <string name="server_logout">接続を解除</string>
     <string name="signed_in">ログイン済み</string>
+    <string name="spotify_soloist_alone">Soloist のみ</string>
     <string name="sign_in">ログイン</string>
     <string name="sign_out_detail">ログアウトすると、このサービスから Sonora に同期した曲とプレイリストが端末から削除されます。</string>
     <string name="settings_general">一般</string>

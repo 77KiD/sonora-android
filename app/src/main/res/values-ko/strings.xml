@@ -427,6 +427,7 @@
     <string name="server_sync">라이브러리 다시 동기화</string>
     <string name="server_logout">연결 해제</string>
     <string name="signed_in">로그인됨</string>
+    <string name="spotify_soloist_alone">Soloist 전용</string>
     <string name="sign_in">로그인</string>
     <string name="sign_out_detail">로그아웃하면 이 서비스에서 Sonora로 동기화한 곡과 재생목록이 휴대폰에서 제거됩니다.</string>
     <string name="settings_general">일반</string>
