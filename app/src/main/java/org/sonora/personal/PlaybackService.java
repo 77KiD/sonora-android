@@ -692,17 +692,36 @@ public final class PlaybackService extends Service {
         // the seconds it needs to bring its sign-in back.
         boolean starting=Soloist.running()&&Soloist.state()!=Soloist.State.RUNNING&&Soloist.age()<10000;
         if(!SoloistRemote.chosen()&&SoloistService.wanted(this)&&(starting||Soloist.startable(this))){
-            if(!Soloist.running())try{android.util.Log.i("Sonora","soloist started for a song");SoloistService.again(this);}catch(RuntimeException e){android.util.Log.w("Sonora","soloist not started: "+e);}
+            if(!Soloist.running())try{android.util.Log.i("Sonora","soloist started for a song");SoloistService.again(this);launchedAt=SystemClock.elapsedRealtime();}catch(RuntimeException e){android.util.Log.w("Sonora","soloist not started: "+e);}
             awaitSoloist(id,title,token,at,SystemClock.elapsedRealtime());return;
         }
         askSpotify(id,title,token,at);
     }
+    /** When Sonora last asked for Soloist to be started for a song, on the elapsed clock. */
+    private long launchedAt;
+    /**
+     * How long a song waits for this phone's Soloist before the Spotify app is asked instead. A Soloist started
+     * for the song first reads its own version, which after Android ended the app takes some seconds, before it
+     * runs at all; it is given that time. In the car the Spotify app is not asked at all: it would take Android
+     * Auto's screen and sound over from Sonora. The song fails there instead, and the next one tries again.
+     */
+    static boolean soloistOver(long waited,boolean running,boolean launched,boolean signingInLong,boolean inCar){
+        long limit=inCar?45000:20000;
+        return waited>limit||(!running&&waited>(launched?15000:3000))||(!inCar&&running&&signingInLong);
+    }
     private void awaitSoloist(String id,String title,int token,long at,long since){
         if(token!=generation)return;
         long waited=SystemClock.elapsedRealtime()-since;
-        boolean over=waited>20000||(!Soloist.running()&&waited>3000)||(Soloist.running()&&Soloist.state()==Soloist.State.WAITING_LOGIN&&Soloist.age()>10000);
+        boolean inCar=AutoService.inCar(this);
+        boolean over=soloistOver(waited,Soloist.running(),launchedAt>=since,Soloist.running()&&Soloist.state()==Soloist.State.WAITING_LOGIN&&Soloist.age()>10000,inCar);
+        if(!SoloistRemote.chosen()&&over&&inCar){
+            Soloist.timed("player: Soloist was not ready after "+waited+" ms; in the car the Spotify app is not asked, as it would take the car over");
+            android.util.Log.i("Sonora","soloist not ready in the car, the song fails");
+            fail("spotify_remote_unavailable");return;
+        }
         if(SoloistRemote.chosen()||over){
             android.util.Log.i("Sonora",SoloistRemote.chosen()?"soloist ready after "+waited+"ms":"soloist not ready, the Spotify app is asked");
+            if(!SoloistRemote.chosen())Soloist.timed("player: Soloist was not ready after "+waited+" ms, the Spotify app is asked");
             asked=SystemClock.elapsedRealtime();askSpotify(id,title,token,at);return;
         }
         main.postDelayed(()->awaitSoloist(id,title,token,at,since),300);
