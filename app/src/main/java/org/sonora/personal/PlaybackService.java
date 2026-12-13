@@ -1067,7 +1067,10 @@ public final class PlaybackService extends Service {
         publish(0);
     }
     private void fail(String reason){android.util.Log.w("Sonora","fail "+reason);
-        SyncDiagnostics.record(this,"playback",current==null?"none":current.source,reason,-1,"play");
+        // A Spotify song's failure says where this phone's Soloist stood, since that decides who was asked to play it.
+        String detail=current!=null&&current.source.equals("spotify")&&Soloist.installed(this)
+            ?reason+";soloist="+Soloist.state()+",running="+Soloist.running()+",api="+(Soloist.apiPort()>0)+",connected="+SoloistRemote.ready()+",wanted="+SoloistService.wanted(this):reason;
+        SyncDiagnostics.record(this,"playback",current==null?"none":current.source,detail,-1,"play");
         generation++;playing=false;loading=false;dropAhead();releaseMedia();releaseWake();audio.abandonAudioFocusRequest(focus);
         video("close");
         // A Soloist the user runs here but has not signed in is why its song did not play.

@@ -26,8 +26,9 @@ public final class SoloistService extends Service implements Soloist.Listener {
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(WANTED,true).apply();
         again(context);
     }
-    /** Whether the user's last word was to run Soloist: one that stopped by itself, or with an update, is started again for a song. */
-    static boolean wanted(Context context){return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(WANTED,false);}
+    /** Whether Soloist may be started again for a song after it stopped by itself, or with an update: yes for one that
+     *  is set up, until the user stops it. */
+    static boolean wanted(Context context){return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(WANTED,true);}
     static void again(Context context){context.startForegroundService(new Intent(context,SoloistService.class));}
     static void stop(Context context){context.startService(new Intent(context,SoloistService.class).setAction(STOP));}
 
