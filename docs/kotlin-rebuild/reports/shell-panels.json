@@ -1,0 +1,47 @@
+{
+ "key": "shell-panels",
+ "files_written": [
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/app/Sidebar.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/app/MiniPlayer.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/app/PlayerBar.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/app/QueuePanel.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/app/VideoPanel.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "e96c36ac68c24b7c6ffa40bc9f143f336c0d79f4",
+ "spec_differences": [
+  "The card brief puts the preview mark with the title. The Java (updatePlayer, line 1687) puts R.string.preview_playing + \" · \" at the start of the ARTIST line; built as the Java: [preview · ][artist · ](Playing on <computer> | source label). The artist test is Java's trim (trim { it <= ' ' }).",
+  "Java: with no song the cover is left as it was (the last song's picture stays). Built: NowCover keeps the last non-null track per composed bar; a newly composed bar starts with the placeholder, as a rebuilt layout did. The cover always reads R.string.now_playing (the old nowCover never changed its description), not the album.",
+  "Time labels: the Java wrote the position of the last broadcast; built as architecture 6.5 says: the elapsed label runs on from PlaybackProgress.now() every 250 ms. After a drag is released the label keeps the finger's place until the next progress reading, at most 1000 ms (same number as SeekBar's own wait; the Java kept it until the next updatePlayer).",
+  "Video picture height follows the Java, not the '16:9 of the panel's width' wording, in the two sideways cases: atop the queue it is round(226dp * 9/16) (dp(QUEUE_WIDTH-24)), beside a folded queue it is min(round((inner width - 8dp) * 9/16), 150dp) because the Java used pageWidth() - 32dp while the padding there is 24dp. Upright it is 16:9 of the measured inner width (the Java used display width - 32dp, the same unless the root has side insets). The height is measured live; the Java fixed it when the page was attached.",
+  "seenVideo(): the Java ran on every updatePlayer. Built: VideoPanel collects PlaybackRepository.progress and on every emission (and whenever shown / foreground / playerOpen change) looks for the page (videoView()), re-parents it if needed and calls videoSeen(foreground && !playerOpen && page is in this panel's frame). Hidden state and dispose call videoSeen(false) and take the page out of the frame.",
+  "The video's song is PlaybackState.phoneTrack (the Java read PlaybackService.current), not PlaybackState.track, so a followed computer's song never decides it.",
+  "Drawer insets: the Java padded the sidebar drawer (left/top/bottom) and the queue drawer (top/right/bottom) by systemBars|displayCutout only from API 30, inside its own Dialog window. Built: windowInsetsPadding of the same sides on every API level; it adds nothing where the shell has already consumed the insets.",
+  "Drawer widths use LocalConfiguration.screenWidthDp (min(300dp, 82 %) and min(380dp, 88 %)); the Java used displayMetrics.widthPixels. Same upright; can differ sideways where a side bar is excluded from screenWidthDp.",
+  "The pin hint's setLineSpacing(0, 1.2f) is written as lineHeight 1.452em with Trim.Both (Inter's hhea ascent+descent is 1.21em, read from the font file).",
+  "PlayerBar's queue key: sideways it writes the inverse of Prefs.QueueOpen (toggleQueue); the card brief also names Overlay.Queue upright, so when LocalWindowLayout.landscape is false the key shows Overlay.Queue and is never drawn active. The Java only ever built this bar sideways.",
+  "Nav rows carry no Button role and no separate content description: the merged label text is what is read (the old row's description was the same label). The upright sidebar's ScrollView scrollbar is not drawn.",
+  "A 'favorites' pin row marked active when the favorites page is open (Java line 3493) is not built: PinsRepository skips favorites pins on read, as pins() did, so the case cannot occur; pinGlyph still maps the kind to the heart."
+ ],
+ "contract_problems": [
+  "PlaybackRepository has no playerAway. The old seenVideo() called PlaybackService.playerAway(!foreground) before playerSeen on every player update ('the player may have been made after Sonora came back on screen'). YouTubePlayer starts with away = true and seen = false, and architecture 6.5 has data-playback call playerAway only on uiResumed / uiPaused. If the service (and its player) is made while Sonora is already in front, nobody tells it away = false until the next pause and resume, so the page stays in its small mode although VideoPanel reports videoSeen(true). Cannot be solved in my files; data-playback's videoSeen (or ServiceWatch on every broadcast) should also send playerAway(!foreground).",
+  "Architecture 5.12 and the app-shell card do not say who draws three things; I drew them inside my composables because the old members given to this package (createPlayer, createBar, queuePanel, sideScroll) drew them: (1) MiniPlayer and PlayerBar each start with their own Rule(); (2) QueuePanel draws the vertical edge line (max(1px, 0.7dp), BORDER) on its start side and sets width(Dimens.QueueWidth).fillMaxHeight() after the caller's modifier; (3) SidebarContent paints palette.sidebar, scrolls and pads itself, and with logo = false sets width(Dimens.SideWidth).fillMaxHeight() after the caller's modifier. app-shell must not add a second rule, edge or background, and need not size the two columns.",
+  "SidebarContent has only `logo` to tell the upright drawer from the sideways column, so the paddings (12/18/12/18 against 8/8/8/12dp) and the fixed width are tied to it: logo = true is the drawer form.",
+  "VideoPanel(modifier) cannot know it stands atop the queue, where the size rule differs. Solved with an internal overload VideoPanel(modifier, atopQueue) in VideoPanel.kt that QueuePanel calls; the public one is the between-status-line-and-page place (upright, or sideways with the queue folded).",
+  "MiniPlayer.kt holds internal helpers shared with PlayerBar.kt (NowCover, NowNames, NowHeart, NowDevice, NowPlayKey, NowSeekRow); ui/app is shared with app-shell, so they are visible to its files in the same package. They are not meant for other callers."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a device or emulator and there are no unit tests for these files. Only :app:compilePreviewKotlin --offline was run: no error line. One run was made with --rerun-tasks added to read warnings (still offline, no daemon stopped); the only warning in my files is the @StringRes-on-constructor-parameter notice in Sidebar.kt, the same one QueueList.kt has.",
+  "data-playback, data-desktop, data-core and app-shell are not in this working copy. Assumed from the contract comments only: PlaybackState.video / phoneTrack / preview / favorite / following / computer mean what PlaybackState.kt says, progress emits on every broadcast, UiLifecycle.foreground is true between onResume and onPause, DesktopRepository.link.paired follows pairing, PinsRepository.pins leaves out favorites pins.",
+  "VideoPanel re-parents a view the service owns (PlayerWebView) into a FrameLayout hosted by AndroidView, sets the black 8dp rounded background and clipToOutline on the page as the Java did, and removes it in onRelease and onDispose. Whether the WebView draws, clips and takes touches correctly inside AndroidViewHolder was not checked at run time.",
+  "videoSeen is driven by a LaunchedEffect collecting playback.progress, which keeps running while the activity is stopped; `foreground` and `playerOpen` are read with collectAsStateWithLifecycle, so they are the last values seen before the stop (foreground false). Not verified at run time.",
+  "If app-shell ever composes two VideoPanels at once they will take the page from each other on every progress emission; the single-panel rule of architecture 5.12 is relied on.",
+  "The mini player's heart has the old -11dp right margin as a layout modifier that reports the key 11dp narrower and lets it overhang; that the overhanging part is still drawn and pressed (no clipping ancestor) was reasoned from Compose's hit testing, not tried.",
+  "NowCover overrides TrackArtwork's description with clearAndSetSemantics placed after the clickable, the same trick QueueList uses; TalkBack output was not checked.",
+  "PlayerBar's four small keys pass Modifier.size(40.dp, 32.dp) so that Glyph's own size(44dp) is overridden, as the components report says; the dot under an active shuffle / repeat then sits 30dp down in a 32dp box. Not looked at on screen.",
+  "In the upright drawer a row calls the drawer's close (slide out, then onClosed) and then navigator.open at once. If NavViewModel.open drops overlays itself, the drawer disappears without its slide; that is app-shell's choice.",
+  "A long press on a pinned row shows Overlay.PinMenu with the row's window bounds while the drawer stays open, as the Java's PopupMenu did; it relies on OverlayHost drawing the later overlay above the sidebar drawer."
+ ]
+}

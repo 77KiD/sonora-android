@@ -1,0 +1,52 @@
+{
+ "key": "data-library",
+ "files_written": [
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/library/EngineLibraryRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/library/SongSorting.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/library/EnginePlaylistsRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/library/EngineDownloadsRepository.kt",
+  "/home/user/kt-work/f-data/app/src/test/kotlin/org/sonora/personal/data/library/LibraryRepositoriesTest.kt",
+  "/home/user/kt-work/f-data/app/src/test/kotlin/org/sonora/personal/data/library/LibraryTestContainer.kt",
+  "/home/user/kt-work/f-data/app/src/test/kotlin/org/sonora/personal/data/library/SongSortingTest.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "7fa63791d89d0037a892b782a105583e104add60",
+ "spec_differences": [
+  "Failed downloads toast (downloadsChanged, main-2 §1.13): the Java toasts on any Offline change while the activity is alive, also when it is stopped. Messages drops a toast nobody collects, so a literal port would zero Offline.failures unheard. Built: on an Offline change the toast and the reset happen only while c.lifecycle.foreground is true; uiResumed() also says a count that is still owed (pending == 0 and failures > 0). The Java never toasts on resume.",
+  "Offline.changed is set in uiResumed() and nulled in uiDestroyed(), as the Java (onResume / onDestroy). The card's wording 'set while the UI is in front' is narrower; the Java was followed.",
+  "EngineLibraryRepository registers its own change listener on the stores library, synced_library, favorites and history and re-reads on every write. The Java read the library at each draw. Result: history, favorites and songs follow engine-side writes (a song that starts, a heart in the notification or widget) at once, where the old page changed only at its next redraw.",
+  "sortSongs returned a new copy of the memo each time; sorted() returns the same read-only list instance on a memo hit. library.addedTimes runs on Dispatchers.IO and the sort on Dispatchers.Default; the Java did both on the main thread.",
+  "filtered() and the lists of `shown` return the given list instance itself when no song is left out; the Java always built a new list.",
+  "'Remove only': library.read() and library.save() run on IO inside synchronized(library), so the pair is atomic against other Library calls; the Java ran them unguarded on the main thread. library.retag also runs on IO (Java: main).",
+  "clear() removes the songs Offline.list() holds when it is called. The Java removed the list captured when the confirm dialog opened, so a song that arrived while the dialog was open stayed.",
+  "loadPlaylists stops a provider's part at the first entry that is not an object (as the Java). Playlists.of (engine) skips such an entry and goes on, so all and of(source) can differ for a damaged store, as they did before.",
+  "tracks() takes source and id from the stored card (playlist.card()), with getString(\"id\"), so a card without an id fails with R.string.network_error as in the Java."
+ ],
+ "contract_problems": [
+  "EngineLibraryRepository and EnginePlaylistsRepository also implement UiAware.uiCreated() (the library starts its first read; the playlists open the nine <provider>_library stores on IO, the rest of warmLibrary). The card names UiAware only for downloads. Nothing depends on these calls: first use of `all` / `shown` does the same.",
+  "EngineDownloadsRepository needs UiLifecycle to call uiResumed() and uiDestroyed() on it, and reads c.lifecycle.foreground. If data-services does not call uiResumed() on c.downloads, Offline.changed is never set: state then follows only this repository's own want / remove / clear, and failures are never said.",
+  "LibraryRepository.shown.favoriteKeys is not specified. Built: the whole key set, not only the keys of the shown favorites.",
+  "DownloadsState has no `loaded` flag, so the first access of `state` reads Offline.list / bytes / pending on the calling thread (as the old page did); later reads run on IO. LibraryState starts with loaded = false and is filled from IO.",
+  "isFavorite() answers from the key set once the library is loaded; before that it asks Library.favorite (a preferences lookup) on the calling thread.",
+  "PlaylistsRepository.reload() and the first read of `all` are synchronous on the calling thread (the old loadPlaylists ran on main). The contract does not say which.",
+  "Container.single is called from Dispatchers.IO (c.engine inside the first library read). AppContainer.single must be thread-safe; the test container's is not."
+ ],
+ "not_done": [
+  "The homeWarm half of warmLibrary (pre-reading home-youtube.json / home-spotify.json) is not here; section 8 gives the home feeds to data-services.",
+  "The failure mapping of playlist changes (\"rejected\" -> playlist_refused, else playlist_failed) has no unit test: it needs a service call that fails. Only local playlists are tested."
+ ],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Compile: the exact BUILDER.md command printed no error and no warning in these files.",
+  "Unit tests: :app:testDebugUnitTest --offline --tests 'org.sonora.personal.data.library.*' ran 14 tests, 0 failures (Robolectric sdk 35). They run with io and default = Dispatchers.Unconfined, so real thread hops and races are not exercised. The other packages' tests were not run.",
+  "The sorting tests used the desktop JVM's Collator, not Android's ICU. The order of Chinese and accented names on a phone is unverified.",
+  "The unit tests reset Library's private static caches and Offline's statics by reflection (LibraryTestContainer.forgetEngine); a rename of those engine fields breaks the tests, not the app.",
+  "toggleFavorite patches the state at once (key set and favorites list, sorted by title ignoring case) and then re-reads. Between the two, same-titled favorites may stand in another order than the engine gives, and `songs` does not yet gain or lose a song that is in the library only as a favorite.",
+  "A favorite changed outside this repository (notification, widget) reaches the key set only after the IO re-read; isFavorite() asked in that gap, e.g. by data-playback on the UPDATE broadcast, is stale until `all` emits.",
+  "A failures toast raised in uiResumed() right after the activity was recreated may find no collector yet; the count is then reset unheard. Not checked against the shell, which is not built.",
+  "A failure that ends while the app is paused is said at the next resume or the next Offline change in front. If want() is called first the count is zeroed, as in the Java.",
+  "`shown` is recomputed on the main thread on every emission of accounts.services (busy and status changes included): three passes over the library each time. Not measured on a large library.",
+  "Each write to the four library stores triggers a full re-read on IO (conflated); a toggle costs two reads. Not measured on a large library.",
+  "change() calls reload() on the app scope (main), parsing every provider's stored playlists there after each playlist change, as the Java did."
+ ]
+}

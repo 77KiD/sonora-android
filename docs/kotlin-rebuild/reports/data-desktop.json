@@ -1,0 +1,33 @@
+{
+ "key": "data-desktop",
+ "files_written": [
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/playback/EngineDesktopRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "3d0b1ce53b3e1c7edddd4192ef16aa1f80aa68e7",
+ "spec_differences": [
+  "No difference found between main-3 §1.13-§1.15 and the Java for the members of this package (desktopSyncing, desktopTrouble, desktopWhy, takeFromDesktop, sendToDesktop, playOnSoloist, the work of pairDesktop and syncDesktop); built as the Java does.",
+  "takeFromDesktop: the Java asked signedIn(song.source) on the io thread before reading the computer's queue and again on main; here both askings are c.accounts.signedIn on the main thread (same places in the sequence), because the repositories only promise the main thread.",
+  "syncDesktop: the Java redrew (showRows) only after a successful sync; here c.library.invalidate() runs after every sync, also one that failed part-way, because favorites may already have been added by then.",
+  "The 700 ms Thread.sleep of sendToDesktop and playOnSoloist is delay(700) inside the io block; the 'interrupted sleep' failure path of the Java has no counterpart because the application scope is never cancelled."
+ ],
+ "contract_problems": [
+  "DesktopRepository.syncLibrary(): Outcome<UiText> has no way to say 'nothing' for a call made while a sync runs (the Java returned silently, before its toast). Built: the second call returns Outcome.Failed(R.string.desktop_syncing) and changes nothing. desktop-link should check link.syncing before it toasts R.string.desktop_syncing and calls.",
+  "No contract says whether a window exists (the old `alive`), which the Java checked before the phone-side steps of takeFromDesktop (pause the computer, start the phone) and before resuming the phone after a failed sendToDesktop. Built inside the file as c.platform.withActivity { true } == true (a window is attached to the PlatformBridge). ServiceWatch.alive of data-playback was not used, as the card forbids shared code.",
+  "pair(host, code, foundName) does not say who trims the address and trims/upper-cases the code or who refuses empty fields. Built: the repository does both itself as well (trim { it <= ' ' }, uppercase(Locale.ROOT); empty -> Outcome.Failed(R.string.desktop_pair_missing)); both are idempotent if the dialog already did them.",
+  "syncLibrary and pair run on c.scopes.app (async + await) so they finish and link is updated even if the caller is cancelled; the result toast is the caller's (desktop-link), so a caller whose scope dies with its dialog shows no result toast, where the Java showed it as long as the activity lived."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator and no unit test was written; only :app:compilePreviewKotlin (offline) was run, which printed no error and no warning for this file.",
+  "The phone's favorites of the synced service are read from c.library.all.value.favorites (filtered by source) when the library was read, as the card says, and from c.engine.library.favorites(service) before that; the Java always called library.favorites(service). The snapshot can be a moment older than the store.",
+  "link.paired / link.name are read from DesktopLink once, on first use of `link` (DesktopLink.paired reads the key store on whichever thread asks first, the main thread in practice, as the Java did), and afterwards changed only by pair() and unpair(). Nothing else in the code base changes the pairing, but an outside change would not be seen.",
+  "unpair() sets link.paired = false before DesktopLink.forget / FavoriteLink.forget. Whether DesktopFollow's collector runs leaveDesktop() before or just after the stores are emptied depends on Main.immediate nesting; either order closes the connection (DesktopLink.await also ends itself once the code is gone). Not exercised.",
+  "After unpair link.name is \"\"; as in the Java nothing clears the followed song or view/desktop_follow_last, so a computer song still shown would read 'Playing on ' with an empty name (the spec lists this as not worked out).",
+  "takeFromDesktop starts PlaybackService with c.app.startForegroundService (the Java used the activity). An exception there (start not allowed from the background) is uncaught, as it was in the Java.",
+  "The sync result with refused songs is one plain string built with c.strings.string (two resources joined); without refused songs it is a UiText.Res with the service label nested, resolved where it is shown.",
+  "data/playback/EngineDesktopRepository.kt imports org.sonora.personal.ui.theme.sourceLabel (a contracts function) for the service name in the sync toast; data-core already imports ui.theme.paletteOf the same way.",
+  "AppContainer (data-services) must construct it as EngineDesktopRepository(container); it is not UiAware and needs no lifecycle call."
+ ]
+}

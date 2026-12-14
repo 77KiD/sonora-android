@@ -1,0 +1,49 @@
+{
+ "key": "data-services",
+ "files_written": [
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/services/EngineAccountsRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/services/EngineSyncRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/services/EngineCatalogRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/services/EngineHomeRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/services/EngineUiLifecycle.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/AppContainer.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "84261af9b79a4fe4e52b395813e9a124250a28a8",
+ "spec_differences": [
+  "No difference between the specs and the Java was found for the members of this package. The entries below are where what I built departs from both, and why.",
+  "Home feed, disk copy: the Java reads cacheDir/home-<provider>.json on the main thread on first use when the warm thread has not finished (and always for applemusic/deezer). Built: never read on the main thread (R4). youtube and spotify are pre-read on io in uiCreated; touch() takes a finished read at once, otherwise the state shows loading=true until the read ends and the homeFeed rules run then. A first frame can show the loading line briefly where the old one had the kept page.",
+  "Home feed, forget(): the Java let a fetch in flight finish and store its page (and write the file) after forgetHome. Built: forget() cancels the fetch or disk read under way for that provider and drops its answer. homeWarm is left untouched, as in the Java.",
+  "Home feed, life: homeKept, homeFeeds and the other home fields were per activity instance; here they live for the process, so the disk copy is looked for once per process.",
+  "Sync and the window: the Java dropped a sync's answer (no save, no status) when the activity was gone (`alive`). Built per R4: a sync runs to its end on the application scope whether or not a window exists; only toasts are dropped without a window.",
+  "syncServer: the Java ran library.synced(kind, songs) and the playlists write on the main thread. Built: both on io, then playlists.reload(), library.invalidate(), the long toast and accounts.refresh() on main.",
+  "Busy flag of syncProvider: the Java cleared spotifyBusy/youtubeBusy at the start of the last part's main callback; here the source leaves `busy` after that part was processed (same main-thread turn), so a reader woken by `busy` finds sync_status already written.",
+  "cancel(source): the Java's revision bump left the busy flag set until both parts reported and left the 'Syncing...' line until the next drawActions(). Built as the contract says: the job is cancelled, the source leaves busy at once; additionally the 'Syncing...' line is taken away when no other sync runs (the Java did this only on the Spotify paths, through changed()).",
+  "Status line: the Java had two layers (the passing notice() text and searchNotice, restored by drawActions()). Messages has one line. Built: the sync repository remembers what stood under its 'Syncing...' line and puts it back where the Java called drawActions() (Spotify changed(), end of restoreYouTube). Passing lines of other packages are not wiped by these two as the Java's drawActions() did.",
+  "restoreYouTube / changed(): besides what the Java did, both call accounts.refresh() so `services` follows the account at once (the Java redrew the page only after the following sync).",
+  "onCreate order: handleIntent ran between registerUpdates and restoreYouTube in the Java; per architecture 6.6 MainActivity calls it after lifecycle.onCreate(), so it now comes after restoreYouTube was started.",
+  "onResume / onDestroy order: the playback repository's uiResumed bundles awaitDesktop, the Spotify retry and playerAway(false), and its uiDestroyed bundles playerAway(true) and the receiver. Built order on resume: foreground=true, downloads, WriteBack.retry, Scrobbler.retry, playback, library.clearMissingSoon(), accounts (attach, askSpotifyRemote), then the rest; on destroy: downloads, playback, accounts, then the rest. The Java's clearMissingSoon sat between awaitDesktop and the retry, and detach between playerAway(true) and unregisterReceiver.",
+  "markAi: the Java added marks only while the activity was alive; here the marks and the asked ids live for the process."
+ ],
+ "contract_problems": [
+  "ServiceState.busy and ServiceState.status are not defined by the contract text. Built: for spotify busy = SpotifyAccount.busy and status = text(SpotifyAccount.status) (what the Spotify card and its actions need); for every other source busy = false and status = null. Whether a library is being read is only in SyncRepository.busy.",
+  "Messages has a single notice, so the old pair notice()/searchNotice cannot be expressed through it; solved inside EngineSyncRepository (internal settle(), called by EngineAccountsRepository through a cast of c.sync).",
+  "UiLifecycle has no member for restoreYouTube and it must run after the playback repository registered its receiver; EngineUiLifecycle calls the internal EngineAccountsRepository.restoreYouTube() through a cast of c.accounts. With another AccountsRepository implementation it is skipped.",
+  "AccountsRepository has no way to reset spotifyWasReady for the Client ID change (main-3 §1.8 step 4). Not needed in practice: account.useClient() makes the account not ready and its changed() resets the flag.",
+  "The contract does not say whether a screen package's own repository (made with Container.single) that implements UiAware is told of the window's life. Built: AppContainer.single hands each UiAware it makes to EngineUiLifecycle.adopt(), which tells it what it missed (uiCreated/uiStarted/uiResumed as the window stands) and every later event, after the shared repositories."
+ ],
+ "not_done": [
+  "No unit tests were written (optional per BUILDER.md)."
+ ],
+ "doubts": [
+  "Nothing was run on a phone or emulator; only `:app:compilePreviewKotlin --offline` was run (no error, no warning in these files). Behaviour is unverified at run time.",
+  "EngineHomeRepository and EngineUiLifecycle keep their state on the main thread without locks. touch/again/forget hop to the main thread when called elsewhere; the lifecycle methods and the Spotify listener callbacks are assumed to arrive on the main thread.",
+  "The home feed's first-use path relies on a coroutine started UNDISPATCHED returning without suspension when the pre-read Deferred is already complete; not exercised.",
+  "syncShown() waits until none of the shown sources is in `busy`, which includes a source held by busyWhile (YouTube being restored, channels being listed) and a sync that was already running, not only the syncs it started.",
+  "A cancelled sync or home fetch cannot interrupt the engine's blocking network call; the call runs on in the background and its answer is dropped. A save that passed its check just before cancel() may still be written, as in the Java's revision check.",
+  "SpotifyRemote.authorized(activity, result, data) and SpotifyRemote.authorize / SpotifyAccount.login are reached through PlatformBridge.withActivity; with no attached window they are silently skipped.",
+  "The status-line emulation restores whatever stood in Messages.notice when the 'Syncing...' line was laid over it; if that was another package's passing line (for example a 'Loading' line) that the package never cleared, it can be shown again.",
+  "EngineUiLifecycle touches every shared repository of the container at each lifecycle event to find the UiAware ones, so all of them are constructed at the first onCreate (their constructors were read and do no work)."
+ ]
+}

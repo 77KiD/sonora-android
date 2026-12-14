@@ -1,0 +1,50 @@
+{
+ "key": "components",
+ "files_written": [
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/Glyph.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/Buttons.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/Artwork.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/SeekBar.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/SlideDrawer.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "415e9a6a844a54517d5c7db2456e5347e5b52421",
+ "spec_differences": [
+  "Architecture 6.4 says ArtPlaceholder lies under every cover. The engine (Artwork.fetch) itself paints up_music, 24dp, tinted R.color.up_muted_foreground, on the ImageView as soon as it is bound and leaves it there on failure; main-2 line 435 'placeholder stays on failure' is therefore wrong for the Java (a playlist card with an address showed the engine's note, not up_queue). Built as the Java: a bound view has only the rounded MUTED_BG frame beneath it; the placeholder glyph is drawn only for a null track or an empty address.",
+  "Placeholder icon sizes follow the Java, which has two looks: artwork(null) showed up_music at its own 24dp, placeholder(glyph) a 28dp icon. TrackArtwork(null) draws 24dp for glyph \"music\" and 28dp for any other glyph; UrlArtwork and ArtPlaceholder always 28dp. Icons shrink to fit a smaller frame (CENTER_INSIDE). Corner default is the contract's 6dp; placeholder()'s 8dp must be passed by the caller.",
+  "main-1 §1.3 does not mention it, but the Java (lines 1695 and 4029) disables every seek bar while there is no song, duration <= 0 or the song loads. SeekBar has no such parameter, so it reads LocalContainer.current.playback.state itself: enabled = track != null && progress.durationMs > 0 && !loading.",
+  "SeekBar is the platform android.widget.SeekBar in an AndroidView (max 1000, the three tints, R.string.seek). AndroidViewHolder.shouldDelayChildPressedState() returns true (checked in ui-release.aar 1.8.2), so the platform bar starts a drag only after the touch slop and treats a plain tap as a seek on release; in the old layouts the thumb jumped at touch-down.",
+  "SeekBar additions not in the Java: after release the bar stays at the finger's place until a new PlaybackProgress arrives, at most 1000 ms (my number), instead of the old 'until the next updatePlayer'; a bar disabled while dragged ends the drag (the old `seeking` flag stayed true until the next drag). onDrag is also called once at touch-down with the bar's current place.",
+  "SeekBar track and thumb colours are not parameters: outside the player MUTED and PRIMARY; when palette.night is true 0x55FFFFFF and white (the wideSeek literals).",
+  "SlideDrawer is a layer in the same Compose tree (fillMaxSize), not a Dialog window. It carries its own BackHandler so back slides it out and only then calls onClosed, as the old key listener did.",
+  "SlideDrawer simplifications against the Java: once close() started, drags and settles are ignored (the Java let animators run against each other for up to 240 ms); a starting drag cancels a running slide-in; startShift is re-read when a drag begins from inside the panel too (the Java kept the value from touch-down on the intercept path).",
+  "SlideDrawer in right-to-left layouts (manifest has supportsRtl=true): the Java put the panel at Gravity.START/END but always translated by the unmirrored side, which slides the wrong way and mis-detects scrim taps. Built: panel at start/end, slide, swipe and tap test follow the edge the panel really stands at. Left-to-right is as the Java.",
+  "A child of the panel that consumes a move (a scrolling list) keeps the gesture; this stands in for ScrollView's requestDisallowInterceptTouchEvent. A swipe that is more than 1.2 times as sideways as upright is still taken by the drawer first.",
+  "Glyph with onClick == null and no onLongClick still has the content description and the Button role (the old view always reported android.widget.Button) but no ripple and no click.",
+  "Pill has no line limit (the old TextView had none) and no ripple; enabled = false only blocks the click, with no change of look, as the Java."
+ ],
+ "contract_problems": [
+  "SeekBar(progress, onSeek, modifier, color, onDrag) has no `enabled`; the old bars were disabled by has && duration > 0 && !loading. Solved inside SeekBar by collecting LocalContainer.current.playback.state, so SeekBar needs LocalContainer and cannot be used for anything but the app's playback.",
+  "SeekBar has no parameters for the track and thumb colours; the player's 0x55FFFFFF / white are chosen from palette.night inside the component.",
+  "TrackArtwork / ArtPlaceholder have no background colour parameter. The full screen player's cover used round(0x22FFFFFF, 14) instead of MUTED_BG; now-playing can only get that by providing a LocalPalette copy with another mutedBackground around TrackArtwork (corner = 14.dp is a parameter).",
+  "ArtPlaceholder and the artwork composables default to corner = 6.dp while placeholder(glyph) used 8dp; every caller that rebuilds a placeholder() or card must pass 8.dp (or 999.dp for round).",
+  "Rule() is always full width and hairline high; the vertical edge line of the queue column (max(1px, 0.7dp) wide) cannot be made with it and has to be drawn by its owner.",
+  "Section 6.4 asks for the bound key in 'a tag slot of its own'; View.setTag(int, Object) needs a resource id and no new resource is allowed, so the key is a field of a private ImageView subclass (ArtView)."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a device or emulator and there are no unit tests for these files; only :app:compilePreviewKotlin --offline was run (no error, no warning lines).",
+  "EngineArtworkLoader (data-core) is not in this working copy. Artwork.kt assumes bind() is Artwork.load / Artwork.url unchanged (the engine paints its fallback note on the view) and that clear() also resets the view's plain tag so late answers are dropped. If data-core's bind leaves the view empty while loading, a loading cover shows a bare muted square with no glyph.",
+  "Artwork.sized() takes the picture size from the view's LayoutParams or laid-out size. Inside AndroidView the params are WRAP_CONTENT, so it should wait for the first layout and then load; not verified at run time.",
+  "TrackArtwork(null, placeholder = \"music\") cannot tell artwork(null) (24dp) from collectionHeader's placeholder(\"music\") with no cover and no address (28dp); it draws 24dp.",
+  "Inside NightTheme a TrackArtwork placeholder icon is NightMuted, where the Java's wideCover used the theme's MUTED; only visible with no song, when the player cannot be open.",
+  "SlideDrawer's BackHandler takes back before SonoraApp's handler. If app-shell's navigator.back() dismisses Overlay.Sidebar / Overlay.Queue first by some other route, the drawer disappears without sliding out.",
+  "SlideDrawer fills the space its parent gives it. Whether the scrim reaches under the system bars (the old dialog did, with decorFitsSystemWindows false) depends on where app-shell composes it; the panel's inset padding is the caller's.",
+  "Hit testing in SlideDrawer relies on the drawer's root pointerInput keeping touches from the page beneath (default sibling behaviour in Compose); not verified at run time.",
+  "The scrim carries a semantics onClick without a label, as the old clickable FrameLayout had none; how TalkBack presents it was not checked.",
+  "Glyph and Pill ripple / press feedback: Glyph uses the Material 3 bounded ripple from LocalIndication, the old one was the platform selectableItemBackground; colours may differ slightly.",
+  "The seek bar's 1000 ms wait for the player's answer after a release is my choice; if PlaybackRepository.progress does not emit after a seek while paused, the bar returns to the old place after that second.",
+  "Glyph's `size` is applied after the caller's modifier, so a caller that wants 40x32dp passes Modifier.size(40.dp, 32.dp); not exercised by any caller yet."
+ ]
+}

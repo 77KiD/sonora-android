@@ -1,0 +1,47 @@
+{
+ "key": "data-core",
+ "files_written": [
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/Engine.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/PrefsSettingsRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/EngineThemeRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/EngineStringsRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/EngineArtworkLoader.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/MessageBus.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/FileAvatarRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/PrefsPinsRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/core/ActivityBridge.kt",
+  "/home/user/kt-work/f-data/app/src/test/kotlin/org/sonora/personal/data/core/TestContainer.kt",
+  "/home/user/kt-work/f-data/app/src/test/kotlin/org/sonora/personal/data/core/CoreStoresTest.kt",
+  "/home/user/kt-work/f-data/app/src/test/kotlin/org/sonora/personal/data/core/ActivityBridgeTest.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "14157f779786ea7ac2c3e2e48f75e25544ec620c",
+ "spec_differences": [
+  "StringsRepository.string(): architecture 5.5 / 6.3 say it is Languages.string(app, ...). Built: the attached activity's resources while there is one, Languages.string(app, ...) otherwise. Reason: the Java used the activity's getString; below API 33 the language chosen in the app applies to the activity only, so the application's resources would give the phone's language for a built-in language. From API 33 both give the same text.",
+  "ThemeRepository: architecture 6.1 says Themes.palette(app, id). Built: Themes.palette(activity, id) while an activity is attached (as the Java's applyPalette did), the application context otherwise.",
+  "sectionOf(): a collection item is an album when Catalog.album(card) is true OR its kind is \"album\". The Java labels the home card by kind == \"album\" only and labels the opened page by Catalog.album(card) only; one Playlist.album flag cannot carry both. Visible effect: a card with kind \"playlist\" and an id starting \"album:\" (Apple Music albums) gets the \"Album · owner\" sub line on a home shelf where the Java showed the owner alone; a card with kind \"album\" whose id is not album-marked (YouTube Music home albums, as far as the engine code shows) opens with playlist.album = true where the Java's loadPlaylist treated it as a playlist.",
+  "AvatarRepository.remove(): returns Unit, so the Java's failure toast (delete failed and the file still exists -> R.string.avatar_failed, picture kept) is posted by the repository through Messages.toast.",
+  "PlatformBridge.permission(): returns true without asking when the permission is already granted (every Java call site checked checkSelfPermission first).",
+  "Playlist.card(): JSONObject(json) as declared; when json is unreadable it builds a card from the fields (id, title, source, owner, artwork, album) instead of throwing.",
+  "PrefsSettingsRepository: a stored value of another type than the default reads as the default (SharedPreferences itself would throw ClassCastException)."
+ ],
+ "contract_problems": [
+  "FeedItem.Collection / Playlist has one album flag, but the Java decides 'album' two ways (home card: kind == \"album\"; opened page: Catalog.album(card)). Solved inside sectionOf as described under spec_differences; no contract file was changed.",
+  "AvatarRepository.remove() cannot report a failed delete to its caller; the repository toasts instead. The accounts package must not toast for it a second time.",
+  "StringsRepository.string's KDoc in Repositories.kt says Languages.string(app, id, args); the implementation prefers the attached activity's resources (see spec_differences)."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Checked only by the compile command (no error line; a second run without -q printed BUILD SUCCESSFUL) and by 25 Robolectric unit tests on SDK 35 (15 in CoreStoresTest, 10 in ActivityBridgeTest; :app:testDebugUnitTest --offline, 0 failures; the whole unit test suite also passed).",
+  "git status showed data/core/ untracked at the start with five files of an interrupted earlier builder of this package (Engine.kt, MessageBus.kt, EngineThemeRepository.kt, EngineStringsRepository.kt, PrefsSettingsRepository.kt). I read them against the Java and the engine, kept them unchanged, and wrote the other four files and the tests.",
+  "ActivityBridge keeps the turn of a question until its screen answers, on the application scope, even if the asker was cancelled. To avoid a permanent wait it gives up an open question (forResult/consent: RESULT_CANCELED, permission: false) in two cases: the asking activity is destroyed while finishing; or a new question of the same kind is asked while the asking activity, having been paused after the launch, is RESUMED again. The second rule rests on Android delivering results before onResume. On devices that keep the launching activity resumed beside the launched one (OEM parallel-window modes, activity embedding) a second same-kind question could wrongly give up the first. Not testable here.",
+  "Not tested: consent() (StartIntentSenderForResult), the pre-API-28 avatar decoding path, language()/setLanguage() and languageContext() (only an SDK 35 Robolectric image is available offline; LocaleManager not exercised), a real permission dialog, the legacy pre-33 language path, and ArtworkLoader.bind/clear/bitmap against the engine.",
+  "The avatar test passes only through a registered content:// stream; Robolectric's ImageDecoder returned a null decoder for a file:// Uri. That is taken as a limitation of the test library, not verified on a device.",
+  "ArtworkLoader.clear() also nulls the view's plain tag (View.getTag()), because Artwork compares that tag, not R.id.artwork_key, to drop a late answer. A component that kept its own key in the plain tag would break loading; architecture 6.4 tells it to use a tag slot of its own.",
+  "Artwork.load / Artwork.url receive the 3-thread executor as asked, but the engine's Artwork fetches on its own FETCHERS pool and, as far as I read it, never runs anything on the executor passed in.",
+  "PackedResources.get must not be reached before MainActivity's field is initialised (the Java guarded with words==null because getResources() can be called during construction). That guard belongs to app-shell's MainActivity; data-core cannot provide it.",
+  "Robolectric's recreate() was used for the 'answer survives a recreation' tests (attach before and after super.onCreate both pass); a real configuration change with a picker on top was not run.",
+  "ThemeRepository.theme and AvatarRepository.picture are read lazily on first access on the calling thread (theme files and avatar.jpg are read from disk there), as the Java did on the main thread."
+ ]
+}

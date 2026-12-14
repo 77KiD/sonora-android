@@ -1,0 +1,47 @@
+{
+ "key": "components-dialogs",
+ "files_written": [
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/Dialogs.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/Menus.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/SettingRows.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "28c9b30c1fd5c4977fbbbf800ddfff016a9cc767",
+ "spec_differences": [
+  "main-2 §1.21 gives the menu window 'elevation 10dp'. The Java sets it on a PopupWindow whose background is a transparent ColorDrawable; by my reading of the platform that outline has alpha 0 and casts no shadow. DropMenu draws no shadow. Not checked on a device.",
+  "main-4 §1.1.1: the old dialogs were platform AlertDialogs in the DeviceDefault light/dark theme, not in the app palette. AppDialog is a Compose Dialog drawn from the palette (card background, 28dp corners, 20sp semibold title, primary-coloured 14sp semibold buttons), as architecture §6.1 item 5 intends. Title, message and list metrics (24dp sides, 48dp rows, 16sp) are the platform's Material values from memory, not from a spec.",
+  "Dialog width is computed, not left to the platform: 95 % of the screen width upright, 65 % sideways, minus 32dp; height at most the screen height minus 48dp. These imitate the platform alert window; no spec gives them.",
+  "main-4 §1.7.2 toggleSwitch is a platform Switch. ToggleSwitch is drawn by hand in the old Material shape (34x14dp track, 20dp thumb, 250 ms slide, tap and thumb drag) with the spec's four tints. The track and thumb sizes are my estimate of the platform widget.",
+  "The old Switch and segmented control kept their own visual state. ToggleSwitch follows its `on` argument, so a refused change shows as refused. Segmented lights the tapped part at once (as the Java did) until a new `selected` arrives.",
+  "The platform PopupMenu (DeviceDefault) is replaced by PopupList drawn from the palette: card, 12dp corners, 1dp border, 48dp rows, 16sp, 196dp to max(half the screen, 320dp) wide, laid over its anchor from the anchor's top/start corner as the platform's overlapAnchor did. These metrics are from memory of the platform, not from a spec.",
+  "askName: the Java EditText held focus when the dialog opened without the keyboard showing. NameDialog does not take focus by itself; the cursor is after the last letter once the box is tapped.",
+  "menuRow set the row's content description to the label. MenuRow leaves that to the label Text, which gives the same reading; no separate contentDescription is set.",
+  "evenButtons kept only buttons with non-empty text: AppDialog likewise leaves out a button whose resolved label is empty. The Java's fallback to the system layout on an exception has no counterpart."
+ ],
+ "contract_problems": [
+  "PopupItem(label, onClick) cannot say that an item is ticked, but two of the four platform popups it replaces had checkable items with the current one checked (sort menu, main-1 §1.8; theme variants, main-4 §1.9.4). I added an overload beside the exact one: PopupList(anchor: IntRect, items: List<PopupItem>, checked: Int, onDismiss: () -> Unit), which shows a box on every row and ticks the row at `checked`. components-songs (SortButton) and themes need to call it to keep the tick.",
+  "The contract has no way to show a plain message (the old setMessage) except ConfirmDialog, yet about ten old dialogs show a message with other button sets (Close only, three buttons, a message that changes while loading). I added the public helper `@Composable fun ColumnScope.DialogMessage(text: String)` in Dialogs.kt (24dp sides, 16sp, scrolls when long) for use inside AppDialog's content.",
+  "AppDialog's content slot gets no padding and does not scroll (it stands for setView); callers bring the paddings their spec gives. This is stated in the KDoc because §5.12 does not say it.",
+  "Order of callbacks, which §5.12 leaves open: every closing button, ChoiceDialog, SingleChoiceDialog, MultiChoiceDialog's Save, ConfirmDialog, NameDialog and PopupList call onDismiss FIRST and the action second, so an action can open the next dialog through the same state slot the dismissal cleared. A caller whose onDismiss clears something its action reads at call time would break.",
+  "SingleChoiceDialog closes on a pick (onDismiss, then onPick), as all four old single-choice lists did; §5.12 does not say so. MultiChoiceDialog's positive button is R.string.save, as all three old ones were.",
+  "AppDialog has no parameter for a dialog that cannot be dismissed (the update download used setCancelable(false)). The caller passes an onDismiss that does nothing and closes the dialog from its button's action; stated in the KDoc.",
+  "§5.12 says all shared composables read SonoraTheme.palette 'so inside NightTheme they are the full screen player's'. For dialogs and menus that would put white text on a light theme's card. AppDialog, DropMenu and PopupList therefore fall back to the theme's own palette when palette.night is true, read from LocalContainer.current.theme (internal helper DayTheme in Dialogs.kt). Outside NightTheme the container is not touched.",
+  "Anchor.bounds and every `anchor: IntRect` are taken as window coordinates (positionInWindow plus size, not clipped by scrolling parents). §5.12 only says 'in the window'; CoverCard's onLongClick bounds and Overlay.PinMenu/AccountMenu/DeviceMenu anchors must use the same.",
+  "Two internal names were added to package ui.components and are visible to later packages of the module: RadioMark(on) and CheckBoxMark(on) (Dialogs.kt), plus DayTheme."
+ ],
+ "not_done": [
+  "No unit tests were written (optional per BUILDER.md).",
+  "Enter and exit animations of the platform dialog, PopupWindow and PopupMenu are not imitated."
+ ],
+ "doubts": [
+  "Nothing was run on a phone or emulator; only :app:compilePreviewKotlin --offline was run and it passed with no error and no warning in these three files. Looks, placement and touch behaviour are unverified.",
+  "DropMenu placement follows placeMenu's arithmetic (6dp gap, 8dp edge, 120dp floor going down, end edges aligned, re-placed when the content height or the anchor changes) through a PopupPositionProvider and a layout modifier that reads View.getWindowVisibleDisplayFrame converted to window coordinates. Whether Compose's Popup lands on exactly those pixels in an edge-to-edge window, or with the keyboard open, is not checked.",
+  "When both rooms are under 120dp the Java relied on PopupWindow's own fitting; DropMenu simply clamps the card into the visible frame, so it may cover its anchor there.",
+  "ToggleSwitch settles after a drag with withFrameNanos in a rememberCoroutineScope; the thumb may briefly start back before a slow state change arrives. Not seen running.",
+  "SettingRow's detail line uses lineHeight 1.45em to stand for setLineSpacing(0, 1.2f) on Inter; the factor is computed from Inter's metrics from memory.",
+  "FormField and NameDialog imitate the platform EditText (4dp side inset, 1dp underline in MUTED, 2dp when focused, cursor in palette.primary, about 44dp tall); the vertical paddings are estimates.",
+  "Dialog button and radio/checkbox marks use palette.primary on palette.card; legibility in every installed theme was not checked.",
+  "ValueText's width cap reads resources.displayMetrics of LocalContext (min(widthPixels, heightPixels) * 45 / 100), as the Java did; under a language pack's wrapped resources this is assumed to return the same metrics."
+ ]
+}
