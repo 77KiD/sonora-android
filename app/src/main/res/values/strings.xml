@@ -230,6 +230,12 @@
     <string name="soloist_phone_expiry_text">After that Spotify stops the Soloist build on this device (%1$s), and it plays nothing until it is downloaded again. Tap to download it again.</string>
     <string name="soloist_phone_newer">Spotify has put out another Soloist build. Download it again to get it.</string>
     <string name="soloist_phone_notifications">Notification settings</string>
+    <string name="soloist_now">Playing on Soloist</string>
+    <string name="soloist_now_off">Soloist is not running, or is not signed in yet.</string>
+    <string name="soloist_now_nothing">Soloist holds no song just now.</string>
+    <string name="soloist_now_elsewhere">Spotify is not playing on this phone right now.</string>
+    <string name="soloist_now_take">Play on this phone</string>
+    <string name="soloist_now_refused">Soloist did not take over. Sign in to Spotify in Sonora, or pick this phone in a Spotify app.</string>
     <string name="soloist_phone_idle_stop">Stop Soloist after 15 minutes without sound, and start it again for the next Spotify song</string>
     <string name="go_album">Go to album</string>
     <string name="go_artist">Go to artist</string>

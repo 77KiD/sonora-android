@@ -220,6 +220,12 @@
     <string name="soloist_phone_expiry_text">その後、Spotify はこの端末の Soloist（%1$s）を停止し、再ダウンロードするまで再生できなくなります。タップして再ダウンロード。</string>
     <string name="soloist_phone_newer">Spotify が別の Soloist ビルドを公開しました。再ダウンロードすると入手できます。</string>
     <string name="soloist_phone_notifications">通知設定</string>
+    <string name="soloist_now">Soloist で再生中</string>
+    <string name="soloist_now_off">Soloist が起動していないか、まだサインインしていません。</string>
+    <string name="soloist_now_nothing">Soloist には現在曲がありません。</string>
+    <string name="soloist_now_elsewhere">現在、Spotify はこのスマートフォンで再生されていません。</string>
+    <string name="soloist_now_take">このスマートフォンで再生</string>
+    <string name="soloist_now_refused">Soloist に切り替えられませんでした。Sonora で Spotify にサインインするか、Spotify アプリでこのスマートフォンを選んでください。</string>
     <string name="soloist_phone_idle_stop">音が出ない状態が 15 分続いたら Soloist を停止し、次に Spotify の曲を再生するときに再び起動する</string>
     <string name="go_album">アルバムへ移動</string>
     <string name="go_artist">アーティストへ移動</string>

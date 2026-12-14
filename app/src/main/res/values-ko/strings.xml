@@ -220,6 +220,12 @@
     <string name="soloist_phone_expiry_text">그 후 Spotify가 이 기기의 Soloist(%1$s)를 중지하며, 다시 다운로드할 때까지 재생할 수 없습니다. 탭하여 다시 다운로드하세요.</string>
     <string name="soloist_phone_newer">Spotify가 다른 Soloist 빌드를 내놓았습니다. 다시 다운로드하면 받을 수 있습니다.</string>
     <string name="soloist_phone_notifications">알림 설정</string>
+    <string name="soloist_now">Soloist에서 재생 중</string>
+    <string name="soloist_now_off">Soloist가 실행 중이 아니거나 아직 로그인하지 않았습니다.</string>
+    <string name="soloist_now_nothing">Soloist에 지금 불러온 곡이 없습니다.</string>
+    <string name="soloist_now_elsewhere">지금 Spotify는 이 휴대폰에서 재생되고 있지 않습니다.</string>
+    <string name="soloist_now_take">이 휴대폰에서 재생</string>
+    <string name="soloist_now_refused">Soloist가 재생을 넘겨받지 못했습니다. Sonora에서 Spotify에 로그인하거나 Spotify 앱에서 이 휴대폰을 선택하세요.</string>
     <string name="soloist_phone_idle_stop">15분 동안 소리가 없으면 Soloist를 중지하고, 다음 Spotify 곡을 재생할 때 다시 시작</string>
     <string name="go_album">앨범으로 이동</string>
     <string name="go_artist">아티스트로 이동</string>

@@ -2199,7 +2199,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             try{startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,SoloistService.CHANNEL));}
             catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception ignored){}}
         });
-        LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.HORIZONTAL);more.addView(notices);form.addView(more);
+        // What Soloist plays, whoever started it: a song picked for this phone in a Spotify app shows nowhere else in Sonora.
+        Button playing=new Button(this);playing.setAllCaps(false);playing.setText(R.string.soloist_now);
+        playing.setOnClickListener(v->SoloistNowScreen.open(this,dialog(),TEXT,MUTED,PRIMARY,io));
+        LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.HORIZONTAL);more.addView(notices);more.addView(playing);form.addView(more);
         android.widget.CheckBox idle=new android.widget.CheckBox(this);idle.setText(R.string.soloist_phone_idle_stop);idle.setTextColor(TEXT);idle.setTextSize(13);
         idle.setChecked(SoloistService.idleStop(this));idle.setOnCheckedChangeListener((b,on)->SoloistService.idleStop(this,on));form.addView(idle);
         TextView terms=text(getString(R.string.soloist_phone_terms),11,MUTED);terms.setPadding(dp(4),dp(6),dp(4),0);terms.setOnClickListener(v->openUrl(Soloist.TERMS));form.addView(terms);

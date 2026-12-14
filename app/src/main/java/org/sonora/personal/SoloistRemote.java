@@ -94,6 +94,7 @@ final class SoloistRemote{
         // Another Soloist may answer where this one did not, and Spotify may list it under another id.
         synchronized(LOCK){s=socket;socket=null;out=null;active=false;deaf=false;probed=false;device="";waiting.clear();taken=null;refused=null;lined.clear();}
         if(s!=null)try{s.close();}catch(IOException ignored){}
+        SoloistNow.gone();
     }
 
     private static String head(DataInputStream in)throws IOException{
@@ -154,8 +155,10 @@ final class SoloistRemote{
             boolean current;synchronized(LOCK){current=socket==mine;}
             if(current)note("api: connection lost: "+e);
         }
-        synchronized(LOCK){if(socket==mine){socket=null;out=null;}}
+        boolean lost;
+        synchronized(LOCK){lost=socket==mine;if(lost){socket=null;out=null;}}
         try{mine.close();}catch(IOException ignored){}
+        if(lost)SoloistNow.gone();
     }
 
     private static boolean frame(Socket to,int kind,byte[] payload){
@@ -390,6 +393,49 @@ final class SoloistRemote{
         catch(Exception e){main.post(()->done.accept(false));}
     }
 
+    // ---- What the window of what Soloist plays asks for (SoloistNowScreen) ---------------------------------
+    //
+    // skip_next and skip_prev are named as Soloist lists them among a song's available_actions; the options are the
+    // commands desktop Sonora sends. Each goes through Spotify when Soloist leaves it unanswered, like the rest.
+
+    /** Asks for the whole state and for what comes next, which Soloist does not tell again by itself. */
+    static void look(){
+        if(!ready())return;
+        command(new JSONObject(),"get_state");
+        try{command(new JSONObject().put("limit",SoloistNow.NEXT),"get_queue");}catch(Exception ignored){}
+    }
+    static boolean next(){
+        if(!mine())return false;
+        ask("skip_next",new JSONObject(),(app,id)->SpotifyWeb.next(app,id),-1,ok->{if(ok)main.postDelayed(SoloistRemote::look,700);});
+        return true;
+    }
+    static boolean previous(){
+        if(!mine())return false;
+        ask("skip_prev",new JSONObject(),(app,id)->SpotifyWeb.previous(app,id),-1,ok->{if(ok)main.postDelayed(SoloistRemote::look,700);});
+        return true;
+    }
+    static boolean shuffle(boolean on){
+        if(!mine())return false;
+        try{ask("set_shuffle",new JSONObject().put("enabled",on),(app,id)->SpotifyWeb.shuffle(app,id,on),-1,ok->{if(ok)main.postDelayed(SoloistRemote::look,700);});return true;}
+        catch(Exception e){return false;}
+    }
+    /** "off", "context" for the whole list, or "track" for the one song. */
+    static boolean repeat(String mode){
+        if(!mine())return false;
+        boolean skip;synchronized(LOCK){skip=deaf;}
+        try{
+            // Soloist takes the two repeats apart, Spotify takes them as one setting.
+            if(!skip)command(new JSONObject().put("enabled",mode.equals("context")),"set_repeat_context");
+            ask("set_repeat_track",new JSONObject().put("enabled",mode.equals("track")),(app,id)->SpotifyWeb.repeat(app,id,mode),-1,ok->{if(ok)main.postDelayed(SoloistRemote::look,700);});
+            return true;
+        }catch(Exception e){return false;}
+    }
+    /** Makes this phone's Soloist the device the account plays on, going on with what played elsewhere. */
+    static void takeOver(Consumer<Boolean> done){
+        if(!ready()){main.post(()->done.accept(false));return;}
+        ask("activate",new JSONObject(),(app,id)->SpotifyWeb.transfer(app,id),-1,ok->{if(ok)main.postDelayed(SoloistRemote::look,1200);done.accept(ok);});
+    }
+
     // ---- What Soloist tells -----------------------------------------------------------------------------
     //
     // As seen from Soloist 2.0 on a phone:
@@ -412,6 +458,7 @@ final class SoloistRemote{
         try{message=new JSONObject(text);}catch(Exception e){sample("heard, not JSON",text);return;}
         String type=message.optString("type");
         sample("heard "+type,text);
+        SoloistNow.heard(message);
         boolean was;
         synchronized(LOCK){
             was=active;

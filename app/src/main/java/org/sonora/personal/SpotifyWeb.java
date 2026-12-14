@@ -269,6 +269,11 @@ final class SpotifyWeb {
     static void seek(Context context,String device,long positionMs)throws Exception{send(context,"PUT","/me/player/seek?position_ms="+Math.max(0,positionMs)+"&device_id="+enc(device),null);}
     /** Puts a song after the one playing on a device. */
     static void queue(Context context,String device,String uri)throws Exception{send(context,"POST","/me/player/queue?uri="+enc(uri)+"&device_id="+enc(device),null);}
+    static void next(Context context,String device)throws Exception{send(context,"POST","/me/player/next?device_id="+enc(device),null);}
+    static void previous(Context context,String device)throws Exception{send(context,"POST","/me/player/previous?device_id="+enc(device),null);}
+    static void shuffle(Context context,String device,boolean on)throws Exception{send(context,"PUT","/me/player/shuffle?state="+on+"&device_id="+enc(device),null);}
+    /** "off", "context" for the whole list, or "track" for the one song. */
+    static void repeat(Context context,String device,String mode)throws Exception{send(context,"PUT","/me/player/repeat?state="+enc(mode)+"&device_id="+enc(device),null);}
     static void volume(Context context,String device,int percent)throws Exception{
         send(context,"PUT","/me/player/volume?volume_percent="+Math.max(0,Math.min(100,percent))+"&device_id="+enc(device),null);
     }
