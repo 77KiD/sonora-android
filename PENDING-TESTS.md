@@ -7,7 +7,7 @@
 - 失敗的項目在「備註」寫下看到什麼；在 Soloist 設定按**複製記錄**，把記錄一起附上。
 - 前一步失敗時，依賴它的後續項目先不用測。
 
-測試版本：**soloist24**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整、背景自動關閉、Android Auto 修正，Spotify 不再和其他服務同時播放，不經 Spotify App 登入 Soloist，以及「Soloist 正在播放」視窗。
+測試版本：**soloist25**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整、背景自動關閉、Android Auto 修正，Spotify 不再和其他服務同時播放，不經 Spotify App 登入 Soloist，以及「Soloist 正在播放」視窗。
 
 相關 PR：#33 App 內更新與 CI、#35 Soloist（測試通過前不合併進 main）、#36 安全性、#38 MainActivity 拆分（已合進 `claude/integration`）。
 
@@ -46,6 +46,8 @@
 | [ ] | 14o | 「Soloist 正在播放」：Sonora 播的歌 | #35 | Soloist 設定 →「Soloist 正在播放」。在 Sonora 播 Spotify 歌：視窗顯示同一首歌的封面、歌名、歌手，進度和 Sonora 播放器一致；播放／暫停、上下首、拖動進度都有作用，Sonora 的播放器跟著變。隨機與循環兩顆按鈕是淡的、不能按 | | |
 | [ ] | 14p | 「Soloist 正在播放」：Spotify App 選這支手機播的歌 | #35 | 在 Spotify App（或另一台裝置）選「Sonora Phone Soloist」播歌：視窗即時顯示那首歌和「接下來播放」；在 Spotify App 換歌、暫停，視窗 1～3 秒內跟上。視窗裡的播放／暫停、上一首、下一首、隨機、循環、拖動進度都能控制它。上一首沒反應時附上記錄 | | |
 | [ ] | 14q | 「Soloist 正在播放」：不是由這支手機播放時 | #35 | 用電腦或另一支手機的 Spotify 播歌：視窗顯示「目前 Spotify 不是由 Soloist 播放，以下是 Soloist 上次載入的歌。」和「改由 Soloist 播放」按鈕（soloist23 寫成「這支手機」），按下後改由 Soloist 出聲。Soloist 沒啟動時，視窗只顯示「Soloist 尚未啟動，或尚未登入。」 | | |
+| [ ] | 14r | Soloist 由 Spotify App／車機播放時，其他 App 出聲 | #35 | 在 Spotify App 或車機選「Sonora Phone Soloist」播歌，再用別的 App（例如 YouTube）播放：Soloist 應停止出聲（不重疊）。回 Spotify App 按暫停再播放，Soloist 應恢復出聲、另一個 App 停下。來電時 Soloist 也應靜音 |
+| [ ] | 14s | Soloist 與 Sonora 的其他服務歌曲不重疊 | #35 | Sonora 正在播 YouTube Music 的歌時，從 Spotify App 或車機對 Soloist 按播放：應改由 Soloist 出聲、Sonora 的歌停下；反過來 Soloist 播放中在 Sonora 點 YouTube Music 的歌：Soloist 應靜音。任何時候都不該兩邊同時出聲。若仍重疊，請立刻到 Soloist 設定複製記錄（找 `focus:` 開頭的行） |
 
 ## 二、Soloist 播放
 
