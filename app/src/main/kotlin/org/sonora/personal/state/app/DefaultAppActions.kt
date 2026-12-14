@@ -46,9 +46,6 @@ class DefaultAppActions(private val c: Container, private val navigator: AppNavi
     /** The question for the notification permission while it is on screen: a second key press asks no second time. */
     private var asking: Job? = null
 
-    /** The wait that puts the phone's shuffle right after a queue it could not be set for beforehand. */
-    private var shuffleLater: Job? = null
-
     override fun play(tracks: List<Track>, index: Int) {
         if (index < 0 || index >= tracks.size) return
         if (!c.accounts.signedIn(tracks[index].source)) {
@@ -62,43 +59,10 @@ class DefaultAppActions(private val c: Container, private val navigator: AppNavi
     override fun playAll(tracks: List<Track>, shuffled: Boolean) {
         if (tracks.isEmpty()) return
         val queue = tracks.toList()
-        val index = if (shuffled) Random.nextInt(queue.size) else 0
-        // A newer Play or Shuffle decides: a shuffle still waited for from an earlier one is let go.
-        shuffleLater?.cancel()
-        // The old code wrote the player's shuffle flag before it handed the queue over, so that the player laid
-        // the new queue out by it. The repository only offers the shuffle key. The key reaches the phone's player
-        // when the phone has a song (its player runs) and the song shown is the phone's own; then it is pressed
-        // first, when the flag is not the one wanted, and the queue that follows is laid out as before.
-        val now = c.playback.state.value
-        val known = !now.following
-        val reachable = known && now.phoneTrack != null
-        if (reachable && now.shuffle != shuffled) c.playback.toggleShuffle()
-        if (reachable || (known && now.shuffle == shuffled)) {
-            play(queue, index)
-            return
-        }
-        // Here the flag cannot be set before the queue: no player runs yet that would take the key, or the
-        // computer's song is shown and both the flag read and the key are the computer's. The queue goes first
-        // and the key follows once the phone plays it.
-        val picked = queue[index]
-        if (!c.accounts.signedIn(picked.source)) {
-            c.messages.toast(R.string.login)
-            return
-        }
-        requestNotificationPermission()
-        // A shuffle switched on over a running queue keeps the songs above the playing one as its past. The song
-        // picked is therefore handed over on top, so that all the others are mixed after it, as in a queue that
-        // was started shuffled.
-        val handed = if (index == 0) queue else listOf(picked) + queue.filterIndexed { at, _ -> at != index }
-        c.playback.play(handed, 0)
-        // Neither case has the phone sounding now, so the first state in which it sounds and its own song is
-        // the one shown is the player's answer to a queue: from then on the flag read and the key are the phone's.
-        shuffleLater = c.scopes.app.launch {
-            val taken = withTimeoutOrNull(SHUFFLE_WAIT_MS) {
-                c.playback.state.first { !it.following && it.sounding }
-            }
-            if (taken != null && taken.shuffle != shuffled) c.playback.toggleShuffle()
-        }
+        // The player lays a new queue out by its shuffle flag, so the flag is written before the queue is handed
+        // over, also when the song then turns out not to be playable for want of a sign-in.
+        c.playback.setShuffle(shuffled)
+        play(queue, if (shuffled) Random.nextInt(queue.size) else 0)
     }
 
     override fun radio(track: Track, fallback: List<Track>) {
@@ -344,5 +308,3 @@ private const val REFRESH_SHORTEST_MS = 700L
 /** The spinner of a pull gives up after this long, whatever is still being read. */
 private const val REFRESH_LONGEST_MS = 20_000L
 
-/** How long a queue just handed over is waited for before its shuffle is given up on. */
-private const val SHUFFLE_WAIT_MS = 10_000L

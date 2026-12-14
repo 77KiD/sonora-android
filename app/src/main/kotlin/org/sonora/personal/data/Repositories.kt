@@ -124,6 +124,9 @@ interface PlaybackRepository {
     fun next()
     fun previous()
     fun toggleShuffle()
+    /** Writes the phone's own shuffle flag (PlaybackService.shuffle), whether or not a computer is followed.
+     *  The player lays a new queue out by this flag, so "Shuffle all" writes it before it hands the queue over. */
+    fun setShuffle(on: Boolean)
     fun cycleRepeat()
     fun seekTo(positionMs: Long)                          // seekNow
     fun toggleFavorite()                                  // toggleFavoriteNow

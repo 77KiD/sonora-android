@@ -82,6 +82,10 @@ internal class EnginePlaybackRepository(private val c: Container) : PlaybackRepo
 
     override fun toggleShuffle() = follow.control("shuffle")
 
+    override fun setShuffle(on: Boolean) {
+        PlaybackService.shuffle = on
+    }
+
     override fun cycleRepeat() = follow.control("repeat")
 
     override fun seekTo(positionMs: Long) {
