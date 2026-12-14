@@ -94,13 +94,13 @@ Some deliberate limits:
 
 ## Other features
 
-Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, Kugou, NetEase and YouTube Music for songs that are not Spotify's; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and a [link with desktop Sonora](#computer-link).
+Background playback, lock screen and notification controls, a home screen widget, Android Auto, a sleep timer, a queue, shuffle and repeat, play history, lyrics (from LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, each of which **Settings → Lyrics → Lyrics from other services** turns off, and asked once a song, since lyrics that were found are kept on the phone; with the romanization of Japanese, Chinese and Korean songs under each line, as on the desktop, and Simplified Chinese lyrics shown in Traditional characters if you like), song credits, a 10-band equalizer, preloading the next song, and a [link with desktop Sonora](#computer-link).
 
 The look follows the system or is set to dark or light, and the desktop app's theme files work too: a few come with the app, and others can be added from the install links on [sonorahq.org/themes](https://sonorahq.org/themes).
 
 The interface comes in the same 21 languages as the desktop app, worded after the desktop app's language packs. Switch it under **Settings → Language**; by default it follows the phone. Only 6 are built in (Traditional Chinese, Simplified Chinese, English, Japanese, Korean and Spanish). The other 15 are language packs, whose sources are in [languages/](languages/) and which are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages). Download the one you need under **Settings → Language → More languages…**, so the app itself stays small.
 
-The app checks for new versions: automatically when it opens (at most once a day, which can be turned off under **Settings → General → Updates**), or by hand in the same place. When there is a new version it asks first, then downloads the APK, checks its SHA-256 and hands it to the system installer, which asks once more before installing. New versions are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages), which is where the app looks for updates (this repository used to be private, which is why releases are not kept here): the APK is in that repository's GitHub Releases, where the latest one can be [downloaded](https://github.com/77KiD/sonora-android-languages/releases/latest), and `app/latest.json` records the latest version, where its APK is and its hash. To publish: commit, build with `build.ps1 -Release`, then run `python scripts/publish-release.py <folder of sonora-android-languages> --push`.
+The app checks for new versions: automatically when it opens (at most once a day, which can be turned off under **Settings → General → Updates**), or by hand in the same place. When there is a new version it asks first, then downloads the APK, checks its SHA-256 and hands it to the system installer, which asks once more before installing. New versions are published in [sonora-android-languages](https://github.com/77KiD/sonora-android-languages), which is where the app looks for updates (this repository used to be private, which is why releases are not kept here): the APK is in that repository's GitHub Releases, where the latest one can be [downloaded](https://github.com/77KiD/sonora-android-languages/releases/latest), and `app/latest.json` records the latest version, where its APK is and its hash. The offer lists what is new, and the download shows its progress and can be cancelled. With **Preview versions** turned on in the same place, versions handed out for testing before a release are offered too (`app/preview.json`). How a version is published is under Building on GitHub below.
 
 The **Artists** page lists every artist of the current source. When the source includes YouTube Music or Deezer, it also lists the artists your account subscribes to or follows there, and opening one shows their page on that service. Albums saved in your Deezer account come after its playlists. Pull down on any page to reload it: library pages sync the current source again, and the home page reloads each service's recommendations.
 
@@ -120,12 +120,12 @@ Sonora on the phone and Sonora on a computer on the same network work together: 
 
 **Pairing**
 
-1. In the desktop app, open **Settings → Playback → Phone** and note the code (press **Start pairing** first if there is none yet). If Windows Firewall asks, let Sonora use **private networks**.
+1. In the desktop app, open **Settings → Playback → Phone** and press **Start pairing**. The code is shown until Sonora is closed and is not kept on the computer; to pair again later, press **Make a new code**, which unpairs phones that hold the old one. If Windows Firewall asks, let Sonora use **private networks**.
 
    <img src="docs/screenshots/en/desktop-link-settings.webp" width="420" alt="The phone link in the desktop settings: the pairing code and address (hidden here)">
 
 2. Put the phone and the computer on the same network (the same Wi-Fi, or the computer on the phone's hotspot). Sonora on the phone finds the computer when it opens and asks whether to link with it; the **Computer link** card on the streaming services page starts it too.
-3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address and the code. Five wrong codes lock pairing for a minute.
+3. Enter the code. If the phone does not find the computer, type its address: the same desktop settings page shows it, and `sonora link` in a terminal prints the address (and the code, the one time it makes it). Five wrong codes lock pairing for a minute. The code is never sent over the network, and everything the two say after that is encrypted (see item 6 of [Security](SECURITY.md)); the app and the desktop extras have to be updated together, and with only one of them updated the phone says the version on the computer does not fit.
 
 **Playback device**, the key by the heart in the player (in the row of keys at the bottom of the full-screen player), lists the phone and the paired computer together, each with what it is playing, and ticks the one that sounds. Picking the other one moves the song there and carries on from the same moment (the desktop app's device menu has **Play on the phone** too); a Spotify song playing on the phone moves to the computer the same way. When the phone plays a Spotify song and is signed in with your own Client ID, the menu also has **Soloist on the computer**: Soloist is the Spotify player desktop Sonora runs under the name "Sonora Soloist", and picking it starts the phone's song, from the same moment, and up to 49 Spotify songs queued after it there through the Web API, then pauses the phone. The sound then comes from the computer; the **Spotify Connect devices** list (Spotify's account actions) lists Soloist first, does the same, and has its volume. This needs Spotify Premium and Sonora open on the computer with Soloist on; whether Spotify lets the phone start a Soloist that sits idle is not yet confirmed, and when it refuses the phone says so and goes on playing. Google Cast and the **Computer link** menu sit below the devices.
 
@@ -163,13 +163,15 @@ It needs Git, Rust and the C++ tools of Visual Studio Build Tools, and the first
 
 ## Install
 
+Read [Security](SECURITY.md) before you install: it gives the signing fingerprint to check, and what signing in to an account inside the app exposes.
+
 Download the latest APK from [Releases](https://github.com/77KiD/sonora-android-languages/releases/latest).
 
 Copy `Sonora-Personal-<version>-release.apk` to the phone and install it over the existing app. Do not uninstall first, so your data is kept. Later versions must be signed with the same signing key to install over it.
 
 ## Storage
 
-Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are managed directly by `ytmusic-rs` in the app's `noBackupFilesDir`, relying on Android's private app directory and the device's storage protection.
+Each service's sign-in credentials are encrypted with a device-bound Android Keystore key (AES-GCM). YouTube's rotating cookies are kept by `ytmusic-rs` in a file in the app's `noBackupFilesDir`; the file is encrypted (AES-256-GCM) under a key of its own, which is kept with the sign-in that the Keystore encrypts.
 
 ## Build
 
@@ -188,6 +190,29 @@ When only Java or the interface changed, the native library already built can be
 - Without `-Release` you get a quicker debug build, `Sonora-Personal-<version>.apk`.
 - `-Release` shrinks and optimizes, producing `Sonora-Personal-<version>-release.apk`. It needs the signing key in `%USERPROFILE%\.sonora-signing`; run `scripts\new-signing-key.ps1` the first time. The key is not part of this repository.
 - By default only ARM64 is included; for the emulator use `-Architectures arm64-v8a,x86_64`.
+
+On Linux and macOS `build.sh` does the same: `./build.sh` for the debug build, `./build.sh --release` for the release (the key is looked for in `~/.sonora-signing` or `SONORA_SIGNING`, its password in `SONORA_SIGN_PASS`), `--skip-native` to reuse the native library, and `./build.sh --preview` for **Sonora Preview**, a copy under its own package (`org.sonora.personal.preview`) that installs beside the real app without touching it.
+
+### Tests
+
+What needs no phone is tested on the computer that builds:
+
+- `./gradlew :app:testDebugUnitTest` (`.\gradlew.bat` on Windows) runs the app's tests in `app/src/test`: for one, which published files are taken for an update and when a version counts as newer.
+- `cargo test --locked --lib` in `native` runs the native library's own.
+- `python3 scripts/language-packs.py check` sets every language pack against the English strings.
+
+Nothing here runs the app: what a change does on a phone is still tried on one.
+
+### Building on GitHub
+
+One workflow in `.github/workflows` builds the app on GitHub, so testing a change needs no computer with the tools:
+
+- **Build pull request** builds Sonora Preview for every pull request, and for any branch when run by hand from the Actions tab. It runs the tests above first, and a build whose tests fail gives no APK. The APK is under the run's **Artifacts**. Each build is signed with a debug key made for that run, so a newer test build does not install over an older one: remove the older one first.
+
+GitHub does not build the release and holds no signing key: the key stays on the maintainer's computer, and nothing built on GitHub installs over Sonora. A release takes two steps there, from a tree with nothing uncommitted:
+
+1. `powershell -ExecutionPolicy Bypass -File build.ps1 -Release` builds and signs `Sonora-Personal-<version>-release.apk`.
+2. `python scripts/publish-release.py <folder of sonora-android-languages> --push` publishes it. With `--preview` it is published as a version for testing, offered only to phones with **Preview versions** turned on.
 
 ## License
 

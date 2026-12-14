@@ -518,6 +518,9 @@
   "update_downloading": "Güncelleme indiriliyor…",
   "update_download_failed": "Güncelleme indirilemedi",
   "update_install_failed": "Güncelleme yüklenemedi",
+  "update_whats_new": "Yenilikler",
+  "update_preview": "Ön sürümler",
+  "update_preview_detail": "Yayımlanmadan önceki deneme sürümlerini de öner. Daha fazla hata içerebilirler.",
   "project": "Proje",
   "license": "Lisans",
   "license_value": "GPL-3.0 ya da sonrası",
@@ -612,6 +615,8 @@
   "scrobble_api_key": "API anahtarı",
   "scrobble_not_connected": "Bağlı değil",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Zamanlama varsa şarkı sözlerini sözcük sözcük vurgula"
+  "karaoke_lyrics_detail": "Zamanlama varsa şarkı sözlerini sözcük sözcük vurgula",
+  "lyric_catalogues": "Diğer hizmetlerden şarkı sözleri",
+  "lyric_catalogues_detail": "Şarkı sözlerini LRCLIB, lrc.red, Kugou, NetEase ve YouTube Music'te arar; bu hizmetler böylece ne dinlediğinizi öğrenir. Kapalıyken sözler yalnızca şarkının kendi dosyasından, sunucunuzdan veya YouTube'dan gelir."
  }
 }

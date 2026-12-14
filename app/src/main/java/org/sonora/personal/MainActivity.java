@@ -485,7 +485,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         boolean keepable=false;if(!page.equals("downloads"))for(Track t:tracks)if(Offline.can(this,t)){keepable=true;break;}
         if(keepable){Glyph keep=icon("download",R.string.download_all,()->downloadAll(tracks));GradientDrawable around=round(BG,19);around.setStroke(dp(1),BORDER);keep.setBackground(around);
             LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(dp(38),dp(38));kp.leftMargin=dp(10);buttons.addView(keep,kp);}
-        if(extra!=null){buttons.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));buttons.addView(extra,new LinearLayout.LayoutParams(-2,dp(38)));}
+        // What is left of the row is the extra button's, at its end: a long label (the sort order's) is cut short with
+        // an ellipsis there instead of running off the screen.
+        if(extra!=null){
+            if(extra instanceof TextView label){label.setSingleLine(true);label.setEllipsize(TextUtils.TruncateAt.END);}
+            FrameLayout room=new FrameLayout(this);room.setPadding(dp(10),0,0,0);
+            room.addView(extra,new FrameLayout.LayoutParams(-2,dp(38),Gravity.END|Gravity.CENTER_VERTICAL));
+            buttons.addView(room,new LinearLayout.LayoutParams(0,-2,1));
+        }
         if(landscape)info.addView(buttons);else rows.addView(buttons);
     }
     private void playAll(List<Track> tracks,boolean shuffled){
@@ -2034,6 +2041,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     // ---- Updates ------------------------------------------------------------------------------------
     private boolean updateAsking;
     private boolean updatesAuto(){return view().getBoolean("update_auto",true);}
+    /** Whether versions handed out for testing, before they are released, are offered too. */
+    private boolean updatePreviews(){return view().getBoolean("update_preview",false);}
     /** Looks for a newer Sonora: on opening, once a day at most and only when that is wanted, and whenever asked
      *  from the settings. One the listener put off is not offered again on opening; asking offers it. */
     private void checkUpdate(boolean asked){
@@ -2043,29 +2052,52 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         updateAsking=true;
         io.execute(()->{
             Updates.Release found=null;Exception trouble=null;
-            try{found=Updates.newer(this);}catch(Exception e){trouble=e;android.util.Log.w("Sonora","update check failed: "+e);}
+            try{found=Updates.newer(this,updatePreviews());}catch(Exception e){trouble=e;android.util.Log.w("Sonora","update check failed: "+e);}
             Updates.Release release=found;Exception failed=trouble;
             main.post(()->{
                 updateAsking=false;if(!alive)return;
                 if(failed!=null){if(asked)toast(R.string.update_failed);return;}
                 kept.edit().putLong("checked",System.currentTimeMillis()).apply();
                 if(release==null){android.util.Log.i("Sonora","update check: "+Updates.installed(this)+" is the latest");if(asked)toast(R.string.update_none);return;}
-                android.util.Log.i("Sonora","update check: "+release.version+" is published, this is "+Updates.installed(this));
-                if(!asked&&release.version.equals(kept.getString("later","")))return;
-                dialog().setTitle(R.string.updates).setMessage(getString(R.string.update_available,release.version,Updates.installed(this)))
+                android.util.Log.i("Sonora","update check: "+release.name()+" is published, this is "+Updates.installedName(this,release));
+                String later=kept.getString("later","");
+                if(!asked&&(release.key().equals(later)||release.version.equals(later)))return;
+                // What is new goes under the offer, where the release says.
+                String offer=getString(R.string.update_available,release.name(),Updates.installedName(this,release));
+                if(!release.notes.isEmpty())offer+="\n\n"+getString(R.string.update_whats_new)+"\n"+release.notes;
+                dialog().setTitle(R.string.updates).setMessage(offer)
                     .setPositiveButton(R.string.update_install,(d,which)->installUpdate(release))
-                    .setNegativeButton(R.string.update_later,(d,which)->kept.edit().putString("later",release.version).apply()).show();
+                    .setNegativeButton(R.string.update_later,(d,which)->kept.edit().putString("later",release.key()).apply()).show();
             });
         });
     }
-    /** Downloads the release and hands it to the system's installer, which asks before it installs. */
+    /** Downloads the release, showing how far it has come and a way to stop, and hands it to the system's
+     *  installer, which asks before it installs. */
     private void installUpdate(Updates.Release release){
-        toast(R.string.update_downloading);
+        var cancelled=new java.util.concurrent.atomic.AtomicBoolean();
+        LinearLayout body=vertical();body.setPadding(dp(24),dp(12),dp(24),0);
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setIndeterminate(true);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PRIMARY));bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(PRIMARY));
+        TextView count=text("",13,MUTED);count.setPadding(0,dp(8),0,0);
+        body.addView(bar,new LinearLayout.LayoutParams(-1,-2));body.addView(count);
+        AlertDialog shown=dialog().setTitle(R.string.update_downloading).setView(body).setCancelable(false)
+            .setNegativeButton(R.string.cancel,(d,which)->cancelled.set(true)).show();
         io.execute(()->{
-            try{Updates.install(this,Updates.download(this,release));}
-            catch(Exception e){android.util.Log.w("Sonora","update not downloaded: "+e);main.post(()->{if(alive)toast(R.string.update_download_failed);});}
+            try{
+                java.io.File apk=Updates.download(this,release,(done,total)->main.post(()->{
+                    if(!alive||!shown.isShowing())return;
+                    if(total>0){bar.setIndeterminate(false);bar.setProgress((int)Math.min(1000,done*1000/total));}
+                    count.setText(total>0?megabytes(done)+" / "+megabytes(total)+" MB":megabytes(done)+" MB");
+                }),cancelled);
+                main.post(()->{if(shown.isShowing())try{shown.dismiss();}catch(Exception ignored){}});
+                Updates.install(this,apk);
+            }catch(Exception e){
+                android.util.Log.w("Sonora","update not downloaded: "+e);
+                main.post(()->{if(shown.isShowing())try{shown.dismiss();}catch(Exception ignored){}if(alive&&!cancelled.get())toast(R.string.update_download_failed);});
+            }
         });
     }
+    private static String megabytes(long bytes){return String.format(Locale.ROOT,"%.1f",bytes/1048576.0);}
     /** The phone's own language, the six Sonora carries, the packs installed, and a way to more. */
     private void languageActions(){
         List<String> names=new ArrayList<>(),tags=new ArrayList<>();
@@ -2953,6 +2985,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingGroup(R.string.updates);
         settingRow("Sonora "+version,getString(R.string.update_check),valueChevron(""),()->checkUpdate(true));
         settingRow(getString(R.string.update_auto),null,toggleSwitch(updatesAuto(),on->view().edit().putBoolean("update_auto",on).apply()),null);
+        settingRow(getString(R.string.update_preview),getString(R.string.update_preview_detail),toggleSwitch(updatePreviews(),on->view().edit().putBoolean("update_preview",on).apply()),null);
         settingGroup(R.string.project);
         settingRow(getString(R.string.license),null,valueLink(getString(R.string.license_value)),()->openUrl(LICENSE_URL));
         // Sonora itself, then this Android port of it, each under its address.
@@ -3192,6 +3225,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         settingRow(getString(R.string.lyric_follow),null,toggleSwitch(view().getBoolean("lyric_follow",true),on->view().edit().putBoolean("lyric_follow",on).apply()),null);
         settingRow(getString(R.string.lyric_tap),null,toggleSwitch(view().getBoolean("lyric_tap",true),on->view().edit().putBoolean("lyric_tap",on).apply()),null);
         settingRow(getString(R.string.karaoke_lyrics),getString(R.string.karaoke_lyrics_detail),toggleSwitch(karaokeOn(),on->{view().edit().putBoolean("karaoke_lyrics",on).apply();lyricsChanged();}),null);
+        settingRow(getString(R.string.lyric_catalogues),getString(R.string.lyric_catalogues_detail),valueChevron(lyricServiceSummary()),this::chooseLyricServices);
         int scale=lyricScale();
         settingRow(getString(R.string.lyric_size),null,stepper(scale+"%",()->setLyricScale(scale-10),()->setLyricScale(scale+10)),null);
         settingRow(getString(R.string.romanized_lyrics),getString(R.string.romanized_lyrics_detail),toggleSwitch(romanizedOn(),on->{view().edit().putBoolean("romanized_lyrics",on).apply();lyricsChanged();main.post(this::showRows);}),null);
@@ -3352,7 +3386,14 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
         rows.addView(rule(ROW_BORDER));
     }
-    private TextView valueText(String value){TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);return t;}
+    /** A row's value, beside its name. It is kept to under half the narrow side of the screen and two lines: a long
+     *  one took the whole row, the name beside it wrapped a letter to the line, and the row grew a screen tall. */
+    private TextView valueText(String value){
+        TextView t=text(value,13,MUTED);t.setPadding(dp(8),0,0,0);
+        android.util.DisplayMetrics screen=getResources().getDisplayMetrics();
+        t.setMaxWidth(Math.min(screen.widthPixels,screen.heightPixels)*45/100);t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);t.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        return t;
+    }
     private TextView valueChevron(String value){TextView t=valueText(value);t.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,tinted(R.drawable.up_forward,MUTED,14),null);t.setCompoundDrawablePadding(dp(6));return t;}
     private Switch toggleSwitch(boolean on,java.util.function.Consumer<Boolean> change){
         Switch toggle=new Switch(this);toggle.setChecked(on);
@@ -3694,8 +3735,19 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(MediaServer.own(track.source)&&MediaServer.ready(this,track.source))found=MediaServer.lyrics(this,track);
             // A file on the phone shows the lyrics written inside it before any are looked for elsewhere.
             if(track.source.equals("local"))found=LocalMusic.lyrics(this,track);
-            if(found==null)try{found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length).put("words",karaokeOn()));}
-            catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
+            // A lyric service that is asked learns the song is played: what it answered is kept, and it is asked
+            // once and not each time the song plays. Only the services the listener left on are asked.
+            if(found==null){
+                java.util.Set<String> on=lyricServices();JSONArray sources=new JSONArray();StringBuilder named=new StringBuilder();
+                for(String service:LYRIC_SERVICES)if(on.contains(service)){sources.put(service);named.append(service).append(' ');}
+                String song=key+(karaokeOn()?"|words":"|lines"),services=named.toString();
+                found=LyricCache.read(this,song,services);
+                if(found!=null)android.util.Log.i("Sonora","lyrics kept on the phone, nobody asked");
+                else try{
+                    found=NativeBridge.INSTANCE.call("lyrics",new JSONObject().put("source",track.source).put("id",track.id).put("title",track.title).put("artist",track.artist).put("duration",length).put("words",karaokeOn()).put("sources",sources));
+                    LyricCache.write(this,song,services,found);
+                }catch(Exception e){android.util.Log.w("Sonora","lyrics failed: "+e.getMessage());}
+            }
             if(found!=null)found=romanized(found);
             JSONObject result=found;
             android.util.Log.i("Sonora","lyrics read in "+(SystemClock.elapsedRealtime()-asked)+"ms");
@@ -3805,6 +3857,28 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     }
     // ---- The desktop's karaoke: the line being sung fills with light as its words are sung ---------------
     private boolean karaokeOn(){return view().getBoolean("karaoke_lyrics",true);}
+    /** The services a song's lyrics may be looked up with, as the native side names them, and as they are shown. */
+    private static final String[] LYRIC_SERVICES={"lrclib","lrcred","kugou","netease","youtube"},LYRIC_SERVICE_NAMES={"LRCLIB","lrc.red","Kugou 酷狗","NetEase 網易雲","YouTube Music"};
+    /** The lyric services the listener left on: all of them until some are turned off. Each one that is asked
+     *  learns of the song; with none on, lyrics come only from the file itself, the listener's own server, or
+     *  YouTube for a song of its own. */
+    private java.util.Set<String> lyricServices(){
+        java.util.Set<String> kept=view().getStringSet("lyric_services",null);
+        return kept!=null?kept:new java.util.HashSet<>(Arrays.asList(LYRIC_SERVICES));
+    }
+    private String lyricServiceSummary(){
+        java.util.Set<String> on=lyricServices();List<String> names=new ArrayList<>();
+        for(int i=0;i<LYRIC_SERVICES.length;i++)if(on.contains(LYRIC_SERVICES[i]))names.add(LYRIC_SERVICE_NAMES[i]);
+        return names.isEmpty()?getString(R.string.off):TextUtils.join(", ",names);
+    }
+    private void chooseLyricServices(){
+        java.util.Set<String> chosen=lyricServices();boolean[] on=new boolean[LYRIC_SERVICES.length];
+        for(int i=0;i<on.length;i++)on[i]=chosen.contains(LYRIC_SERVICES[i]);
+        dialog().setTitle(R.string.lyric_catalogues).setMultiChoiceItems(LYRIC_SERVICE_NAMES,on,(d,which,checked)->on[which]=checked).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.save,(d,w)->{
+            java.util.Set<String> picked=new java.util.HashSet<>();for(int i=0;i<on.length;i++)if(on[i])picked.add(LYRIC_SERVICES[i]);
+            view().edit().putStringSet("lyric_services",picked).apply();lyricsChanged();if(page.equals("settings"))showRows();
+        }).show();
+    }
     /** For each line whose words are timed: every word's start, its end, and where in the line's text it ends. */
     private long[][] lyricWords;
     /** How many letters of the line being sung are lit (-1 before it is first drawn), and the time they were lit for. */

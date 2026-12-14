@@ -219,6 +219,27 @@ public final class PlaybackService extends Service {
     /** Whether Sonora's window is on screen, and whether the screen is on: with nobody looking, the half-second tick
      *  keeps its time but tells neither the window nor the home screen widget. */
     static volatile boolean watched;private volatile boolean lit=true;
+    // ---- Closing in the background -----------------------------------------------------------------
+    /** As other players do, a song left paused with Sonora out of sight this long closes the player: the
+     *  notification goes, the player and its memory are let go, and Android may end the app. Where the song stood is
+     *  kept, so play in the window, the widget or the car goes on from there. */
+    static final long CLOSE_AFTER=30*60*1000L;
+    /** Since when nothing has played with the window out of sight, on the elapsed clock (which runs on while the
+     *  phone sleeps), or 0. */
+    private long stillSince;
+    /** Whether a car's media service is bound here: the car may want the player while it shows nothing. */
+    private boolean carBound;
+    static boolean closes(boolean still,long since,long now){return still&&since>0&&now-since>=CLOSE_AFTER;}
+    /** Whether the player is idle in a way that may close it: paused, out of sight, with no car, cast or other app's
+     *  interruption still waiting on it. */
+    private boolean idleOutOfSight(){
+        return !playing&&!loading&&!skipping&&!watched&&!carBound&&interruptedAt==0&&!resumeOnFocus&&!Casting.connected();
+    }
+    /** Closes the player as the notification's own dismissal does. */
+    private void close(String why){
+        android.util.Log.i("Sonora","player closed: "+why);
+        stopSelf();
+    }
     private final BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
         lit=Intent.ACTION_SCREEN_ON.equals(i.getAction());if(lit)SonoraWidget.update(PlaybackService.this);}};
     private final BroadcastReceiver unplugged=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pause();}};
@@ -1203,6 +1224,12 @@ public final class PlaybackService extends Service {
             if(watched)sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));
             if(lit)SonoraWidget.update(PlaybackService.this);
         }
+        if(!idleOutOfSight())stillSince=0;else if(stillSince==0)stillSince=tickNow;
+        if(closes(stillSince>0,stillSince,tickNow)){
+            // The clock goes on ticking: a service something still holds is not ended by this, and onDestroy
+            // takes the tick away when it is.
+            stillSince=0;close("paused and out of sight for "+CLOSE_AFTER/60000+" minutes");
+        }
         main.postDelayed(this,playing||loading||skipping?500:3000);
     }};
     private long statusAsked,sessionAt;
@@ -1349,7 +1376,9 @@ public final class PlaybackService extends Service {
     }
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
-        Scrobbler.ended(this);savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
+        Scrobbler.ended(this);
+        if(forgotten)forget();else savePlace();
+        video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
         releaseWake();unfocus();unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);showsNone();
         SoloistBridge.block(false);
@@ -1358,5 +1387,31 @@ public final class PlaybackService extends Service {
     /** The session a car steers. The car's own service binds here, which keeps this one alive while it is. */
     MediaSession.Token token(){return session.getSessionToken();}
     private final IBinder held=new Binder();
-    @Override public IBinder onBind(Intent intent){return held;}
+    @Override public IBinder onBind(Intent intent){carBound=true;return held;}
+    // Android calls onBind once for the car's service and hands the same binder out after that, so a car that
+    // comes back is only heard of through onRebind, which it calls when onUnbind answered true.
+    @Override public boolean onUnbind(Intent intent){carBound=false;return true;}
+    @Override public void onRebind(Intent intent){carBound=true;}
+    /** Swiping Sonora away from the recent apps stops what plays and closes the player, and nothing of it is kept:
+     *  Sonora opens the next time with no song waiting. */
+    @Override public void onTaskRemoved(Intent root){
+        super.onTaskRemoved(root);
+        // The car shows and steers the player by itself, with no window of Sonora's: it keeps it.
+        if(carBound)return;
+        main.removeCallbacks(resumeSoon);resumeOnFocus=false;interruptedAt=0;
+        if(playing||loading||skipping)pause();
+        // At once, and written through: Android often ends the app right after this, before onDestroy.
+        forgotten=true;forget();close("swiped away");
+    }
+    /** Set when Sonora was swiped away: the player then ends without keeping the song, its place and the queue. */
+    private boolean forgotten;
+    private void forget(){getSharedPreferences("playback",0).edit().clear().commit();getSharedPreferences("playback_queue",0).edit().clear().commit();placeStamp="";}
+    /** Android asks for memory back: what a paused player can do without is let go. */
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        // The window going out of sight is not a want of memory; the window lets its own pictures go then.
+        if(level<TRIM_MEMORY_RUNNING_LOW||level==TRIM_MEMORY_UI_HIDDEN)return;
+        Artwork.trim();
+        if(!playing&&!loading&&!skipping){dropAhead();park();android.util.Log.i("Sonora","memory let go at trim level "+level);}
+    }
 }

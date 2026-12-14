@@ -525,6 +525,9 @@
     <string name="update_downloading">Downloading the update…</string>
     <string name="update_download_failed">Couldn\'t download the update</string>
     <string name="update_install_failed">Couldn\'t install the update</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_preview">Preview versions</string>
+    <string name="update_preview_detail">Also offer versions handed out for testing before they are released. They may have more faults.</string>
     <string name="project">Project</string>
     <string name="license">License</string>
     <string name="license_value">GPL-3.0 or later</string>
@@ -620,4 +623,6 @@
     <string name="scrobble_not_connected">Not connected</string>
     <string name="karaoke_lyrics">Karaoke</string>
     <string name="karaoke_lyrics_detail">Highlight lyrics word by word when timing is available</string>
+    <string name="lyric_catalogues">Lyrics from other services</string>
+    <string name="lyric_catalogues_detail">Look songs up on LRCLIB, lrc.red, Kugou, NetEase and YouTube Music, which then see what you play. Turned off, lyrics only come from the file itself, your own server or YouTube.</string>
 </resources>

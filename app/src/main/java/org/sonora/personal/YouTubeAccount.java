@@ -14,10 +14,34 @@ final class YouTubeAccount {
     YouTubeAccount(Context context){this.context=context.getApplicationContext();store=new SecureStore(context,"youtube_account");}
     void restore()throws Exception{
         String saved=store.read();if(saved==null)return;
-        JSONObject data=new JSONObject(saved);publish(open(data,false));
+        JSONObject data=new JSONObject(saved);keyed(data);publish(open(data,false));
+    }
+    /** The name, in what is kept of the account, of the key its cookie file is encrypted under. */
+    static final String COOKIE_KEY="cookie_key";
+    private static final Object KEYING=new Object();
+    /** A key for an account's cookie file: 32 random bytes, in base64. */
+    static String newKey(){byte[] key=new byte[32];new java.security.SecureRandom().nextBytes(key);return java.util.Base64.getEncoder().encodeToString(key);}
+    /**
+     * Gives `data` the key under which the native side keeps the cookies Google rotates to. The key lives with the
+     * sign-in itself, which the phone's Keystore encrypts, so the cookie file is worth nothing without the Keystore.
+     * An account signed in to before there were keys gets one here, and it is kept before it is used: a file must
+     * never be encrypted under a key that was then lost. Where it cannot be kept, the file stays as it was this once.
+     * One at a time, as the car's service and the screen may both restore the account.
+     */
+    private void keyed(JSONObject data)throws Exception{
+        synchronized(KEYING){
+            String saved=store.read();if(saved==null)return;
+            JSONObject kept=new JSONObject(saved);String key=kept.optString(COOKIE_KEY,"");
+            if(key.isEmpty()){
+                key=newKey();
+                try{store.save(kept.put(COOKIE_KEY,key).toString());}catch(Exception unsaved){data.remove(COOKIE_KEY);return;}
+            }
+            data.put(COOKIE_KEY,key);
+        }
     }
     void accept(String cookies,int index,String page,java.util.function.BooleanSupplier active)throws Exception{
-        JSONObject data=new JSONObject().put("cookies",cookies).put("authuser",index).put("page_id",page);
+        // A new sign-in has a new key: nothing an earlier one left on the phone opens with it.
+        JSONObject data=new JSONObject().put("cookies",cookies).put("authuser",index).put("page_id",page).put(COOKIE_KEY,newKey());
         JSONObject result=open(data,true);
         if(!active.getAsBoolean()){close(result.optLong("session"));throw new java.io.IOException("Cancelled");}
         store.save(data.toString());kept=true;publish(result);
@@ -63,7 +87,7 @@ final class YouTubeAccount {
     }
     JSONArray identities()throws Exception{return request("yt_identities",new JSONObject()).getJSONArray("accounts");}
     void selectPage(String page)throws Exception{
-        JSONObject data=new JSONObject(store.read());String current=data.optString("page_id","");
+        JSONObject data=new JSONObject(store.read());keyed(data);String current=data.optString("page_id","");
         data.put("page_id",page).put("copy_from_page",current);JSONObject result=open(data,false);
         data.remove("copy_from_page");data.remove("fresh");data.remove("directory");store.save(data.toString());kept=true;publish(result);
     }

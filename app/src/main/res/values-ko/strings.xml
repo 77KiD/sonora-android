@@ -515,6 +515,9 @@
     <string name="update_downloading">업데이트 다운로드 중…</string>
     <string name="update_download_failed">업데이트를 다운로드할 수 없습니다</string>
     <string name="update_install_failed">업데이트를 설치할 수 없습니다</string>
+    <string name="update_whats_new">변경 사항</string>
+    <string name="update_preview">미리보기 버전</string>
+    <string name="update_preview_detail">정식 출시 전의 테스트 버전도 안내합니다. 오류가 더 있을 수 있습니다.</string>
     <string name="project">프로젝트</string>
     <string name="license">라이선스</string>
     <string name="license_value">GPL-3.0 이상</string>
@@ -610,4 +613,6 @@
     <string name="scrobble_not_connected">연결되지 않음</string>
     <string name="karaoke_lyrics">노래방 스타일 가사</string>
     <string name="karaoke_lyrics_detail">타이밍 정보가 있는 경우 가사를 단어별로 강조 표시합니다.</string>
+    <string name="lyric_catalogues">다른 서비스에서 가사 찾기</string>
+    <string name="lyric_catalogues_detail">LRCLIB, lrc.red, Kugou, NetEase, YouTube Music에서 가사를 찾습니다. 이 서비스들은 재생 중인 곡을 알게 됩니다. 끄면 가사는 곡의 파일, 내 서버 또는 YouTube에서만 가져옵니다.</string>
 </resources>

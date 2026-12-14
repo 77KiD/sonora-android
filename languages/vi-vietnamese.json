@@ -518,6 +518,9 @@
   "update_downloading": "Đang tải xuống bản cập nhật…",
   "update_download_failed": "Không thể tải xuống bản cập nhật",
   "update_install_failed": "Không thể cài đặt bản cập nhật",
+  "update_whats_new": "Có gì mới",
+  "update_preview": "Bản xem trước",
+  "update_preview_detail": "Đề xuất cả các bản thử nghiệm trước khi phát hành. Chúng có thể có nhiều lỗi hơn.",
   "project": "Dự án",
   "license": "Giấy phép",
   "license_value": "GPL-3.0 trở lên",
@@ -612,6 +615,8 @@
   "scrobble_api_key": "Khóa API",
   "scrobble_not_connected": "Chưa kết nối",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Làm nổi bật lời bài hát theo từng từ khi có dữ liệu thời gian"
+  "karaoke_lyrics_detail": "Làm nổi bật lời bài hát theo từng từ khi có dữ liệu thời gian",
+  "lyric_catalogues": "Lời bài hát từ dịch vụ khác",
+  "lyric_catalogues_detail": "Tìm lời bài hát trên LRCLIB, lrc.red, Kugou, NetEase và YouTube Music; các dịch vụ này nhờ đó biết bạn đang nghe gì. Khi tắt, lời bài hát chỉ lấy từ tệp của bài hát, máy chủ của bạn hoặc YouTube."
  }
 }

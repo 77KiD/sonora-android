@@ -515,6 +515,9 @@
     <string name="update_downloading">正在下載更新…</string>
     <string name="update_download_failed">無法下載更新</string>
     <string name="update_install_failed">無法安裝更新</string>
+    <string name="update_whats_new">更新內容</string>
+    <string name="update_preview">預覽版</string>
+    <string name="update_preview_detail">也提供正式發佈前的測試版本，可能比較不穩定。</string>
     <string name="project">專案</string>
     <string name="license">授權條款</string>
     <string name="license_value">GPL-3.0 或更高版本</string>
@@ -610,4 +613,6 @@
     <string name="scrobble_not_connected">未連線</string>
     <string name="karaoke_lyrics">逐字歌詞</string>
     <string name="karaoke_lyrics_detail">歌詞有時間軸時，逐字醒目顯示</string>
+    <string name="lyric_catalogues">從其他服務查詢歌詞</string>
+    <string name="lyric_catalogues_detail">向 LRCLIB、lrc.red、酷狗、網易雲音樂與 YouTube Music 查詢歌詞，這些服務會因此得知你播放的歌曲。關閉後，歌詞只來自歌曲本身的檔案、你自己的伺服器或 YouTube。</string>
 </resources>

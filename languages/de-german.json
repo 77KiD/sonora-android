@@ -518,6 +518,9 @@
   "update_downloading": "Update wird heruntergeladen…",
   "update_download_failed": "Update konnte nicht heruntergeladen werden",
   "update_install_failed": "Update konnte nicht installiert werden",
+  "update_whats_new": "Neuerungen",
+  "update_preview": "Vorabversionen",
+  "update_preview_detail": "Auch Testversionen vor ihrer Veröffentlichung anbieten. Sie können mehr Fehler enthalten.",
   "project": "Projekt",
   "license": "Lizenz",
   "license_value": "GPL-3.0 oder später",
@@ -612,6 +615,8 @@
   "scrobble_api_key": "API-Schlüssel",
   "scrobble_not_connected": "Nicht verbunden",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Den Songtext Wort für Wort hervorheben, wenn Timings vorliegen"
+  "karaoke_lyrics_detail": "Den Songtext Wort für Wort hervorheben, wenn Timings vorliegen",
+  "lyric_catalogues": "Songtexte von anderen Diensten",
+  "lyric_catalogues_detail": "Sucht Songtexte bei LRCLIB, lrc.red, Kugou, NetEase und YouTube Music, die dadurch erfahren, was du hörst. Ausgeschaltet kommen Songtexte nur aus der Datei des Titels, von deinem Server oder von YouTube."
  }
 }

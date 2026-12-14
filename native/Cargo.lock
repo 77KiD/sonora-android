@@ -2528,6 +2528,7 @@ dependencies = [
  "regex-lite",
  "reqwest",
  "reqwest_cookie_store",
+ "ring",
  "rquickjs",
  "serde",
  "serde_json",

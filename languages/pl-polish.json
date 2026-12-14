@@ -518,6 +518,9 @@
   "update_downloading": "Pobieranie aktualizacji…",
   "update_download_failed": "Nie udało się pobrać aktualizacji",
   "update_install_failed": "Nie udało się zainstalować aktualizacji",
+  "update_whats_new": "Co nowego",
+  "update_preview": "Wersje testowe",
+  "update_preview_detail": "Proponuj także wersje testowe przed ich wydaniem. Mogą zawierać więcej błędów.",
   "project": "Projekt",
   "license": "Licencja",
   "license_value": "GPL-3.0 lub nowsza",
@@ -612,6 +615,8 @@
   "scrobble_api_key": "Klucz API",
   "scrobble_not_connected": "Niepodłączone",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Podświetlaj tekst słowo po słowie, gdy dostępne jest dopasowanie w czasie"
+  "karaoke_lyrics_detail": "Podświetlaj tekst słowo po słowie, gdy dostępne jest dopasowanie w czasie",
+  "lyric_catalogues": "Teksty z innych serwisów",
+  "lyric_catalogues_detail": "Szuka tekstów w LRCLIB, lrc.red, Kugou, NetEase i YouTube Music, które w ten sposób dowiadują się, czego słuchasz. Po wyłączeniu teksty pochodzą tylko z pliku utworu, z twojego serwera lub z YouTube."
  }
 }

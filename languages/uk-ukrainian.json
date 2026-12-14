@@ -518,6 +518,9 @@
   "update_downloading": "Завантаження оновлення…",
   "update_download_failed": "Не вдалося завантажити оновлення",
   "update_install_failed": "Не вдалося встановити оновлення",
+  "update_whats_new": "Що нового",
+  "update_preview": "Попередні версії",
+  "update_preview_detail": "Пропонувати також тестові версії до їх випуску. У них може бути більше помилок.",
   "project": "Проєкт",
   "license": "Ліцензія",
   "license_value": "GPL-3.0 або новіша",
@@ -612,6 +615,8 @@
   "scrobble_api_key": "API-ключ",
   "scrobble_not_connected": "Не підключено",
   "karaoke_lyrics": "Караоке",
-  "karaoke_lyrics_detail": "Підсвічувати текст слово за словом, коли є таймінги"
+  "karaoke_lyrics_detail": "Підсвічувати текст слово за словом, коли є таймінги",
+  "lyric_catalogues": "Тексти з інших сервісів",
+  "lyric_catalogues_detail": "Шукає тексти в LRCLIB, lrc.red, Kugou, NetEase і YouTube Music, які таким чином дізнаються, що ви слухаєте. Якщо вимкнено, тексти беруться лише з файлу пісні, з вашого сервера або з YouTube."
  }
 }

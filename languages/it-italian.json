@@ -518,6 +518,9 @@
   "update_downloading": "Download dell'aggiornamento…",
   "update_download_failed": "Impossibile scaricare l'aggiornamento",
   "update_install_failed": "Impossibile installare l'aggiornamento",
+  "update_whats_new": "Novità",
+  "update_preview": "Versioni di anteprima",
+  "update_preview_detail": "Proponi anche le versioni di prova prima del rilascio. Possono avere più difetti.",
   "project": "Progetto",
   "license": "Licenza",
   "license_value": "GPL-3.0 o successiva",
@@ -612,6 +615,8 @@
   "scrobble_api_key": "Chiave API",
   "scrobble_not_connected": "Non connesso",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Evidenzia il testo parola per parola quando la sincronizzazione è disponibile"
+  "karaoke_lyrics_detail": "Evidenzia il testo parola per parola quando la sincronizzazione è disponibile",
+  "lyric_catalogues": "Testi da altri servizi",
+  "lyric_catalogues_detail": "Cerca i testi su LRCLIB, lrc.red, Kugou, NetEase e YouTube Music, che così sanno cosa ascolti. Se disattivato, i testi provengono solo dal file del brano, dal tuo server o da YouTube."
  }
 }

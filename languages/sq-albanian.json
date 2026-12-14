@@ -518,6 +518,9 @@
   "update_downloading": "Po shkarkohet përditësimi…",
   "update_download_failed": "Përditësimi nuk u shkarkua",
   "update_install_failed": "Përditësimi nuk u instalua",
+  "update_whats_new": "Çfarë ka të re",
+  "update_preview": "Versione paraprake",
+  "update_preview_detail": "Ofro edhe versione prove para se të publikohen. Mund të kenë më shumë gabime.",
   "project": "Projekti",
   "license": "Licenca",
   "license_value": "GPL-3.0 ose më vonë",
@@ -612,6 +615,8 @@
   "scrobble_api_key": "Çelësi API",
   "scrobble_not_connected": "E palidhur",
   "karaoke_lyrics": "Karaoke",
-  "karaoke_lyrics_detail": "Thekso tekstet fjalë për fjalë kur koha është e disponueshme"
+  "karaoke_lyrics_detail": "Thekso tekstet fjalë për fjalë kur koha është e disponueshme",
+  "lyric_catalogues": "Tekste nga shërbime të tjera",
+  "lyric_catalogues_detail": "Kërkon tekstet në LRCLIB, lrc.red, Kugou, NetEase dhe YouTube Music, të cilat kështu mësojnë çfarë dëgjoni. Kur është i fikur, tekstet vijnë vetëm nga skedari i këngës, nga serveri juaj ose nga YouTube."
  }
 }
