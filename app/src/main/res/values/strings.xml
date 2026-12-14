@@ -186,6 +186,13 @@
     <string name="spotify_devices_failed">Couldn\'t reach Spotify\'s devices. This needs Spotify Premium, and signing in to Spotify again.</string>
     <string name="spotify_device_moved">Playback moved to the device</string>
     <string name="spotify_device_volume">Volume: %1$d%%</string>
+    <string name="soloist_play">Soloist on the computer</string>
+    <string name="soloist_asking">Asking Spotify…</string>
+    <string name="soloist_unreachable">Couldn\'t reach Spotify\'s devices</string>
+    <string name="soloist_missing">Soloist was not found. Open Sonora on the computer with Soloist turned on.</string>
+    <string name="soloist_started">Playing on Soloist on the computer.</string>
+    <string name="soloist_refused">Spotify refused to start Soloist. This needs Spotify Premium.</string>
+    <string name="soloist_failed">Couldn\'t start Soloist on the computer.</string>
     <string name="go_album">Go to album</string>
     <string name="go_artist">Go to artist</string>
     <string name="catalog_none">Nothing was found for this on the service or in your library</string>

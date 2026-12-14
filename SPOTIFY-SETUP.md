@@ -26,7 +26,7 @@ Spotify 首頁推薦、Spotify 歌詞與電台；只追蹤而非自己建立的�
 
 電腦版 Sonora 以 Spotify 自己的桌面用戶端身分登入，不需要註冊應用程式。手機版曾照做過一版，實際在手機上遇到兩個問題，因此退回現在的做法：
 
-- **歌曲播不出來**：登入 Spotify 的 access point 成功，但每首歌要解密用的音訊金鑰都被 Spotify 拒絕（錯誤碼 1）。電腦版遇到同樣的拒絕時會改用 Soloist（Spotify 官方的播放程式）播放，而 Soloist 只能在電腦上執行。
+- **歌曲播不出來**：登入 Spotify 的 access point 成功，但每首歌要解密用的音訊金鑰都被 Spotify 拒絕（錯誤碼 1）。電腦版遇到同樣的拒絕時會改用 Soloist（Spotify 官方的播放程式）播放，而 Soloist 只能在電腦上執行。手機能做的，是透過自己 Client ID 的 Web API，讓電腦版 Sonora 在電腦上執行的 Soloist（清單裡叫「Sonora Soloist」）播放手機的 Spotify 佇列：播放器「播放裝置」選單裡的「電腦上的 Soloist」，或「Spotify Connect 裝置」清單最上方的 Soloist。聲音改由電腦發出。這需要 Premium，且電腦上的 Sonora 已開啟並啟用 Soloist；能否喚起閒置中的 Soloist 尚未確認，Spotify 拒絕時手機會說明原因並繼續播放。
 - **同步常被限流**：用桌面用戶端的身分呼叫 Web API，幾乎每次都收到 HTTP 429。改照電腦版走 spclient 雖可同步，但解決不了播放。
 
 用自己的 Client ID 呼叫 Web API 有自己的額度，播放交給官方 App，兩者都不受影響。
