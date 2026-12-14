@@ -41,6 +41,15 @@ final class SoloistBridge {
     private static volatile boolean blocked;
     /** Holds Soloist silent while Sonora plays a song of another service, whatever Soloist does: a pause it was sent
      *  may come late or not at all, and Spotify goes on by itself with songs it picks at the end of a list. */
+    static boolean blocked(){return blocked;}
+    /** Whether Soloist is held silent because another app has the audio focus: a pause sent to it may not arrive. */
+    private static volatile boolean hushed;
+    static boolean hushed(){return hushed;}
+    static void hush(boolean now){
+        if(now==hushed)return;
+        hushed=now;for(Sound s:SOUNDS)s.apply();
+        Soloist.timed(now?"sound: held silent, another app has the audio focus":"sound: no longer held silent for another app");
+    }
     static void block(boolean now){
         if(now==blocked)return;
         blocked=now;for(Sound s:SOUNDS)s.apply();
@@ -141,7 +150,7 @@ final class SoloistBridge {
         long given;int dry,told;boolean silent;
         /** How loud Soloist asks the stream to be; the app's own level and silence go over it. */
         volatile float loud=1f;
-        void apply(){try{track.setVolume(blocked||System.nanoTime()<silentUntil?0f:loud*level);}catch(Exception ignored){}}
+        void apply(){try{track.setVolume(blocked||hushed||System.nanoTime()<silentUntil?0f:loud*level);}catch(Exception ignored){}}
         /** When the track was last set playing: it starts empty, and running dry in that moment is not Soloist's doing. */
         volatile long startedAt;
 
@@ -188,6 +197,8 @@ final class SoloistBridge {
                                 Soloist.timed("sound: "+(corked?"paused":"playing")+", "+counts());
                                 // Wi-Fi is held awake while it sounds, and a long silence stops Soloist (SoloistService).
                                 Soloist.changed();SoloistRemote.nudge();
+                                // A song Sonora's player did not start has no one else to hold the audio focus for it.
+                                if(corked)SoloistFocus.quiet();else SoloistFocus.sounds();
                                 notifyAll();break;
                             case 'F':
                                 Soloist.timed("sound: flushed, "+counts());

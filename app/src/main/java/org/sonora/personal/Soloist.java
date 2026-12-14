@@ -408,7 +408,7 @@ final class Soloist {
         int code;try{code=p.waitFor();}catch(InterruptedException e){code=-1;}
         synchronized(LOCK){if(process==p)process=null;}
         SoloistDiscovery.stop();signIn=null;
-        apiPort=0;SoloistRemote.disconnect();
+        apiPort=0;SoloistRemote.disconnect();SoloistFocus.drop();
         // Stopped because Sonora asked is not a failure to show a code for.
         exitCode=asked?Integer.MIN_VALUE:code;asked=false;state=State.STOPPED;note("Soloist stopped with code "+code);
         changed();
