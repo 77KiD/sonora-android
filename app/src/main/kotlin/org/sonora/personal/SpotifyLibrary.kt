@@ -1,7 +1,3 @@
-// Track and Catalog are still Java classes without a modifier, which Kotlin counts as less visible than the
-// public functions here that take and give them. Once both are Kotlin this line has nothing left to silence.
-@file:Suppress("EXPOSED_PARAMETER_TYPE", "EXPOSED_FUNCTION_RETURN_TYPE")
-
 package org.sonora.personal
 
 import android.content.Context

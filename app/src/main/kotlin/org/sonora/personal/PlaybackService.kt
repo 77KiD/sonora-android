@@ -1,7 +1,3 @@
-// Track is still a package-private Java class while the classes are moved to Kotlin one at a time, and Kotlin
-// will not show such a type in a public signature. Once Track is Kotlin this line has nothing left to do.
-@file:Suppress("EXPOSED_PARAMETER_TYPE", "EXPOSED_PROPERTY_TYPE", "EXPOSED_FUNCTION_RETURN_TYPE")
-
 package org.sonora.personal
 
 import android.app.Notification
@@ -451,7 +447,7 @@ class PlaybackService : Service() {
                 } else if ("repeat" == action) {
                     repeat = (repeat + 1) % 3
                 } else if ("like" == action && current != null) {
-                    likes().toggleFavorite(current)
+                    likes().toggleFavorite(current ?: return)
                 } else {
                     return
                 }
@@ -838,7 +834,7 @@ class PlaybackService : Service() {
             streamed = if (segments != null) {
                 StreamPlayer.dash(this, segments, from, events)
             } else {
-                StreamPlayer.apple(this, whole, from, events)
+                StreamPlayer.apple(this, whole!!, from, events)
             }
         } catch (e: Exception) {
             Log.w("Sonora", named + " player: " + e.javaClass.simpleName)
@@ -1467,7 +1463,7 @@ class PlaybackService : Service() {
         if (!viaRemote || ours == null || ours.source != "spotify" || skipping) return
         // A song Spotify relinked to another id is still ours: it is known by its title until it first plays.
         val mine = s.uri == remoteUri ||
-            (!remoteSeen && !s.title.isEmpty() && s.title.equals(ours.title, ignoreCase = true))
+            (!remoteSeen && !s.title.isNullOrEmpty() && s.title.equals(ours.title, ignoreCase = true))
         if (!mine) {
             if (!remoteSeen) return // The app still shows the song before ours.
             if (queuedNext >= 0 && queuedNext < queue.size && s.uri == queue[queuedNext].id) {
@@ -1482,7 +1478,7 @@ class PlaybackService : Service() {
             ended()
             return
         }
-        remoteUri = s.uri
+        remoteUri = s.uri ?: ""
         remoteSeen = true
         val now = !s.paused
         if (now && loading) {

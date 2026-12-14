@@ -1,7 +1,3 @@
-// Track and Library are still package-private Java classes in this pass, and a public Kotlin function may not name
-// one. The functions here stay public all the same, as Java callers need them; this goes once those are Kotlin.
-@file:Suppress("EXPOSED_PARAMETER_TYPE")
-
 package org.sonora.personal
 
 import android.content.Context

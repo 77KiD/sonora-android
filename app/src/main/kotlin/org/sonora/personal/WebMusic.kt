@@ -1,7 +1,3 @@
-// Track and Catalog are still Java classes seen only inside the package, which a public Kotlin function may not
-// name. They become public with their own move to Kotlin, and this line goes then.
-@file:Suppress("EXPOSED_PARAMETER_TYPE", "EXPOSED_FUNCTION_RETURN_TYPE")
-
 package org.sonora.personal
 
 import android.content.Context

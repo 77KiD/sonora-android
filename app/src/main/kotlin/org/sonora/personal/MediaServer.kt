@@ -23,8 +23,6 @@ import java.util.regex.Pattern
  * keeps one sign in, encrypted on the phone; a password is used once to get the server's token and is never
  * kept. Songs play straight from the server. Addresses, tokens and answers are never logged.
  */
-@Suppress("EXPOSED_PARAMETER_TYPE", "EXPOSED_FUNCTION_RETURN_TYPE") // Only until Track and Catalog are Kotlin: as Java
-// classes they are seen inside this package alone, and a public Kotlin function may not name such a class.
 object MediaServer {
     @JvmField
     val KINDS = arrayOf("applemusic", "tidal", "deezer", "jellyfin", "plex", "subsonic")

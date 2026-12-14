@@ -1,7 +1,3 @@
-// PlaybackService.VideoHost and Track are still package-private Java in this tree, which a public Kotlin
-// class may not name. The suppression goes once they are Kotlin.
-@file:Suppress("EXPOSED_SUPER_INTERFACE", "EXPOSED_PARAMETER_TYPE")
-
 package org.sonora.personal
 
 import android.content.Context

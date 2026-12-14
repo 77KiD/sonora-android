@@ -1,7 +1,3 @@
-// Track is still a package-private Java class in this tree, which a public Kotlin signature may not name.
-// The suppression goes once Track is Kotlin.
-@file:Suppress("EXPOSED_FUNCTION_RETURN_TYPE")
-
 package org.sonora.personal
 
 import android.net.Uri

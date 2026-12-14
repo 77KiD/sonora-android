@@ -1,7 +1,3 @@
-// WebMusic.Whole is still a package-private Java class in this tree, which a public Kotlin signature may not
-// name. The suppression goes once it is Kotlin.
-@file:Suppress("EXPOSED_PARAMETER_TYPE")
-
 package org.sonora.personal
 
 import android.content.Context
