@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "Spotify teď nehraje přes Soloist. Toto je poslední skladba, kterou načetl.",
   "soloist_now_take": "Přehrát přes Soloist",
   "soloist_now_refused": "Soloist přehrávání nepřevzal. Přihlaste se ke Spotify v Sonoře nebo vyberte „Sonora Phone Soloist“ v aplikaci Spotify.",
+  "soloist_now_signin": "Sonora není přihlášena ke Spotify. Soloist v telefonu nepřijímá příkazy přímo od Sonory, jdou přes Spotify. Dokud se nepřihlásíte, zdejší tlačítka nic nedělají.",
   "soloist_phone_idle_stop": "Zastavit Soloist po 15 minutách bez zvuku a znovu jej spustit při další skladbě ze Spotify",
   "go_album": "Přejít na album",
   "go_artist": "Přejít na interpreta",

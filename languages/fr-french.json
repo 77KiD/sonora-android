@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "Spotify n'est pas en lecture sur Soloist pour le moment. Voici le dernier titre qu'il a chargé.",
   "soloist_now_take": "Lire sur Soloist",
   "soloist_now_refused": "Soloist n'a pas repris la lecture. Connectez-vous à Spotify dans Sonora ou choisissez « Sonora Phone Soloist » dans une application Spotify.",
+  "soloist_now_signin": "Sonora n'est pas connecté à Spotify. Sur le téléphone, Soloist n'accepte pas les commandes directes de Sonora, elles passent par Spotify. Tant que vous n'êtes pas connecté, les boutons ici ne font rien.",
   "soloist_phone_idle_stop": "Arrêter Soloist après 15 minutes sans son et le relancer au prochain titre Spotify",
   "go_album": "Aller à l'album",
   "go_artist": "Aller à l'artiste",

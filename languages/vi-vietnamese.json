@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "Spotify hiện không phát trên Soloist. Đây là bài hát Soloist tải gần nhất.",
   "soloist_now_take": "Phát trên Soloist",
   "soloist_now_refused": "Soloist không tiếp nhận việc phát. Hãy đăng nhập Spotify trong Sonora hoặc chọn “Sonora Phone Soloist” trong ứng dụng Spotify.",
+  "soloist_now_signin": "Sonora chưa đăng nhập Spotify. Soloist trên điện thoại không nhận lệnh trực tiếp từ Sonora, lệnh đi qua Spotify. Cho đến khi bạn đăng nhập, các nút ở đây không có tác dụng.",
   "soloist_phone_idle_stop": "Dừng Soloist sau 15 phút không có âm thanh và khởi động lại khi phát bài hát Spotify tiếp theo",
   "go_album": "Chuyển đến album",
   "go_artist": "Chuyển đến nghệ sĩ",

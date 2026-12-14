@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "Spotify nuk po luan në Soloist tani. Kjo është kënga e fundit që ngarkoi.",
   "soloist_now_take": "Luaj në Soloist",
   "soloist_now_refused": "Soloist nuk e mori riprodhimin. Hyni në Spotify te Sonora ose zgjidhni “Sonora Phone Soloist” në një aplikacion Spotify.",
+  "soloist_now_signin": "Sonora nuk ka hyrë në Spotify. Soloist në telefon nuk pranon komanda drejtpërdrejt nga Sonora, ato kalojnë përmes Spotify. Derisa të hyni, butonat këtu nuk bëjnë asgjë.",
   "soloist_phone_idle_stop": "Ndalo Soloist pas 15 minutash pa zë dhe nise përsëri me këngën tjetër të Spotify",
   "go_album": "Shko te albumi",
   "go_artist": "Shko te artisti",

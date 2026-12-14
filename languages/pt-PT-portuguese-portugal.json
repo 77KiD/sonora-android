@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "O Spotify não está a reproduzir no Soloist de momento. Esta é a última música que carregou.",
   "soloist_now_take": "Reproduzir no Soloist",
   "soloist_now_refused": "O Soloist não assumiu a reprodução. Inicie sessão no Spotify no Sonora ou escolha «Sonora Phone Soloist» numa app do Spotify.",
+  "soloist_now_signin": "O Sonora não tem sessão iniciada no Spotify. O Soloist no telemóvel não aceita comandos diretos do Sonora, passam pelo Spotify. Até iniciar sessão, os botões aqui não fazem nada.",
   "soloist_phone_idle_stop": "Parar o Soloist após 15 minutos sem som e iniciá-lo de novo na próxima música do Spotify",
   "go_album": "Ir para o álbum",
   "go_artist": "Ir para o artista",

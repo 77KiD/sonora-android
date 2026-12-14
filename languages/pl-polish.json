@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "Spotify nie odtwarza teraz przez Soloist. To ostatni utwór, który wczytał.",
   "soloist_now_take": "Odtwarzaj przez Soloist",
   "soloist_now_refused": "Soloist nie przejął odtwarzania. Zaloguj się do Spotify w Sonorze lub wybierz „Sonora Phone Soloist” w aplikacji Spotify.",
+  "soloist_now_signin": "Sonora nie jest zalogowana do Spotify. Soloist w telefonie nie przyjmuje poleceń bezpośrednio od Sonory, przechodzą one przez Spotify. Dopóki się nie zalogujesz, przyciski tutaj nic nie robią.",
   "soloist_phone_idle_stop": "Zatrzymaj Soloist po 15 minutach bez dźwięku i uruchom go ponownie przy następnym utworze ze Spotify",
   "go_album": "Przejdź do albumu",
   "go_artist": "Przejdź do wykonawcy",

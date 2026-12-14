@@ -2201,7 +2201,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
         // What Soloist plays, whoever started it: a song picked for this phone in a Spotify app shows nowhere else in Sonora.
         Button playing=new Button(this);playing.setAllCaps(false);playing.setText(R.string.soloist_now);
-        playing.setOnClickListener(v->SoloistNowScreen.open(this,dialog(),TEXT,MUTED,PRIMARY,io));
+        playing.setOnClickListener(v->SoloistNowScreen.open(this,dialog(),TEXT,MUTED,PRIMARY,io,this::loginSpotify));
         LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.HORIZONTAL);more.addView(notices);more.addView(playing);form.addView(more);
         android.widget.CheckBox idle=new android.widget.CheckBox(this);idle.setText(R.string.soloist_phone_idle_stop);idle.setTextColor(TEXT);idle.setTextSize(13);
         idle.setChecked(SoloistService.idleStop(this));idle.setOnCheckedChangeListener((b,on)->SoloistService.idleStop(this,on));form.addView(idle);
@@ -4415,7 +4415,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         PlaybackService.playerSeen(false);
     }
     /** Signing in needs the Client ID of an app the user registered; without one, that is asked for first. */
-    private void loginSpotify(){getSharedPreferences("spotify_library",0).edit().remove("synced_at").apply();if(account.web())account.login(this);else spotifyClient();}
+    void loginSpotify(){getSharedPreferences("spotify_library",0).edit().remove("synced_at").apply();if(account.web())account.login(this);else spotifyClient();}
     @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;if(!syncedLately("spotify"))syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}

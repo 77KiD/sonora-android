@@ -34,13 +34,20 @@ final class SoloistNowScreen{
     private static final long TICK=500;
 
     /** `builder` and the colours are the window's own, so this looks like the rest of Sonora in either theme. */
-    static void open(Activity a,AlertDialog.Builder builder,int text,int muted,int accent,Executor io){
+    static void open(Activity a,AlertDialog.Builder builder,int text,int muted,int accent,Executor io,Runnable signIn){
         Handler main=new Handler(Looper.getMainLooper());
         float density=a.getResources().getDisplayMetrics().density;
         java.util.function.IntUnaryOperator dp=v->Math.round(v*density);
         LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp.applyAsInt(22),dp.applyAsInt(8),dp.applyAsInt(22),dp.applyAsInt(4));
 
         TextView where=label(a,12,muted);where.setPadding(0,0,0,dp.applyAsInt(10));form.addView(where);
+        // Soloist on the phone leaves what Sonora asks of it unanswered, and Sonora then asks Spotify to pass it on:
+        // without Sonora's own sign-in the buttons below would do nothing and say nothing.
+        LinearLayout needs=new LinearLayout(a);needs.setOrientation(LinearLayout.VERTICAL);needs.setPadding(0,0,0,dp.applyAsInt(10));
+        TextView why=label(a,13,text);why.setText(R.string.soloist_now_signin);needs.addView(why);
+        Button in=new Button(a);in.setAllCaps(false);in.setText(R.string.spotify_web_login);
+        LinearLayout.LayoutParams inAt=new LinearLayout.LayoutParams(-2,-2);inAt.topMargin=dp.applyAsInt(4);needs.addView(in,inAt);
+        form.addView(needs);
         LinearLayout player=new LinearLayout(a);player.setOrientation(LinearLayout.VERTICAL);form.addView(player);
 
         ImageView cover=new ImageView(a);
@@ -93,6 +100,7 @@ final class SoloistNowScreen{
             if(a.isFinishing()||a.isDestroyed()||!shown.isShowing())return;
             SoloistNow.Seen s=SoloistNow.seen();
             boolean on=SoloistRemote.chosen();
+            needs.setVisibility(on&&!SpotifyWeb.ready(a)?View.VISIBLE:View.GONE);
             if(!on||s.song==null){
                 where.setText(!on?a.getString(R.string.soloist_now_off):a.getString(s.active||s.device.isEmpty()?R.string.soloist_now_nothing:R.string.soloist_now_elsewhere));
                 player.setVisibility(View.GONE);drawn[0]=null;drawn[1]=null;drawn[2]=null;
@@ -133,16 +141,25 @@ final class SoloistNowScreen{
             if(SoloistNow.seen().playing())main.postDelayed(tick[0],TICK);
         };
 
+        in.setOnClickListener(v->{shown.dismiss();signIn.run();});
+        // A key pressed without the sign-in is still tried, and the reason nothing may come of it is said.
+        long[] said={0};
+        Runnable unsigned=()->{
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(SpotifyWeb.ready(a)||now-said[0]<4000)return;
+            said[0]=now;Toast.makeText(a,R.string.soloist_now_signin,Toast.LENGTH_LONG).show();
+        };
         toggle.setOnClickListener(v->{
             SoloistNow.Seen s=SoloistNow.seen();if(s.song==null)return;
+            unsigned.run();
             if(sonoras(s))PlaybackService.command(a,"toggle");
             else if(s.playing())SoloistRemote.pause();
             else SoloistRemote.resume();
         });
-        next.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();if(sonoras(s))PlaybackService.command(a,"next");else SoloistRemote.next();});
-        previous.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();if(sonoras(s))PlaybackService.command(a,"previous");else SoloistRemote.previous();});
-        shuffle.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();if(!sonoras(s))SoloistRemote.shuffle(!s.shuffle);});
-        repeat.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();if(!sonoras(s))SoloistRemote.repeat(SoloistNow.repeatAfter(s.repeat));});
+        next.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();unsigned.run();if(sonoras(s))PlaybackService.command(a,"next");else SoloistRemote.next();});
+        previous.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();unsigned.run();if(sonoras(s))PlaybackService.command(a,"previous");else SoloistRemote.previous();});
+        shuffle.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();unsigned.run();if(!sonoras(s))SoloistRemote.shuffle(!s.shuffle);});
+        repeat.setOnClickListener(v->{SoloistNow.Seen s=SoloistNow.seen();unsigned.run();if(!sonoras(s))SoloistRemote.repeat(SoloistNow.repeatAfter(s.repeat));});
         take.setOnClickListener(v->{
             take.setEnabled(false);
             SoloistRemote.takeOver(ok->{
@@ -172,6 +189,8 @@ final class SoloistNowScreen{
         SoloistNow.listen(heard);Soloist.listen(soloist);
         shown.setOnDismissListener(d->{SoloistNow.unlisten(heard);Soloist.unlisten(soloist);main.removeCallbacks(tick[0]);});
         render.run();
+        // Back from signing in, or from another app: what is shown is brought up to date.
+        if(shown.getWindow()!=null)shown.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(has->{if(has)render.run();});
         // The player's own service drops the connection when it closes: it is taken up again to see what plays.
         if(SoloistRemote.chosen()){if(SoloistRemote.ready())SoloistRemote.look();else SoloistRemote.connect(ok->{if(ok)SoloistRemote.look();});}
     }

@@ -226,6 +226,7 @@
     <string name="soloist_now_elsewhere">現在、Spotify は Soloist で再生されていません。これは Soloist が最後に読み込んだ曲です。</string>
     <string name="soloist_now_take">Soloist で再生</string>
     <string name="soloist_now_refused">Soloist に切り替えられませんでした。Sonora で Spotify にサインインするか、Spotify アプリのデバイス一覧で「Sonora Phone Soloist」を選んでください。</string>
+    <string name="soloist_now_signin">Sonora は Spotify にサインインしていません。スマートフォンの Soloist は Sonora からの直接の操作を受け付けず、操作は Spotify を経由します。サインインするまで、ここのボタンは動作しません。</string>
     <string name="soloist_phone_idle_stop">音が出ない状態が 15 分続いたら Soloist を停止し、次に Spotify の曲を再生するときに再び起動する</string>
     <string name="go_album">アルバムへ移動</string>
     <string name="go_artist">アーティストへ移動</string>

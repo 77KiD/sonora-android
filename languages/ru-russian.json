@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "Spotify сейчас играет не через Soloist. Это последний трек, который он загрузил.",
   "soloist_now_take": "Играть через Soloist",
   "soloist_now_refused": "Soloist не взял воспроизведение на себя. Войдите в Spotify в Sonora или выберите «Sonora Phone Soloist» в приложении Spotify.",
+  "soloist_now_signin": "Sonora не вошла в Spotify. Soloist на телефоне не принимает команды напрямую от Sonora, они идут через Spotify. Пока вы не войдёте, кнопки здесь не работают.",
   "soloist_phone_idle_stop": "Останавливать Soloist после 15 минут без звука и запускать снова при следующем треке из Spotify",
   "go_album": "Перейти к альбому",
   "go_artist": "Перейти к исполнителю",

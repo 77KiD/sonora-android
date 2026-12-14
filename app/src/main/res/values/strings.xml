@@ -236,6 +236,7 @@
     <string name="soloist_now_elsewhere">Spotify is not playing on Soloist right now. This is the song Soloist last held.</string>
     <string name="soloist_now_take">Play on Soloist</string>
     <string name="soloist_now_refused">Soloist did not take over. Sign in to Spotify in Sonora, or pick “Sonora Phone Soloist” in a Spotify app.</string>
+    <string name="soloist_now_signin">Sonora is not signed in to Spotify. Soloist on the phone does not take commands from Sonora directly, they go through Spotify. Until you sign in, the buttons here do nothing.</string>
     <string name="soloist_phone_idle_stop">Stop Soloist after 15 minutes without sound, and start it again for the next Spotify song</string>
     <string name="go_album">Go to album</string>
     <string name="go_artist">Go to artist</string>

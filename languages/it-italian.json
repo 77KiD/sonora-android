@@ -229,6 +229,7 @@
   "soloist_now_elsewhere": "Spotify non è in riproduzione su Soloist al momento. Questo è l'ultimo brano che ha caricato.",
   "soloist_now_take": "Riproduci su Soloist",
   "soloist_now_refused": "Soloist non ha preso la riproduzione. Accedi a Spotify in Sonora o scegli «Sonora Phone Soloist» in un'app Spotify.",
+  "soloist_now_signin": "Sonora non ha effettuato l'accesso a Spotify. Soloist sul telefono non accetta comandi diretti da Sonora, passano da Spotify. Finché non accedi, i pulsanti qui non fanno nulla.",
   "soloist_phone_idle_stop": "Ferma Soloist dopo 15 minuti senza audio e riavvialo al prossimo brano di Spotify",
   "go_album": "Vai all'album",
   "go_artist": "Vai all'artista",
