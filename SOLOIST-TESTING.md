@@ -48,6 +48,8 @@ Soloist 只是播放器，取代的是「由 Spotify App 出聲」這一段；�
 | 更新測試版後 Soloist 的登入保留 | soloist22 | 記錄（`Session restored from store`、`logged in as`），不需要 Spotify App |
 | 用行動網路（4G）時啟動並登入 | soloist22 | 記錄與截圖 |
 | 登入後放開群播 | soloist22 | 記錄（`multicast is no longer let in: Soloist is signed in`） |
+| 「Soloist 正在播放」視窗能開啟並顯示 | soloist23 | 截圖：封面、歌名、歌手、進度與按鈕都顯示正常；Soloist 不是播放裝置時按鈕變淡，並出現接手按鈕。播放中的同步與各按鈕尚未驗證 |
+| 閒置的 Soloist 維持與 Spotify 的連線 | soloist23 | 記錄：啟動後連上 Spotify 的即時連線，Spotify App 在同一支手機播歌期間持續收到 `hm://connect-state/v1/cluster` |
 
 ## 未驗證：手機與電腦互相推送
 
@@ -111,4 +113,6 @@ Soloist 只是播放器，取代的是「由 Spotify App 出聲」這一段；�
 
 ## 原因不明
 
+- 只用行動網路、沒有 Wi-Fi 時，Spotify App 的裝置清單不會列出閒置的「Sonora Phone Soloist」（soloist23 的截圖與記錄：`no network interface that carries multicast is up`）。Soloist 每次啟動登入後都會記下 `Disabled device`，之後要有人讓它成為播放裝置才會出現 `became active device`；Spotify App 是靠區域網路找到它的，Sonora 則是經 Spotify Web API 指定它。所以沒有 Wi-Fi 時，只有 Sonora 自己登入 Spotify 後才能讓 Soloist 開始播放。有沒有辦法讓它在行動網路下也出現在 Spotify App，還不知道。
+- Soloist 不是播放裝置時，本機控制介面回報的是它自己上次載入的歌，不是帳號在別的裝置上播的歌（soloist23：Spotify App 播別首歌時，`playback_state` 一直是原本那首、暫停）。要知道帳號實際在播什麼，只能問 Spotify Web API。
 - 手機上的 Soloist 不回應本機控制介面的播放類指令（播放、暫停、`activate` 等），電腦版不會這樣。目前改經 Spotify Web API 繞過，找到原因後也許可以不靠網路控制。
