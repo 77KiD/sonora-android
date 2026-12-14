@@ -39,9 +39,6 @@ object Artwork {
         "i.ytimg.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com", "yt3.ggpht.com"
     )
 
-    // Track is still a Java class only its package sees, which a public function may not name; once Track is
-    // Kotlin the suppression has nothing left to do and goes.
-    @Suppress("EXPOSED_PARAMETER_TYPE")
     @JvmStatic
     fun load(context: Context, image: ImageView, track: Track, worker: Executor?) {
         val key = "${track.source}:${track.id}"
@@ -194,7 +191,6 @@ object Artwork {
     private const val LARGE = 640
 
     /** The same artwork, read on the caller's thread: the home screen widget draws it into bitmaps. */
-    @Suppress("EXPOSED_PARAMETER_TYPE")
     @JvmStatic
     fun bitmap(context: Context, track: Track): Bitmap? {
         val key = "${track.source}:${track.id}@$LARGE"

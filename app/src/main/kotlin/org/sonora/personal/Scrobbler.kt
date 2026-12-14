@@ -226,7 +226,6 @@ object Scrobbler {
      * really began; anything else is a new one, and the play before it stops showing.
      */
     @JvmStatic
-    @Suppress("EXPOSED_PARAMETER_TYPE") // Track is still a Java class only its package sees.
     fun began(context: Context, track: Track?, from: Long) {
         val c = context.applicationContext
         app = c
@@ -271,7 +270,6 @@ object Scrobbler {
 
     /** Called as playback ticks: times what is heard, and sends the play to each service once it has earned it. */
     @JvmStatic
-    @Suppress("EXPOSED_PARAMETER_TYPE") // Track is still a Java class only its package sees.
     fun tick(context: Context, current: Track?, playing: Boolean, at: Long, duration: Long) {
         val play = play
         if (play == null || key == null) return
