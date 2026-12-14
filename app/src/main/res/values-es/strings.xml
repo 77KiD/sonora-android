@@ -223,9 +223,9 @@
     <string name="soloist_now">Sonando en Soloist</string>
     <string name="soloist_now_off">Soloist no está en marcha o aún no ha iniciado sesión.</string>
     <string name="soloist_now_nothing">Soloist no tiene ninguna canción ahora mismo.</string>
-    <string name="soloist_now_elsewhere">Spotify no está sonando en este teléfono ahora mismo.</string>
-    <string name="soloist_now_take">Reproducir en este teléfono</string>
-    <string name="soloist_now_refused">Soloist no tomó la reproducción. Inicia sesión en Spotify desde Sonora o elige este teléfono en una app de Spotify.</string>
+    <string name="soloist_now_elsewhere">Spotify no está sonando en Soloist ahora mismo. Esta es la última canción que cargó.</string>
+    <string name="soloist_now_take">Reproducir en Soloist</string>
+    <string name="soloist_now_refused">Soloist no tomó la reproducción. Inicia sesión en Spotify desde Sonora o elige «Sonora Phone Soloist» en una app de Spotify.</string>
     <string name="soloist_phone_idle_stop">Detener Soloist tras 15 minutos sin sonido y volver a iniciarlo con la siguiente canción de Spotify</string>
     <string name="go_album">Ir al álbum</string>
     <string name="go_artist">Ir al artista</string>
