@@ -95,6 +95,15 @@ public final class PlaybackService extends Service {
     private MediaSession session;
     private AudioManager audio;
     private AudioFocusRequest focus;
+    /** Whether the player holds the audio focus now. SoloistFocus takes it for Soloist only while this does not. */
+    static volatile boolean focused;
+    private boolean takeFocus(){
+        focused=audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        // A song started outside Sonora may have had the focus taken for it, or Soloist been held silent: this one is the player's own.
+        if(focused&&current!=null&&current.source.equals("spotify"))SoloistFocus.release();
+        return focused;
+    }
+    private void unfocus(){focused=false;audio.abandonAudioFocusRequest(focus);}
     private PowerManager.WakeLock wake;
     private int index=0,generation=0;
     private boolean resumeOnFocus=false,foreground=false,statusPending=false,queuePending=false;
@@ -259,7 +268,10 @@ public final class PlaybackService extends Service {
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
-            if(change==AudioManager.AUDIOFOCUS_LOSS){boolean was=playing||loading||resumeOnFocus;main.removeCallbacks(resumeSoon);resumeOnFocus=false;pause();if(was)interrupted();}
+            // Soloist is also held silent while the focus is away: its pause goes through Spotify and may not arrive.
+            if((change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)&&current!=null&&current.source.equals("spotify")&&SoloistRemote.chosen())SoloistBridge.hush(true);
+            if(change==AudioManager.AUDIOFOCUS_GAIN&&current!=null&&current.source.equals("spotify"))SoloistBridge.hush(false);
+            if(change==AudioManager.AUDIOFOCUS_LOSS){focused=false;boolean was=playing||loading||resumeOnFocus;main.removeCallbacks(resumeSoon);resumeOnFocus=false;pause();if(was)interrupted();}
             // A short announcement, as a navigation app's: the focus is kept, so Sonora hears when it is over.
             else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){boolean resume=playing||loading||resumeOnFocus;main.removeCallbacks(resumeSoon);pause(true);resumeOnFocus=resume;}
             else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){if(media!=null)media.setVolume(0.2f*gain,0.2f*gain);if(streamed!=null)streamed.volume(0.2f);if(aheadMedia!=null)aheadMedia.setVolume(0.2f*aheadSong.gain,0.2f*aheadSong.gain);SoloistBridge.level(0.2f);}
@@ -647,14 +659,14 @@ public final class PlaybackService extends Service {
         ensureForeground();
         new Library(this).record(current);WriteBack.started(this,current);Scrobbler.began(this,current,from);
         if(pagePlays){
-            releaseWake();audio.abandonAudioFocusRequest(focus);updateMetadata();loading=false;video("load");publish(0);return;
+            releaseWake();unfocus();updateMetadata();loading=false;video("load");publish(0);return;
         }
         if(current.source.equals("spotify")){
             // The Spotify app takes audio focus itself; holding it here would pause the app.
-            audio.abandonAudioFocusRequest(focus);acquireWake();updateMetadata();publish(0);
+            unfocus();acquireWake();updateMetadata();publish(0);
             seekOnStart=0;position=from;asked=SystemClock.elapsedRealtime();playSpotify(current.id,current.title,token,from);
         }else{
-            if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
+            if(!takeFocus()){fail("audio_focus");return;}
             acquireWake();updateMetadata();publish(0);
             if(youtube){seekOnStart=0;position=from;playAudio(token,from);}
             else if(current.source.equals(Radio.SOURCE)){seekOnStart=0;position=0;playRadio(token);}
@@ -685,7 +697,7 @@ public final class PlaybackService extends Service {
     private void soloFocus(){
         if(!SoloistRemote.chosen())return;
         SoloistBridge.level(1f);
-        if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)told("the audio focus was not given");
+        if(!takeFocus())told("the audio focus was not given");
     }
     private static String brief(String uri){return uri==null?"none":uri.startsWith("spotify:track:")?uri.substring(14):uri;}
     /** Songs Soloist left for another one soon after they started, and when the last one was. */
@@ -840,7 +852,7 @@ public final class PlaybackService extends Service {
         finish();
     }
     private void finish(){
-        playing=false;loading=false;position=duration;releaseWake();audio.abandonAudioFocusRequest(focus);publish(0);
+        playing=false;loading=false;position=duration;releaseWake();unfocus();publish(0);
         stopForeground(STOP_FOREGROUND_DETACH);foreground=false;
     }
     /**
@@ -1089,7 +1101,7 @@ public final class PlaybackService extends Service {
         remember();
         int token=++generation;index=next;current=to;position=0;duration=to.duration;upcoming=-1;readyChecked=SystemClock.elapsedRealtime()-READY_EVERY+5000;
         new Library(this).record(current);WriteBack.started(this,current);Scrobbler.began(this,current,0);
-        playing=true;loading=false;audio.abandonAudioFocusRequest(focus);
+        playing=true;loading=false;unfocus();
         video("crossfade",FADE);
         updateMetadata();publish(0);
     }
@@ -1109,7 +1121,7 @@ public final class PlaybackService extends Service {
         // The pause key reaches the app on this phone when its App Remote is not there to ask.
         // This phone's Soloist is paused whether or not it had taken the song yet: a play still on its way would sound otherwise.
         if(current!=null&&current.source.equals("spotify")){told("pause");if(!((viaRemote||SoloistRemote.chosen())&&SpotifyRemote.pause()))wakeSpotify(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);}
-        playing=false;loading=false;releaseWake();if(!held)audio.abandonAudioFocusRequest(focus);publish(0);
+        playing=false;loading=false;releaseWake();if(!held)unfocus();publish(0);
         if(foreground&&!held){stopForeground(STOP_FOREGROUND_DETACH);foreground=false;}
     }
     private void resume(){
@@ -1137,7 +1149,7 @@ public final class PlaybackService extends Service {
             else{startAt=position;playCurrent();}
             publish(0);return;
         }
-        if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){fail("audio_focus");return;}
+        if(!takeFocus()){fail("audio_focus");return;}
         acquireWake();
         // A fetched song's sound that was let go starts again where it was.
         boolean again=(current.source.equals("youtube")||current.source.equals("deezer"))&&position>0&&(duration<=0||position<duration-1000);
@@ -1163,7 +1175,7 @@ public final class PlaybackService extends Service {
         String detail=current!=null&&current.source.equals("spotify")&&Soloist.installed(this)
             ?reason+";soloist="+Soloist.state()+",running="+Soloist.running()+",api="+(Soloist.apiPort()>0)+",connected="+SoloistRemote.ready()+",wanted="+SoloistService.wanted(this):reason;
         SyncDiagnostics.record(this,"playback",current==null?"none":current.source,detail,-1,"play");
-        generation++;playing=false;loading=false;dropAhead();releaseMedia();releaseWake();audio.abandonAudioFocusRequest(focus);
+        generation++;playing=false;loading=false;dropAhead();releaseMedia();releaseWake();unfocus();
         video("close");
         // A Soloist the user runs here but has not signed in is why its song did not play.
         boolean unsigned=reason.equals("spotify_remote_unavailable")&&Soloist.running()&&Soloist.state()==Soloist.State.WAITING_LOGIN;
@@ -1338,7 +1350,7 @@ public final class PlaybackService extends Service {
     @Override public void onDestroy(){
         sleepAt=0;main.removeCallbacks(sleeper);
         Scrobbler.ended(this);savePlace();video("destroy");generation++;main.removeCallbacksAndMessages(null);dropAhead();releaseMedia();DeezerAudio.sweep(this);Tuning.release();
-        releaseWake();audio.abandonAudioFocusRequest(focus);unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
+        releaseWake();unfocus();unregisterReceiver(unplugged);unregisterReceiver(screen);SpotifyRemote.listen(null);SpotifyRemote.disconnect();session.setActive(false);session.release();
         playing=false;loading=false;active=null;current=null;position=0;duration=0;stopForeground(STOP_FOREGROUND_REMOVE);showsNone();
         SoloistBridge.block(false);
         sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));SonoraWidget.refresh(this);super.onDestroy();

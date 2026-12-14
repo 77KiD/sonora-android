@@ -376,6 +376,14 @@ final class SoloistRemote{
         ask("pause",new JSONObject(),(app,id)->SpotifyWeb.pause(app,id),mine,ok->{});
         return true;
     }
+    /** Whether Sonora paused Soloist a moment ago: a play that lands now is a late one of its own. */
+    static boolean pausedLately(){synchronized(LOCK){return System.currentTimeMillis()<hushUntil;}}
+    /** Only the pause: nothing waits on it, and a play that follows soon after is left alone. For a Soloist that
+     *  sounds when it may not, whoever started its song. */
+    static void pauseOnce(){
+        if(!mine())return;
+        ask("pause",new JSONObject(),(app,id)->SpotifyWeb.pause(app,id),-1,ok->{});
+    }
     static boolean resume(){
         if(!mine())return false;
         int mine;synchronized(LOCK){mine=++turn;taken=null;refused=null;hushUntil=0;}
@@ -458,7 +466,7 @@ final class SoloistRemote{
         try{message=new JSONObject(text);}catch(Exception e){sample("heard, not JSON",text);return;}
         String type=message.optString("type");
         sample("heard "+type,text);
-        SoloistNow.heard(message);
+        SoloistNow.heard(message);SoloistFocus.heard();
         boolean was;
         synchronized(LOCK){
             was=active;
