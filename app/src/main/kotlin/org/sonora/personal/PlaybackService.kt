@@ -1461,6 +1461,9 @@ class PlaybackService : Service() {
         if (yielded) return
         val ours = current
         if (!viaRemote || ours == null || ours.source != "spotify" || skipping) return
+        // The Spotify app does not promise an address for what it plays. A state without one says nothing about
+        // our song, and is not taken for the app having moved on.
+        if (s.uri == null) return
         // A song Spotify relinked to another id is still ours: it is known by its title until it first plays.
         val mine = s.uri == remoteUri ||
             (!remoteSeen && !s.title.isNullOrEmpty() && s.title.equals(ours.title, ignoreCase = true))
@@ -1478,7 +1481,7 @@ class PlaybackService : Service() {
             ended()
             return
         }
-        remoteUri = s.uri ?: ""
+        remoteUri = s.uri
         remoteSeen = true
         val now = !s.paused
         if (now && loading) {
