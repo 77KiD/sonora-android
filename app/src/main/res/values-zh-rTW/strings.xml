@@ -226,6 +226,7 @@
     <string name="soloist_now_elsewhere">目前 Spotify 不是由 Soloist 播放，以下是 Soloist 上次載入的歌。</string>
     <string name="soloist_now_take">改由 Soloist 播放</string>
     <string name="soloist_now_refused">Soloist 沒有接手播放。請在 Sonora 登入 Spotify，或在 Spotify App 的裝置清單選「Sonora Phone Soloist」。</string>
+    <string name="soloist_now_signin">Sonora 尚未登入 Spotify。手機上的 Soloist 不接受 Sonora 直接下的指令，要經過 Spotify 轉送；登入之前，這裡的按鈕不會有作用。</string>
     <string name="soloist_phone_idle_stop">沒有聲音 15 分鐘後自動停止 Soloist，下次播放 Spotify 歌曲時再啟動</string>
     <string name="go_album">前往專輯</string>
     <string name="go_artist">前往藝人</string>

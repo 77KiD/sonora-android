@@ -3600,7 +3600,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         PlaybackService.playerSeen(false);
     }
     /** Signing in needs the Client ID of an app the user registered; without one, that is asked for first. */
-    private void loginSpotify(){getSharedPreferences("spotify_library",0).edit().remove("synced_at").apply();if(account.web())account.login(this);else spotifyClient();}
+    void loginSpotify(){getSharedPreferences("spotify_library",0).edit().remove("synced_at").apply();if(account.web())account.login(this);else spotifyClient();}
     @Override public void changed(){if(alive){drawActions();if(account.ready&&!spotifyWasReady){spotifyWasReady=true;if(!syncedLately("spotify"))syncSpotify();}else if(!account.ready)spotifyWasReady=false;}}
     @Override public void error(int message){if(alive)toast(message);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}

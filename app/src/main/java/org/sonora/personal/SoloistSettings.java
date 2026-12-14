@@ -52,7 +52,7 @@ final class SoloistSettings {
         });
         // What Soloist plays, whoever started it: a song picked for this phone in a Spotify app shows nowhere else in Sonora.
         Button playing=new Button(a);playing.setAllCaps(false);playing.setText(R.string.soloist_now);
-        playing.setOnClickListener(v->SoloistNowScreen.open(a,a.dialog(),a.TEXT,a.MUTED,a.PRIMARY,a.io));
+        playing.setOnClickListener(v->SoloistNowScreen.open(a,a.dialog(),a.TEXT,a.MUTED,a.PRIMARY,a.io,a::loginSpotify));
         LinearLayout more=new LinearLayout(a);more.setOrientation(LinearLayout.HORIZONTAL);more.addView(notices);more.addView(playing);form.addView(more);
         android.widget.CheckBox idle=new android.widget.CheckBox(a);idle.setText(R.string.soloist_phone_idle_stop);idle.setTextColor(a.TEXT);idle.setTextSize(13);
         idle.setChecked(SoloistService.idleStop(a));idle.setOnCheckedChangeListener((b,on)->SoloistService.idleStop(a,on));form.addView(idle);

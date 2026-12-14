@@ -7,7 +7,7 @@
 - 失敗的項目在「備註」寫下看到什麼；在 Soloist 設定按**複製記錄**，把記錄一起附上。
 - 前一步失敗時，依賴它的後續項目先不用測。
 
-測試版本：**soloist25**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整、背景自動關閉、Android Auto 修正，Spotify 不再和其他服務同時播放，不經 Spotify App 登入 Soloist，以及「Soloist 正在播放」視窗。
+測試版本：**soloist26**（從 `claude/integration` 建置）包含全部修改，含 MainActivity 拆分（#38）、省電調整、背景自動關閉、Android Auto 修正，Spotify 不再和其他服務同時播放，不經 Spotify App 登入 Soloist，以及「Soloist 正在播放」視窗。
 
 相關 PR：#33 App 內更新與 CI、#35 Soloist（測試通過前不合併進 main）、#36 安全性、#38 MainActivity 拆分（已合進 `claude/integration`）。
 
@@ -48,6 +48,7 @@
 | [ ] | 14q | 「Soloist 正在播放」：不是由這支手機播放時 | #35 | 用電腦或另一支手機的 Spotify 播歌：視窗顯示「目前 Spotify 不是由 Soloist 播放，以下是 Soloist 上次載入的歌。」和「改由 Soloist 播放」按鈕（soloist23 寫成「這支手機」），按下後改由 Soloist 出聲。Soloist 沒啟動時，視窗只顯示「Soloist 尚未啟動，或尚未登入。」 | | |
 | [ ] | 14r | Soloist 由 Spotify App／車機播放時，其他 App 出聲 | #35 | 在 Spotify App 或車機選「Sonora Phone Soloist」播歌，再用別的 App（例如 YouTube）播放：Soloist 應停止出聲（不重疊）。回 Spotify App 按暫停再播放，Soloist 應恢復出聲、另一個 App 停下。來電時 Soloist 也應靜音 |
 | [ ] | 14s | Soloist 與 Sonora 的其他服務歌曲不重疊 | #35 | Sonora 正在播 YouTube Music 的歌時，從 Spotify App 或車機對 Soloist 按播放：應改由 Soloist 出聲、Sonora 的歌停下；反過來 Soloist 播放中在 Sonora 點 YouTube Music 的歌：Soloist 應靜音。任何時候都不該兩邊同時出聲。若仍重疊，請立刻到 Soloist 設定複製記錄（找 `focus:` 開頭的行） |
+| [ ] | 14t | 「Soloist 正在播放」：未登入 Spotify 的提示與登入後的控制 | #35 | Sonora 沒登入 Spotify 時開啟視窗：上方應出現說明與「登入 Spotify」按鈕。按下後完成登入，再開視窗：提示消失，播放／暫停、上下首、隨機、循環、拖曳進度、「改由 Soloist 播放」都應有作用 |
 
 ## 二、Soloist 播放
 
