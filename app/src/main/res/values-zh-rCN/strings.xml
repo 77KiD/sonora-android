@@ -220,6 +220,12 @@
     <string name="soloist_phone_expiry_text">之后 Spotify 会停用此设备上的 Soloist（%1$s），重新下载之前无法用它播放。点此重新下载。</string>
     <string name="soloist_phone_newer">Spotify 已推出另一个 Soloist 版本，重新下载即可获取。</string>
     <string name="soloist_phone_notifications">通知设置</string>
+    <string name="soloist_now">Soloist 正在播放</string>
+    <string name="soloist_now_off">Soloist 尚未启动，或尚未登录。</string>
+    <string name="soloist_now_nothing">Soloist 目前没有载入歌曲。</string>
+    <string name="soloist_now_elsewhere">目前 Spotify 不是由这部手机播放。</string>
+    <string name="soloist_now_take">改由这部手机播放</string>
+    <string name="soloist_now_refused">Soloist 没有接手播放。请在 Sonora 登录 Spotify，或在 Spotify App 中选择这部手机。</string>
     <string name="soloist_phone_idle_stop">没有声音 15 分钟后自动停止 Soloist，下次播放 Spotify 歌曲时再启动</string>
     <string name="go_album">前往专辑</string>
     <string name="go_artist">前往艺人</string>
