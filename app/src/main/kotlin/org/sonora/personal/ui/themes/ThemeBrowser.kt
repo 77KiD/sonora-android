@@ -54,7 +54,7 @@ import org.sonora.personal.ui.components.Rule
 import org.sonora.personal.ui.theme.AppType
 import org.sonora.personal.ui.theme.SonoraTheme
 
-/** The community themes page (THEMES_URL, as the settings package also names it). */
+/** The community themes page. */
 internal const val THEMES_URL = "https://sonorahq.org/themes"
 
 /** exploreThemes(): the community themes page inside Sonora, full screen; its install buttons are theme links,
