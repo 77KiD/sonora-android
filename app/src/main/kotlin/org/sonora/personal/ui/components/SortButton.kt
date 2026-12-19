@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,10 +43,12 @@ private fun ordersOf(list: Pref<String>): List<SongSort> =
 
 /** sortButton(list), main-1 §1.8: the control that names the order of a list and, tapped, offers the others.
  *  It reads and writes the pref itself; the caller sorts again by collecting the pref, and puts its list back
- *  at the top when the order changes. One line, cut short with an ellipsis where the room is narrow; the
- *  collection header gives it its height. */
+ *  at the top when the order changes. The order already stored, picked again, changes no value, so nothing the
+ *  caller collects moves: [onSame] is called then, for the caller to put its list back at the top as the old
+ *  choice did on every pick. One line, cut short with an ellipsis where the room is narrow; the collection
+ *  header gives it its height. */
 @Composable
-fun SortButton(list: Pref<String>, modifier: Modifier = Modifier) {
+fun SortButton(list: Pref<String>, modifier: Modifier = Modifier, onSame: () -> Unit = {}) {
     val palette = SonoraTheme.palette
     val settings = LocalContainer.current.settings
     val stored by list.collect()
@@ -54,6 +57,7 @@ fun SortButton(list: Pref<String>, modifier: Modifier = Modifier) {
     val sort = SongSort.of(stored).takeIf { it in orders } ?: SongSort.Default
     val anchor = rememberAnchor()
     var open by remember { mutableStateOf(false) }
+    val same by rememberUpdatedState(onSame)
     Box(
         modifier
             .anchor(anchor)
@@ -75,7 +79,13 @@ fun SortButton(list: Pref<String>, modifier: Modifier = Modifier) {
     }
     if (open) {
         val items = remember(orders, list, settings) {
-            orders.map { order -> PopupItem(text(order.label)) { settings.set(list, order.stored) } }
+            orders.map { order ->
+                PopupItem(text(order.label)) {
+                    val before = settings.get(list)
+                    settings.set(list, order.stored)
+                    if (before == order.stored) same()
+                }
+            }
         }
         PopupList(anchor.bounds, items, checked = orders.indexOf(sort), onDismiss = { open = false })
     }

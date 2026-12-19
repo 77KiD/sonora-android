@@ -54,7 +54,6 @@ const val SOURCE_URL = "https://github.com/sonorahq/sonora"
 const val PORT_URL = "https://github.com/77KiD/sonora-android-port"
 const val CONTRIBUTORS_URL = "https://github.com/sonorahq/sonora/graphs/contributors"
 const val AI_URL = "https://sonorahq.org/docs/ai"
-const val THEMES_URL = "https://sonorahq.org/themes"
 
 /** TEAM: the GitHub logins shown in the Team line. */
 val TEAM: List<String> = listOf("nolight132", "zxsleebu", "fx-got", "Makakashan", "imizgun")

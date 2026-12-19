@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class MainActivityTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test fun theWindowComposesWithoutAnyScreenPackage() {
+    @Test fun theWindowComposesAndHomeReplacesThePlaceholder() {
         shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
         compose.onNodeWithContentDescription(compose.activity.getString(R.string.open_sidebar)).assertExists()

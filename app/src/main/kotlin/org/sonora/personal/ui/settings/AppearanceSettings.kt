@@ -8,9 +8,10 @@ import androidx.compose.ui.res.stringResource
 import org.sonora.personal.R
 import org.sonora.personal.data.PlayerMode
 import org.sonora.personal.data.Prefs
+import org.sonora.personal.state.Overlay
 import org.sonora.personal.state.Slot
 import org.sonora.personal.state.settings.SettingsViewModel
-import org.sonora.personal.ui.LocalActions
+import org.sonora.personal.ui.LocalNavigator
 import org.sonora.personal.ui.app.FeatureSlot
 import org.sonora.personal.ui.collect
 import org.sonora.personal.ui.components.Segmented
@@ -27,13 +28,11 @@ fun LazyListScope.appearanceSettings(vm: SettingsViewModel) {
     item(key = "a:theme") { SettingGroup(R.string.theme) }
     item(key = "a:strip") { FeatureSlot(Slot.ThemeStrip, Modifier.fillMaxWidth()) }
     item(key = "a:explore") {
-        val actions = LocalActions.current
-        // No overlay reaches the themes package's community browser from here; the same site opens in the
-        // browser, whose install buttons are theme links that come back to Sonora's install dialog.
+        val navigator = LocalNavigator.current
         SettingRow(
             stringResource(R.string.explore_themes),
             stringResource(R.string.explore_themes_detail),
-            onClick = { actions.openUrl(THEMES_URL) },
+            onClick = { navigator.show(Overlay.ThemeBrowser) },
         ) { ValueIcon(R.drawable.up_external) }
     }
     item(key = "a:landscape") { SettingGroup(R.string.landscape_layout) }

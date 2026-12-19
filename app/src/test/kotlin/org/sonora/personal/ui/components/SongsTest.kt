@@ -235,6 +235,27 @@ class SongsTest {
         compose.onNodeWithText("Artist").assertDoesNotExist()
     }
 
+    @Test fun theOrderAlreadyStoredPickedAgainIsToldToTheCaller() {
+        // The stored value does not change, so nothing the page collects moves: the old choice still scrolled
+        // the page to the top, and the caller is told so it can do the same.
+        settings.set(Prefs.SongSort, "duration")
+        var same = 0
+        show { SortButton(Prefs.SongSort, onSame = { same++ }) }
+        compose.onNodeWithText("Sort: Length  ▾").performClick()
+        compose.onNodeWithText("Length").performClick()
+        compose.runOnIdle {
+            assertEquals(1, same)
+            assertEquals("duration", settings.get(Prefs.SongSort))
+        }
+        // Another order is a new value, which the page follows by itself.
+        compose.onNodeWithText("Sort: Length  ▾").performClick()
+        compose.onNodeWithText("Title A → Z").performClick()
+        compose.runOnIdle {
+            assertEquals(1, same)
+            assertEquals("title", settings.get(Prefs.SongSort))
+        }
+    }
+
     @Test fun aDetailPageIsNotSortedByWhenItsSongsWereAdded() {
         settings.set(Prefs.DetailSort, "added_new")
         show { SortButton(Prefs.DetailSort) }

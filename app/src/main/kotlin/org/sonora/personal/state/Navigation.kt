@@ -92,6 +92,7 @@ sealed interface Overlay {
     data class DeviceMenu(val anchor: IntRect) : Overlay                 // desktop-link
     data object DesktopActions : Overlay                                 // desktop-link (the pairing dialog when not paired)
     data class ThemeOffer(val link: String) : Overlay                    // themes
+    data object ThemeBrowser : Overlay                                   // themes: exploreThemes() (pure action)
     data object LanguagePicker : Overlay                                 // language-updates
     data object UpdateCheck : Overlay                                    // language-updates: checkUpdate(true)
     data object LyricServices : Overlay                                  // lyrics

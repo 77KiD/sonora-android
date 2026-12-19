@@ -6,14 +6,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.sonora.personal.R
 import org.sonora.personal.Track
+import org.sonora.personal.data.Pref
 import org.sonora.personal.data.Prefs
 import org.sonora.personal.state.Overlay
 import org.sonora.personal.state.songs.SongsList
@@ -61,7 +64,7 @@ fun SongsPage() {
         title = R.string.songs,
         placeholder = "music",
         empty = R.string.library_empty,
-        sort = SongsSort,
+        sort = Prefs.SongSort,
     )
 }
 
@@ -74,13 +77,9 @@ fun FavoritesPage() {
         title = R.string.favorites,
         placeholder = "heart",
         empty = R.string.favorites_empty,
-        sort = FavoritesSort,
+        sort = Prefs.FavoriteSort,
     )
 }
-
-/** The sort controls, one per list, made once so that the header is handed the same control on every draw. */
-private val SongsSort: @Composable () -> Unit = { SortButton(Prefs.SongSort) }
-private val FavoritesSort: @Composable () -> Unit = { SortButton(Prefs.FavoriteSort) }
 
 /** The collection header (the kind "Library", the list's name, how many songs and how long, Play, Shuffle,
  *  Download all, and the sort control while there are songs), then the song table or the page's empty note. */
@@ -90,7 +89,7 @@ private fun LibraryList(
     @StringRes title: Int,
     placeholder: String,
     @StringRes empty: Int,
-    sort: @Composable () -> Unit,
+    sort: Pref<String>,
 ) {
     val vm = pageViewModel(key = "songs:" + list.name) { SongsViewModel(it, list) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -104,6 +103,13 @@ private fun LibraryList(
                 listState.scrollToItem(0)
             }
         }
+    }
+    // The order already standing, picked again, changes nothing the page collects; the old choice scrolled to
+    // the top all the same. The control is made once per list state, so the header is handed the same one on
+    // every draw.
+    val scope = rememberCoroutineScope()
+    val sortKey: @Composable () -> Unit = remember(sort, listState) {
+        { SortButton(sort, onSame = { scope.launch { listState.scrollToItem(0) } }) }
     }
     val tracks = state?.tracks
     val playing = playingKey()
@@ -122,7 +128,7 @@ private fun LibraryList(
                 artwork = "",
                 tracks = tracks,
                 placeholder = placeholder,
-                extra = if (tracks.isEmpty()) null else sort,
+                extra = if (tracks.isEmpty()) null else sortKey,
             )
         }
         if (tracks.isEmpty()) {

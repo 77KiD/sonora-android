@@ -6,11 +6,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.sonora.personal.R
 import org.sonora.personal.Track
 import org.sonora.personal.data.DetailRequest
@@ -65,6 +67,13 @@ fun DetailPage(request: DetailRequest) {
     LaunchedEffect(vm, listState) {
         vm.state.map { it?.reloads }.distinctUntilChanged().drop(1).collect { listState.scrollToItem(0) }
     }
+    // The order already standing, picked again, changes nothing the page collects; the old choice scrolled to
+    // the top all the same. The sort control is made once per list state, so the header is handed the same one
+    // on every draw.
+    val scope = rememberCoroutineScope()
+    val sortKey: @Composable () -> Unit = remember(listState) {
+        { SortButton(Prefs.DetailSort, onSame = { scope.launch { listState.scrollToItem(0) } }) }
+    }
 
     // Until the songs are first in the stored order there is nothing to draw: that takes a moment at most.
     val page = state ?: return
@@ -81,7 +90,7 @@ fun DetailPage(request: DetailRequest) {
     val onMenu = remember(navigator, table, shownList) {
         { track: Track -> navigator.show(Overlay.TrackMenu(track, shownList, table)) }
     }
-    val sort: (@Composable () -> Unit)? = if (table.size < 2) null else SortKey
+    val sort: (@Composable () -> Unit)? = if (table.size < 2) null else sortKey
 
     PageScaffold(onRefresh = vm::pull, listState = listState) {
         item(key = "detail:header") {
@@ -97,9 +106,6 @@ fun DetailPage(request: DetailRequest) {
         }
     }
 }
-
-/** The sort control of the header, which is the same for every detail page. */
-private val SortKey: @Composable () -> Unit = { SortButton(Prefs.DetailSort) }
 
 /** albumStrip(): the artist's albums, 140dp cards with the album's picture over the queue mark; a tap opens the
  *  album as a detail page of its own, and back returns to the artist. */
