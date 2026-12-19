@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.sonora.personal.R
 import org.sonora.personal.Track
@@ -253,7 +254,8 @@ class DetailViewModel(private val c: Container, private val request: DetailReque
             try {
                 work()
             } finally {
-                fields.update { it.copy(loading = false) }
+                // A reading called off for the next one says nothing: the next one is loading now.
+                if (isActive) fields.update { it.copy(loading = false) }
             }
         }.also { job = it }
     }
