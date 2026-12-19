@@ -173,25 +173,25 @@ internal class EngineLocalMusicRepository(private val c: Container) : LocalMusic
         }
     }
 
-    override suspend fun importDocuments(uris: List<Uri>): Int {
-        val added = lasting { withContext(c.scopes.io) { addDocuments(uris) } }
+    // The library is told inside the lasting work: once the engine has stored the change, the shared library
+    // must read it again even when the window that asked is gone, or the next one shows the old list.
+    override suspend fun importDocuments(uris: List<Uri>): Int = lasting {
+        val added = withContext(c.scopes.io) { addDocuments(uris) }
         c.library.invalidate()
-        return added
+        added
     }
 
-    override suspend fun importFolder(tree: Uri): Int {
-        val added = lasting {
-            withContext(c.scopes.io) {
-                val files = ArrayList<Uri>()
-                try {
-                    gatherFolder(tree, DocumentsContract.getTreeDocumentId(tree), 0, files)
-                } catch (ignored: Exception) {
-                }
-                addDocuments(files)
+    override suspend fun importFolder(tree: Uri): Int = lasting {
+        val added = withContext(c.scopes.io) {
+            val files = ArrayList<Uri>()
+            try {
+                gatherFolder(tree, DocumentsContract.getTreeDocumentId(tree), 0, files)
+            } catch (ignored: Exception) {
             }
+            addDocuments(files)
         }
         c.library.invalidate()
-        return added
+        added
     }
 
     /** library.document per file, skipping the ones that cannot be read, then one library.add for all. */
@@ -265,49 +265,47 @@ internal class EngineLocalMusicRepository(private val c: Container) : LocalMusic
         return Playlists.local(c.app, playlist.card().optString("id")).mapNotNull { now[it.id] }
     }
 
-    override suspend fun importM3u(from: Uri): M3uImport {
-        val outcome = lasting {
-            withContext(c.scopes.io) {
-                val counted = IntArray(1)
-                try {
-                    val resolver = c.app.contentResolver
-                    var name = ""
-                    resolver.query(from, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0)
-                    }
-                    val dot = name.lastIndexOf('.')
-                    if (dot > 0) name = name.substring(0, dot)
-                    if (name.trim { it <= ' ' }.isEmpty()) name = c.strings.string(R.string.playlist_label)
-                    val bytes = ByteArrayOutputStream()
-                    val input = resolver.openInputStream(from) ?: throw IOException("unreadable")
-                    input.use {
-                        val buffer = ByteArray(1 shl 14)
-                        while (true) {
-                            val n = it.read(buffer)
-                            if (n == -1) break
-                            bytes.write(buffer, 0, n)
-                            if (bytes.size() > M3U_LONGEST) throw IOException("too_long")
-                        }
-                    }
-                    val found = LocalMusic.fromM3u(c.app, LocalMusic.decode(bytes.toByteArray()), library.read(), counted)
-                    if (found.isNotEmpty()) Playlists.createLocal(c.app, name.trim { it <= ' ' }, found)
-                    if (found.isEmpty()) M3uImport.NoneFound else M3uImport.Made(found.size, counted[0])
-                } catch (e: Exception) {
-                    Log.w("Sonora", "m3u import " + e.javaClass.simpleName)
-                    M3uImport.Failed
+    override suspend fun importM3u(from: Uri): M3uImport = lasting {
+        val outcome = withContext(c.scopes.io) {
+            val counted = IntArray(1)
+            try {
+                val resolver = c.app.contentResolver
+                var name = ""
+                resolver.query(from, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0)
                 }
+                val dot = name.lastIndexOf('.')
+                if (dot > 0) name = name.substring(0, dot)
+                if (name.trim { it <= ' ' }.isEmpty()) name = c.strings.string(R.string.playlist_label)
+                val bytes = ByteArrayOutputStream()
+                val input = resolver.openInputStream(from) ?: throw IOException("unreadable")
+                input.use {
+                    val buffer = ByteArray(1 shl 14)
+                    while (true) {
+                        val n = it.read(buffer)
+                        if (n == -1) break
+                        bytes.write(buffer, 0, n)
+                        if (bytes.size() > M3U_LONGEST) throw IOException("too_long")
+                    }
+                }
+                val found = LocalMusic.fromM3u(c.app, LocalMusic.decode(bytes.toByteArray()), library.read(), counted)
+                if (found.isNotEmpty()) Playlists.createLocal(c.app, name.trim { it <= ' ' }, found)
+                if (found.isEmpty()) M3uImport.NoneFound else M3uImport.Made(found.size, counted[0])
+            } catch (e: Exception) {
+                Log.w("Sonora", "m3u import " + e.javaClass.simpleName)
+                M3uImport.Failed
             }
         }
-        // The new playlist is read in with the others (loadPlaylists).
+        // The new playlist is read in with the others (loadPlaylists), also when the window has gone meanwhile.
         if (outcome is M3uImport.Made) c.playlists.reload()
-        return outcome
+        outcome
     }
 
     override suspend fun duplicates(): List<Track> =
         withContext(c.scopes.io) { LocalMusic.duplicates(library.read()) }
 
-    override suspend fun clearLocal() {
-        lasting { withContext(c.scopes.io) { library.save(ArrayList()) } }
+    override suspend fun clearLocal() = lasting {
+        withContext(c.scopes.io) { library.save(ArrayList()) }
         c.library.invalidate()
     }
 
