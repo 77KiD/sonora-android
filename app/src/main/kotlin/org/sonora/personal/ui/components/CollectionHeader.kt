@@ -153,17 +153,33 @@ private fun HeaderKeys(
                 style = AppType.pill,
             )
         }
+        // The ring took the place of the old key's ripple, so a press on these two shows nothing either.
         Glyph(
             "shuffle",
             R.string.shuffle,
-            Modifier.padding(start = 10.dp).alpha(faint).then(ring),
+            Modifier
+                .padding(start = 10.dp)
+                .alpha(faint)
+                .then(ring)
+                .clickable(interactionSource = null, indication = null, enabled = live, role = Role.Button) {
+                    actions.playAll(tracks, true)
+                },
             size = KeyHeight,
-            enabled = live,
-        ) { actions.playAll(tracks, true) }
+            onClick = null,
+        )
         if (keepable) {
-            Glyph("download", R.string.download_all, Modifier.padding(start = 10.dp).then(ring), size = KeyHeight) {
-                actions.downloadAll(tracks)
-            }
+            Glyph(
+                "download",
+                R.string.download_all,
+                Modifier
+                    .padding(start = 10.dp)
+                    .then(ring)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) {
+                        actions.downloadAll(tracks)
+                    },
+                size = KeyHeight,
+                onClick = null,
+            )
         }
         // What is left of the row is the extra control's, at its end: a long label (the sort order's) is cut
         // short with an ellipsis there instead of running off the screen.

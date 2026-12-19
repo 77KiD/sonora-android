@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,7 +72,10 @@ fun SlideDrawer(
     val elevation = with(density) { 12.dp.toPx() }
     val scope = rememberCoroutineScope()
     val gone by rememberUpdatedState(onClosed)
-    val motion = remember(panelWidth, side) { DrawerMotion(panelWidth, side, scope) { gone() } }
+    val motion = remember(side) { DrawerMotion(panelWidth, side, scope) { gone() } }
+    // Turning the phone gives the drawer another width. The old drawer was a dialog that stayed where it was;
+    // here the panel keeps its place too, instead of being made again off the screen and sliding in anew.
+    SideEffect { motion.resize(panelWidth) }
     val close = remember(motion) { { motion.close() } }
 
     // open(): the panel starts off the screen and slides in once it is there.
@@ -181,11 +185,15 @@ fun SlideDrawer(
 /** Where the panel is and how it moves. side = -1: it rests at the left edge and leaves leftwards; +1: the right. */
 @Stable
 private class DrawerMotion(
-    val width: Float,
+    width: Float,
     val side: Float,
     private val scope: CoroutineScope,
     private val gone: () -> Unit,
 ) {
+    /** The panel's width in pixels. */
+    var width by mutableFloatStateOf(width)
+        private set
+
     /** The panel's translation: 0 = open, side * width = off the screen. */
     var shift by mutableFloatStateOf(side * width)
         private set
@@ -198,6 +206,14 @@ private class DrawerMotion(
 
     /** The panel's left edge in a drawer of this width. */
     fun left(drawer: Float): Float = if (side < 0) shift else drawer - width + shift
+
+    /** A new width keeps the panel as far in as it was; a slide on its way in goes on to the new place. */
+    fun resize(to: Float) {
+        if (to == width) return
+        shift = shift / width * to
+        width = to
+        if (!closing && settling?.isActive == true) settle()
+    }
 
     /** shift(x): never past open, never further out than its own width. */
     fun shiftTo(x: Float) {

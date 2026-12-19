@@ -96,8 +96,13 @@ class SongsTest {
     }
 
     private val library = MutableStateFlow(LibraryState())
-    private val songs = standIn<LibraryRepository>("library") { call, _ ->
-        if (call == "getAll") library else error("not in this test: $call")
+    private val songs = standIn<LibraryRepository>("library") { call, given ->
+        when (call) {
+            "getAll" -> library
+            // As the repository answers once the library was read: from its key set.
+            "isFavorite" -> (given[0] as Track).key() in library.value.favoriteKeys
+            else -> error("not in this test: $call")
+        }
     }
 
     private val keptKeys = HashSet<String>()
