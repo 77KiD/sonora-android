@@ -73,7 +73,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // A line that fills as its words are sung is drawn often enough to run smoothly, and so are lyrics that roll
         // with the song; any other only when the line changes.
         boolean filling=lyricWords!=null&&lyricAt>=0&&lyricAt<lyricWords.length&&lyricWords[lyricAt]!=null&&nowPlays();
-        main.postDelayed(this,filling||rolling?33:250);
+        // So are the dots of a break, which move all through it.
+        long delay=lyricBreak>=0&&nowPlays()?16:filling||rolling?33:250;
+        // A break about to start is caught as it does, so its dots spring in from the first frame.
+        int next=lyricAt+1;
+        if(delay>16&&nowPlays()&&next>=0&&next<lyricBreakFrom.length&&lyricBreakFrom[next]>=0){long until=lyricBreakFrom[next]-lyricNow;if(until>=0&&until<delay)delay=Math.max(16,until);}
+        main.postDelayed(this,delay);
     }};
     private SeekBar progress;
     private Glyph toggle,shuffle,repeat;
@@ -2454,10 +2459,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
      *  with what it plays and ticked while it sounds. Picking the other one moves the song there from where it is;
      *  the player itself shows and steers the computer while it plays. Casting and the link's own actions follow. */
     private void deviceMenu(View anchor){
-        if(!DesktopLink.paired(this)){pairDesktop();return;}
         LinearLayout list=vertical();android.widget.PopupWindow window=menuWindow(list);window.setWidth(dp(272));
         TextView heading=text(getString(R.string.playback_device),12,MUTED);heading.setPadding(dp(10),dp(6),dp(10),dp(4));list.addView(heading);
         Track here=PlaybackService.current;boolean sounding=here!=null&&(PlaybackService.playing||PlaybackService.loading);
+        // With no computer paired the menu shows this phone, casting, and a way to pair one again.
+        if(!DesktopLink.paired(this)){
+            list.addView(deviceRow(R.drawable.up_smartphone,getString(R.string.desktop_take),here==null?getString(R.string.device_idle):here.title+(here.artist.isEmpty()?"":" · "+here.artist),sounding,window::dismiss));
+            list.addView(menuRule());
+            if(here!=null&&Casting.can(this,here))list.addView(menuRow(R.drawable.up_external,MUTED,getString(R.string.cast_to),false,()->{window.dismiss();cast(here);}));
+            list.addView(menuRow(R.drawable.up_monitor,MUTED,getString(R.string.desktop_link)+" · "+getString(R.string.desktop_pair),false,()->{window.dismiss();pairDesktop();}));
+            dropMenu(window,anchor);
+            return;
+        }
         boolean[] computerSounds={false};
         list.addView(deviceRow(R.drawable.up_smartphone,getString(R.string.desktop_take),here==null?getString(R.string.device_idle):here.title+(here.artist.isEmpty()?"":" · "+here.artist),sounding,
             ()->{window.dismiss();if(sounding)return;if(computerSounds[0]||here==null)takeFromDesktop();else PlaybackService.command(this,"toggle");}));
@@ -3610,7 +3623,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Where lyrics without times were scrolled to when the player was last taken down, as a part of their height. */
     private String lyricLeftKey="";private float lyricLeft;
     private void loadLyrics(Track track){
-        String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricWords=null;lyricSynced=false;lyricAt=-1;
+        String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricWords=null;lyricSynced=false;lyricAt=-1;lyricBreakFrom=new long[0];lyricBreak=-1;
         // Lyrics already read show at once and are not asked for again: the player is built anew each time the phone
         // is turned, and its lyrics would otherwise be fetched again every time.
         JSONObject held=lyricHeld.get(key);if(held!=null){android.util.Log.i("Sonora","lyrics shown again, not read again");showLyricLines(held);return;}
@@ -3648,7 +3661,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
     }
     private void lyricMessage(int message){
-        if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];lyricWords=null;
+        if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];lyricWords=null;lyricBreakFrom=new long[0];lyricBreak=-1;
         TextView note=text(getString(message),16,wide!=null?NIGHT_MUTED:MUTED);note.setGravity(Gravity.CENTER);lyricBox.addView(note,new LinearLayout.LayoutParams(-1,-2));
     }
     private void showLyricLines(JSONObject result){
@@ -3656,11 +3669,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(result==null){lyricMessage(R.string.lyrics_failed);return;}
         if(lines==null||lines.length()==0){lyricMessage(R.string.lyrics_not_found);return;}
         lyricBox.removeAllViews();lyricSynced=result.optBoolean("synced");lyricStarts=new long[lines.length()];lyricAt=-1;
+        lyricBreakFrom=new long[lines.length()];lyricBreak=-1;boolean still=android.provider.Settings.Global.getFloat(getContentResolver(),android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f;long sungTo=0;
         boolean karaoke=lyricSynced&&karaokeOn();lyricWords=karaoke?new long[lines.length()][]:null;lyricFilled=-1;sungSpan=null;romanSpan=null;
         lyricSettle=SystemClock.elapsedRealtime()+900;
         for(int i=0;i<lines.length();i++){
             JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
-            TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setTypeface(interBold);
+            // An instrumental break: five seconds or more from where the line before was sung to, as the desktop has it.
+            lyricBreakFrom[i]=lyricSynced&&start-sungTo>=LyricRow.BREAK?sungTo:-1;sungTo=sungEnd(line,start);
+            LyricRow row=new LyricRow(this,dp(9),still);row.setText(line.optString("text"));row.setTextSize(Math.round((wide!=null?22:20)*lyricScale()/100f));
+            row.setTextColor(lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setGravity(Gravity.CENTER_VERTICAL);row.setIncludeFontPadding(false);row.setTypeface(interBold);
             String roman=line.optString("romanized","");
             if(!roman.isEmpty()){
                 SpannableStringBuilder both=new SpannableStringBuilder(line.optString("text")).append('\n');int from=both.length();both.append(roman);
@@ -3719,7 +3736,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         long now=SystemClock.elapsedRealtime(),reported=nowPosition();
         if(reported!=lastPosition){lastPosition=reported;lastPositionAt=now;}
         long at=lastPosition+(nowPlays()&&!nowLoading()?Math.min(now-lastPositionAt,3000):0);
-        int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+150)line=i;else break;}
+        lyricNow=at;
+        int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+LIT_EARLY)line=i;else break;}
         if(line!=lyricAt){
             if(lyricAt>=0&&lyricAt<lyricBox.getChildCount()){TextView left=(TextView)lyricBox.getChildAt(lyricAt);unsweep(left);left.setTextColor(lyricDim());}
             lyricAt=line;lyricFilled=-1;lyricSwept=0;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
@@ -3727,6 +3745,35 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(wide!=null&&view().getBoolean("lyric_follow",true))centreLyric(row);
         }
         if(line>=0)sweep(line,at);
+        breakDots(line+1,at);
+    }
+    /** For each line, where the instrumental break before it starts, or -1 when none leads up to it; and the line
+     *  whose break plays, or -1. */
+    private long[] lyricBreakFrom=new long[0];private int lyricBreak=-1;
+    /** How long before its start a line is lit. */
+    private static final long LIT_EARLY=150;
+    /** Where the song was when the lyrics were last followed. */
+    private long lyricNow;
+    /** Where a line's singing ends: its last sung word's end, or the end it was given. A line timed only by its
+     *  start says nothing of when it ends, and then counts as sung up to the next line, unless it is empty: an empty
+     *  line marks where the singing stopped. */
+    private static long sungEnd(JSONObject line,long start){
+        JSONArray words=line.optJSONArray("words");
+        if(words!=null)for(int i=words.length()-1;i>=0;i--){JSONObject word=words.optJSONObject(i);if(word!=null&&!word.optString("text").trim().isEmpty())return Math.max(start,Math.max(word.optLong("start"),word.optLong("end")));}
+        long end=line.optLong("end");if(end>start)return end;
+        return line.optString("text").trim().isEmpty()?start:Long.MAX_VALUE;
+    }
+    /** Shows the break before line `next` while the song is in it, as springy dots above that line, and puts that
+     *  line in the middle as the break starts, the way the desktop moves on to its break. */
+    private void breakDots(int next,long at){
+        // The line is lit LIT_EARLY before it starts, so the break ends there and its room has closed by then.
+        int playing=next>=0&&next<lyricBreakFrom.length&&lyricBreakFrom[next]>=0&&at>=lyricBreakFrom[next]&&at+LIT_EARLY<lyricStarts[next]?next:-1;
+        if(lyricBreak>=0&&lyricBreak!=playing&&lyricBreak<lyricBox.getChildCount()&&lyricBox.getChildAt(lyricBreak) instanceof LyricRow left)left.breakAt(-1,0,0,0);
+        if(playing<0){lyricBreak=-1;return;}
+        if(!(lyricBox.getChildAt(playing) instanceof LyricRow row))return;
+        row.breakAt(at-lyricBreakFrom[playing],lyricStarts[playing]-LIT_EARLY-lyricBreakFrom[playing],lyricDim(),wide!=null?Color.WHITE:TEXT);
+        if(lyricBreak!=playing&&wide!=null&&view().getBoolean("lyric_follow",true))centreLyric(row);
+        lyricBreak=playing;
     }
     /** When a hand was last on the lyrics: those that roll with the song wait a moment before they go on. */
     private long lyricTouched;
