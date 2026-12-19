@@ -175,7 +175,7 @@ Each service's sign-in credentials are encrypted with a device-bound Android Key
 
 ## Build
 
-You need Java 17, Android SDK 36, the NDK, Rust stable with the ARM64 Android target (plus x86_64 for the emulator), and libclang (used by QuickJS's Android bindgen; set `LIBCLANG_PATH` to the folder holding `libclang.dll`).
+You need Java 17, Android SDK 36, the NDK, Rust stable with the ARM64 Android target (plus x86_64 for the emulator), and libclang (used by QuickJS's Android bindgen; set `LIBCLANG_PATH` to the folder holding `libclang.dll`). Building for ARM64 also runs `scripts/soloist-runtime.py`, which needs Python and fetches Ubuntu's glibc for Soloist on the phone (`pip install zstandard` on Python older than 3.14 without the zstd program).
 
 ```powershell
 .\build.ps1 -Release

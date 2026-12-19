@@ -16,6 +16,9 @@ import java.util.function.Consumer;
  * Spotify's own App Remote SDK: Sonora talks to the official Spotify app on this phone directly, rather than through
  * Spotify's servers over Spotify Connect. The app plays the music as before; Sonora only controls it and hears its
  * state as it changes. Connect stays as the fallback while the remote is not connected.
+ *
+ * While Spotify's Soloist runs on this phone and is signed in, it plays instead of the Spotify app: every call here is
+ * handed to SoloistRemote, which speaks Soloist's own control API.
  */
 final class SpotifyRemote {
     private static final String REDIRECT="sonora://spotify-callback";
@@ -36,11 +39,16 @@ final class SpotifyRemote {
             artist=s.track==null||s.track.artist==null?"":s.track.artist.name;
             duration=s.track==null?0:s.track.duration;position=s.playbackPosition;paused=s.isPaused;
         }
+        State(String uri,String title,String artist,long position,long duration,boolean paused){
+            this.uri=uri;this.title=title;this.artist=artist;this.position=position;this.duration=duration;this.paused=paused;
+        }
     }
     private static Consumer<State> listener;
     static void listen(Consumer<State> l){listener=l;}
+    /** What this phone's Soloist says it plays, on the main thread: it stands in for the Spotify app while it is chosen. */
+    static void heard(State s){Consumer<State> l=listener;if(l!=null&&SoloistRemote.chosen())l.accept(s);}
 
-    static boolean ready(){return remote!=null&&remote.isConnected();}
+    static boolean ready(){return SoloistRemote.chosen()?SoloistRemote.ready():remote!=null&&remote.isConnected();}
     static boolean authorized(Context context){return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(AUTHORIZED,false);}
 
     /**
@@ -48,6 +56,7 @@ final class SpotifyRemote {
      * allow Sonora the first time; from the background a remote not yet allowed just fails, and Connect is used.
      */
     static void connect(Context context,boolean mayAsk,Consumer<Boolean> done){
+        if(SoloistRemote.chosen()){SoloistRemote.connect(done);return;}
         if(ready()){if(done!=null)done.accept(true);return;}
         if(connecting||client(context).isEmpty()||(!mayAsk&&!authorized(context))){if(done!=null)done.accept(false);return;}
         connecting=true;Context app=context.getApplicationContext();
@@ -57,7 +66,7 @@ final class SpotifyRemote {
                 connecting=false;remote=connected;
                 app.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(AUTHORIZED,true).apply();
                 Log.i("Sonora","spotify remote connected");
-                connected.getPlayerApi().subscribeToPlayerState().setEventCallback(s->{Consumer<State> l=listener;if(l!=null)main.post(()->l.accept(new State(s)));});
+                connected.getPlayerApi().subscribeToPlayerState().setEventCallback(s->{Consumer<State> l=listener;if(l!=null)main.post(()->{if(!SoloistRemote.chosen())l.accept(new State(s));});});
                 if(done!=null)done.accept(true);
             }
             @Override public void onFailure(Throwable error){
@@ -86,10 +95,11 @@ final class SpotifyRemote {
         activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(AUTHORIZED,true).apply();
         connect(activity,false,null);
     }
-    static void disconnect(){if(remote!=null){SpotifyAppRemote.disconnect(remote);remote=null;}}
+    static void disconnect(){SoloistRemote.disconnect();if(remote!=null){SpotifyAppRemote.disconnect(remote);remote=null;}}
 
     /** Plays a song, from a place in it when one is given; done hears whether the app took it. */
     static void play(String uri,long at,Consumer<Boolean> done){
+        if(SoloistRemote.chosen()){SoloistRemote.play(uri,at,done);return;}
         SpotifyAppRemote r=remote;if(r==null||!r.isConnected()){done.accept(false);return;}
         // A connection to a Spotify app the phone has since closed still looks alive and never answers: after a
         // few seconds it is dropped and the song counts as not taken, so the caller connects anew and asks again.
@@ -107,16 +117,18 @@ final class SpotifyRemote {
         catch(RuntimeException e){once.run();}
         main.postDelayed(once,1500);
     }
-    static boolean pause(){SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().pause();return true;}
+    static boolean pause(){if(SoloistRemote.chosen())return SoloistRemote.pause();SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().pause();return true;}
     static boolean resume(){
+        if(SoloistRemote.chosen())return SoloistRemote.resume();
         SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;
         boolean[] asked={false};Runnable once=()->{if(asked[0])return;asked[0]=true;if(r.isConnected())r.getPlayerApi().resume();};
         try{r.getConnectApi().connectSwitchToLocalDevice().setResultCallback(x->once.run()).setErrorCallback(e->once.run());}catch(RuntimeException e){once.run();}
         main.postDelayed(once,1500);return true;
     }
-    static boolean seek(long at){SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().seekTo(at);return true;}
+    static boolean seek(long at){if(SoloistRemote.chosen())return SoloistRemote.seek(at);SpotifyAppRemote r=remote;if(r==null||!r.isConnected())return false;r.getPlayerApi().seekTo(at);return true;}
     /** Sets the next song in the Spotify app's own queue, so it moves on by itself. */
     static void queue(String uri,Consumer<Boolean> done){
+        if(SoloistRemote.chosen()){SoloistRemote.queue(uri,done);return;}
         SpotifyAppRemote r=remote;if(r==null||!r.isConnected()){done.accept(false);return;}
         r.getPlayerApi().queue(uri).setResultCallback(x->main.post(()->done.accept(true))).setErrorCallback(e->main.post(()->done.accept(false)));
     }

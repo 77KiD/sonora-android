@@ -31,6 +31,20 @@ Spotify 首頁推薦、Spotify 歌詞與電台；只追蹤而非自己建立的�
 
 用自己的 Client ID 呼叫 Web API 有自己的額度，播放交給官方 App，兩者都不受影響。
 
+## 在手機上執行 Soloist（實驗功能）
+
+Soloist 是 Spotify 給 Linux 的播放程式，原本不能在 Android 上執行。這個實驗功能把它需要的環境帶進 Sonora：glibc 的載入器與程式庫、代替 PulseAudio 把聲音交給 Android 播放的小程式庫，以及改問 Sonora 的名稱查詢與網路介面（見 `native/soloist`）。Soloist 本身不放在 App 裡，要用時才從 Spotify 下載。
+
+1. 在 [Spotify 開發者後台的 Soloist 頁面](https://developer.spotify.com/dashboard/soloist) 取得 API 金鑰（需要 Premium）。
+2. 設定 → Spotify → **在這支手機上執行 Soloist**：貼上金鑰，按**下載 Soloist**，再按**啟動**。
+3. 第一次要登入：手機連上 Wi-Fi，在 Spotify App 的裝置清單選「Sonora Phone Soloist」。
+4. 之後只要 Soloist 在執行且已登入，Sonora 裡的 Spotify 歌曲就直接由它播放，不經過官方 Spotify App：Sonora 透過 Soloist 在本機（127.0.0.1）提供的控制介面讀取播放狀態並下指令。手機上的 Soloist 在還不是帳號的使用中裝置時不會理會播放指令，也曾對暫停等指令不回應，所以 Sonora 會請 Spotify 的 Web API 在它上面開始播放，指令沒得到回應時也改由 Web API 轉達（需要網路）。Soloist 沒在執行時，仍照原本的方式交給 Spotify App。
+
+Spotify 每個 Soloist 版本只能用 90 天，到期前要在同一頁重新下載。這項功能在真的手機（Android API 37、arm64）上驗證過：登入、由 Sonora 開始播放並出聲、暫停與繼續、拖動進度，以及播完接續下一首。記錄裡帶有 `api`、`player:` 與 `sound:` 的幾行會留下 Sonora 送出的指令、它對每首歌的決定與聲音串流的狀況。Soloist 的聲音目前不參與 Android 的音訊焦點，別的 App 出聲時不會自動暫停。出問題時按**複製記錄**，把記錄附在回報裡。
+
+登入只能靠 Spotify App 在 Wi-Fi 上找到 Soloist。Soloist 會用自己的 mDNS 宣告，Sonora 也會透過 Android 的服務探索再宣告一次，並在啟動時把檢查結果寫進記錄（以 `discovery:` 開頭的幾行）。裝置清單裡找不到時，可以改用同一個 Wi-Fi 上另一台裝置（例如電腦）的 Spotify App 來選它；登入一次之後 Soloist 會記住。
+
+
 ## 常見狀況
 
 - **Spotify 拒絕登入**：確認 Client ID、Redirect URI，以及帳號已加入 User Management。

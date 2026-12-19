@@ -173,7 +173,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 
 ## 建置
 
-需要 Java 17、Android SDK 36、NDK、Rust stable 與 ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄）。
+需要 Java 17、Android SDK 36、NDK、Rust stable 與 ARM64 Android target（模擬器另需 x86_64），以及 libclang（QuickJS 的 Android bindgen 要用；可設定 `LIBCLANG_PATH` 指向 `libclang.dll` 所在目錄）。建置 ARM64 時也會執行 `scripts/soloist-runtime.py`，需要 Python，並會下載 Ubuntu 的 glibc 給手機上的 Soloist 使用（Python 3.14 以前且沒有 zstd 程式時，需先 `pip install zstandard`）。
 
 ```powershell
 .\build.ps1 -Release

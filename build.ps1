@@ -31,6 +31,13 @@ if (-not $SkipNative) {
         $destination = Join-Path 'app/src/main/jniLibs' $architecture
         New-Item -ItemType Directory -Force -Path $destination | Out-Null
         Copy-Item -LiteralPath "native/target/$target/release/libsonora_android.so" -Destination (Join-Path $destination 'libsonora_android.so')
+        # Soloist on the phone (Soloist.java) needs glibc and two small libraries of its own beside the app's library.
+        if ($architecture -eq 'arm64-v8a') {
+            $python = (Get-Command python -ErrorAction SilentlyContinue)
+            if (-not $python) { $python = (Get-Command py -ErrorAction SilentlyContinue) }
+            if ($python) { & $python.Source scripts/soloist-runtime.py --ndk $ndk.FullName --out $destination; if ($LASTEXITCODE -ne 0) { throw 'Soloist runtime build failed' } }
+            else { Write-Warning 'Python not found: this build cannot run Soloist on the phone.' }
+        }
     }
 }
 # -Release makes the APK to hand out: shrunk, optimised and not debuggable. Without it the build is the quick debug one.

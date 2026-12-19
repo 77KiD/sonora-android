@@ -36,7 +36,7 @@ final class SpotifyAccount {
         synchronized(this){if(busy)return;busy=true;}
         stage(R.string.spotify_connecting);
         worker.execute(()->{int problem=0;
-            try{SpotifyWeb.finish(context,redirect);ready=true;status=R.string.spotify_web_ready;}
+            try{SpotifyWeb.finish(context,redirect);ready=true;status=R.string.spotify_web_ready;Soloist.signInAgain(context);}
             catch(Exception e){ready=false;problem="cancelled".equals(e.getMessage())?R.string.spotify_sso_cancelled:"rejected".equals(e.getMessage())?R.string.spotify_client_rejected:R.string.spotify_web_failed;error(problem);}
             finally{busy=false;changed();int result=problem;main.post(()->callback.finished(result==0,result));}});
     }

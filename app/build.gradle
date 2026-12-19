@@ -30,6 +30,9 @@ android {
     // What needs no phone is tested on the computer that builds: ./gradlew :app:testDebugUnitTest
     testOptions { unitTests.returnDefaultValues = true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // Native libraries are unpacked onto the phone, not read from inside the APK: Soloist on the phone is started through
+    // glibc's loader, which has to be a file there (Soloist.java).
+    packaging { jniLibs { useLegacyPackaging = true } }
     // build.ps1 -Release: unused code and resources are dropped and the app is not debuggable. It signs the result itself.
     buildTypes {
         // Local only: a copy that installs beside the real app, under its own name and package.
