@@ -71,7 +71,6 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
     val playback = container.playback
     val navigator = LocalNavigator.current
     val state by playback.state.collectAsStateWithLifecycle()
-    val link by container.desktop.link.collectAsStateWithLifecycle()
     val open = remember(navigator) { { navigator.openPlayer() } }
     Column(modifier.fillMaxWidth()) {
         Rule()
@@ -84,8 +83,9 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NowCover(state.track, 44.dp, open)
                 NowNames(state, PaddingValues(start = 12.dp, end = 6.dp), Modifier.weight(1f), open)
-                // With a computer paired, the song moves between the phone and the computer from this key.
-                if (link.paired) NowDevice(44.dp)
+                // The song moves between the phone and the computer from this key. It stays when no computer is
+                // paired: its menu is then where one is paired again.
+                NowDevice(44.dp)
                 // The heart reaches into the bar's own edge, so that its icon stands nearer to it.
                 NowHeart(state, 44.dp, Modifier.overhang(11.dp))
             }
@@ -189,7 +189,7 @@ internal fun NowHeart(state: PlaybackState, size: Dp, modifier: Modifier = Modif
     )
 }
 
-/** barDevice: opens the playback device menu under itself. The caller shows it only while a computer is paired. */
+/** barDevice: opens the playback device menu under itself. It shows whether a computer is paired or not. */
 @Composable
 internal fun NowDevice(size: Dp) {
     val navigator = LocalNavigator.current

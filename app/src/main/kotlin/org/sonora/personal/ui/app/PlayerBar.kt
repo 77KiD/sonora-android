@@ -48,7 +48,6 @@ fun PlayerBar(modifier: Modifier = Modifier) {
     val navigator = LocalNavigator.current
     val landscape = LocalWindowLayout.current.landscape
     val state by playback.state.collectAsStateWithLifecycle()
-    val link by container.desktop.link.collectAsStateWithLifecycle()
     val queueOpen by Prefs.QueueOpen.collect()
     val open = remember(navigator) { { navigator.openPlayer() } }
     Column(modifier.fillMaxWidth()) {
@@ -93,7 +92,7 @@ fun PlayerBar(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (link.paired) NowDevice(38.dp)
+                NowDevice(38.dp)
                 // The mode is stored before the player opens, so it opens on its lyrics.
                 Glyph("lyrics", R.string.lyrics, size = 38.dp) { navigator.openPlayer(PlayerMode.Lyrics) }
                 // Sideways the queue is the panel beside the page; upright, where no panel stands, its drawer.

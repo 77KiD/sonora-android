@@ -21,8 +21,12 @@ what they rebuild and where you work.
    twice). Read all of it; it is short and saves you from known traps.
 4. The spec sections your card lists under "covers": `/home/user/kt-spec/main-1.md` ... `main-5.md`. Read the
    "EASY TO MISS" part of a spec for every member you rebuild.
+4b. `/home/user/kt-spec/main-6.md`: three things main gained after the specs were written (0.15.0). It names the
+   packages each belongs to. If yours is one of them, also read `/home/user/kt-spec/main-0.15.diff` in full.
 5. The old code, `/home/user/kt-spec/MainActivity.java`, wherever a spec leaves something open. Where a spec and
    the Java differ, the Java is right; build what the Java does and report the difference.
+   `MainActivity.java` is the file the specs' line numbers refer to; `MainActivity-0.15.java` is the same file
+   as it is now on main, with the three additions of `main-6.md`. For behaviour the 0.15 file is the final word.
 6. The code already in your working copy. It is the truth for every signature:
    - the contract files (`data/Models.kt`, `data/Repositories.kt`, `state/Navigation.kt`, `ui/...`): where they
      differ from section 5, the files are right (`/home/user/kt-spec/contract-changes.md` lists the differences,

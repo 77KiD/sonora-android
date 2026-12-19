@@ -40,6 +40,10 @@ Delete app/src/main/java/org/sonora/personal/MainActivity.java and write MainAct
   (who composes `SlideDrawer` under the system bars, `playerAway`, `PackedResources.get` before the activity's
   fields exist, `EngineUiLifecycle` and the order of its calls, `AppContainer` and how the activity reaches it).
 - `PullRefresh.kt` in the root package is no longer used by anything once the old activity is gone; leave it.
+- Main is now at 0.15.0 (`/home/user/kt-spec/main-6.md`). `git rm` `app/src/main/java/org/sonora/personal/LyricRow.java`
+  together with `MainActivity.java`: it is a view only the old activity used, and the lyrics package draws it in
+  Compose from the reference copy `/home/user/kt-spec/LyricRow.java`. No Java source is left after your commit.
+  Nothing else of 0.15.0 is yours (the bars' device button is already always shown).
 - After the Kotlin compiles, also run, each offline and each followed by `git checkout gradlew`:
   `sh ./gradlew :app:testDebugUnitTest -q --offline` (every test must still pass; say how many ran) and
   `sh ./gradlew :app:assemblePreview -q --offline` (the app must still package with the new activity; R8 and the
