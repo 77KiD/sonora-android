@@ -104,6 +104,7 @@ internal class EngineServerLoginRepository(private val c: Container) : ServerLog
         } catch (e: Exception) {
             val failure = e.message.toString()
             Log.w("Sonora", "plex sign in failed: " + e.javaClass.simpleName + " " + shown(failure))
+            calledOff(failure)
             Outcome.Failed(text(if (failure == "expired") R.string.plex_expired else R.string.plex_failed))
         }
     }
@@ -148,6 +149,7 @@ internal class EngineServerLoginRepository(private val c: Container) : ServerLog
         } catch (e: Exception) {
             val failure = e.message.toString()
             Log.w("Sonora", "tidal sign in failed: " + e.javaClass.simpleName + " " + shown(failure))
+            calledOff(failure)
             Outcome.Failed(
                 text(
                     when (failure) {
@@ -210,6 +212,13 @@ internal class EngineServerLoginRepository(private val c: Container) : ServerLog
             cancelled.set(true)
             throw e
         }
+    }
+
+    /** The engine ends a wait that was called off with "cancelled", and that failure takes the place of the
+     *  caller's cancellation when it leaves [waitFor]. The old code said nothing for it, so it goes on as a
+     *  cancellation and no failure toast follows the dialog that was put away. */
+    private fun calledOff(failure: String) {
+        if (failure == "cancelled") throw CancellationException(failure)
     }
 
     /** The part of a failure's message the log may show: a status, or one of the three known words. */
