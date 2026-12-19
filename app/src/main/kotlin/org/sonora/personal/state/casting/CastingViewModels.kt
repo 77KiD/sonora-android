@@ -3,6 +3,7 @@ package org.sonora.personal.state.casting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,11 +65,13 @@ class PickPlayerViewModel(private val c: Container, private val track: Track?, p
         viewModelScope.launch {
             val all = try {
                 repository.players()
-            } finally {
-                // The line goes with the answer; a request given up takes its line with it, unless another said
-                // something since.
+            } catch (e: CancellationException) {
+                // A request given up takes its line with it, unless another said something since.
                 if (c.messages.notice.value == loadingLine) c.messages.notice(null)
+                throw e
             }
+            // The answer clears the status line whatever it shows, as the old answer did.
+            c.messages.notice(null)
             _step.value = when {
                 all == null -> {
                     c.messages.toast(R.string.server_failed)
@@ -108,7 +111,8 @@ class PickPlayerViewModel(private val c: Container, private val track: Track?, p
         refreshing = viewModelScope.launch {
             while (true) {
                 delay(REMOTE_REFRESH_MS)
-                refresh(player.id)
+                // The next look is due five seconds after this one starts, however long the server takes to answer.
+                launch { refresh(player.id) }
             }
         }
     }
