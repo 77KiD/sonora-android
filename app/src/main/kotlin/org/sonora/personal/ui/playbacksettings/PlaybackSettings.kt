@@ -44,8 +44,8 @@ fun PlaybackSettings(modifier: Modifier = Modifier) {
         SettingGroup(R.string.settings_playback)
 
         // Worked out when the row is drawn, as the old row was: the repository reads sleepAt again a moment after
-        // a choice, and that redraws the row.
-        val left = sleepMinutesLeft(state.sleepAt, SystemClock.elapsedRealtime())
+        // a choice, and that redraws the row. Every other redraw of the old tab (state.redraws) works it out anew.
+        val left = state.redraws.let { sleepMinutesLeft(state.sleepAt, SystemClock.elapsedRealtime()) }
         SettingRow(
             stringResource(R.string.sleep_timer),
             stringResource(R.string.sleep_timer_detail),

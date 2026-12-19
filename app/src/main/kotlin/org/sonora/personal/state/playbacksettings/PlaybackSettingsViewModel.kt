@@ -81,6 +81,9 @@ data class PlaybackSettingsState(
     val cacheLimitIndex: Int = 0,
     /** What the cache takes up, said; empty until it was read. */
     val cached: String = "",
+    /** Counts the old showRows() of the tab: each one makes the rows be drawn again, so the sleep row works its
+     *  minutes out anew even when nothing else changed. */
+    val redraws: Int = 0,
 )
 
 /** The equalizer dialog while it is open: its switch, its ten gains and the preset they spell (-1 = Custom).
@@ -174,11 +177,12 @@ class PlaybackSettingsViewModel(private val c: Container) : ViewModel() {
         }
     }
 
-    /** The tab was drawn: the old page read the cache's size each time it drew its rows. */
+    /** The tab was drawn: the old page read the cache's size, and which servers are signed in, each time it drew
+     *  its rows (showRows), which it did on opening and after each chooser of the tab. */
     fun shown() {
         tuning.readCached()
         val signedIn = tuning.serverSignedIn()
-        _state.update { it.copy(formatShown = signedIn) }
+        _state.update { it.copy(formatShown = signedIn, redraws = it.redraws + 1) }
     }
 
     /** chooseSleep's pick: a timer needs a song on the phone; Off always works. */
@@ -188,13 +192,20 @@ class PlaybackSettingsViewModel(private val c: Container) : ViewModel() {
             return
         }
         c.playback.sleep(minutes)
+        shown()
     }
 
     fun setKeepAwake(on: Boolean) = c.settings.set(Prefs.KeepAwake, on)
 
-    fun setQuality(which: Int) = c.settings.set(Prefs.StreamQuality, QUALITIES[which])
+    fun setQuality(which: Int) {
+        c.settings.set(Prefs.StreamQuality, QUALITIES[which])
+        shown()
+    }
 
-    fun setFormat(which: Int) = c.settings.set(Prefs.ServerFormat, FORMATS[which])
+    fun setFormat(which: Int) {
+        c.settings.set(Prefs.ServerFormat, FORMATS[which])
+        shown()
+    }
 
     /** The video switch: stored, then the player told to load the picture or drop it. The video panel follows
      *  the stored value by itself (the old showVideo()). */
@@ -207,7 +218,10 @@ class PlaybackSettingsViewModel(private val c: Container) : ViewModel() {
 
     fun setDownloadWifi(on: Boolean) = c.settings.set(Prefs.DownloadWifi, on)
 
-    fun setCacheLimit(which: Int) = c.settings.set(Prefs.CacheLimit, tuning.cacheLimits[which])
+    fun setCacheLimit(which: Int) {
+        c.settings.set(Prefs.CacheLimit, tuning.cacheLimits[which])
+        shown()
+    }
 
     fun clearCache() = tuning.clearCache()
 
@@ -217,8 +231,10 @@ class PlaybackSettingsViewModel(private val c: Container) : ViewModel() {
         _equalizer.value = EqualizerState(tuning.on(), gains, tuning.presetOf(gains))
     }
 
+    /** The dialog's dismiss drew the tab again, as the old one's did. */
     fun closeEqualizer() {
         _equalizer.value = null
+        shown()
     }
 
     fun setEqualizerOn(on: Boolean) {
