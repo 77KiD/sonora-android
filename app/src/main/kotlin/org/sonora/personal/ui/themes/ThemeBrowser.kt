@@ -2,6 +2,7 @@ package org.sonora.personal.ui.themes
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.view.ContextThemeWrapper
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowInsetsController
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +64,9 @@ internal const val THEMES_URL = "https://sonorahq.org/themes"
 fun ThemeBrowser(vm: ThemesViewModel) {
     val open by vm.browserOpen.collectAsStateWithLifecycle()
     if (!open) return
+    // The old dialog belonged to the activity's window: when the window was made again (dark mode, language) it
+    // was gone and themeBrowser was null in the new activity. The browser is put away with the window here too.
+    DisposableEffect(vm) { onDispose { vm.browserClosed() } }
     Dialog(
         onDismissRequest = vm::browserClosed,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -112,10 +117,17 @@ private fun BrowserWindow(vm: ThemesViewModel) {
             )
         }
         val background = palette.background.toArgb()
+        val light = palette.light
         AndroidView(
             factory = { context ->
+                // The old dialog had the platform's light theme on a light theme and its dark one otherwise; the
+                // WebView takes the page's light or dark look (prefers-color-scheme) from the theme it is made in.
+                val themed = ContextThemeWrapper(
+                    context,
+                    if (light) android.R.style.Theme_DeviceDefault_Light_NoActionBar else android.R.style.Theme_DeviceDefault_NoActionBar,
+                )
                 @SuppressLint("SetJavaScriptEnabled")
-                val web = WebView(context)
+                val web = WebView(themed)
                 web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 web.settings.javaScriptEnabled = true
                 web.settings.domStorageEnabled = true

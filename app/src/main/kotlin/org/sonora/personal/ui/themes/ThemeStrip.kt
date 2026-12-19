@@ -79,8 +79,9 @@ fun ThemeStrip(modifier: Modifier = Modifier) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val selected = state.selected
-    // As the old strip did after each drawing: the selected card's left edge 40dp from the strip's.
-    LaunchedEffect(state.loaded, selected, state.cards.size) {
+    // As the old strip did after each drawing, and it was drawn again on every chooseTheme (a variant of the
+    // same family included): the selected card's left edge 40dp from the strip's.
+    LaunchedEffect(state.loaded, selected, state.cards.size, state.current) {
         if (!state.loaded || selected < 0) return@LaunchedEffect
         val left = with(density) { selected * (MiniWidth.roundToPx() + CardGap.roundToPx()) - 40.dp.roundToPx() }
         scroll.scrollTo(maxOf(0, left))
