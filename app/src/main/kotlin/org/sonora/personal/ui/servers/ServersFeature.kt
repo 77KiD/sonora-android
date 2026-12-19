@@ -1,6 +1,5 @@
 package org.sonora.personal.ui.servers
 
-import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,7 +11,6 @@ import org.sonora.personal.ui.Feature
 
 /** Signing in to the listener's own servers and to Tidal, and choosing a server's music libraries
  *  (main-4 §1.2 to §1.5). */
-@Keep
 object ServersFeature : Feature {
     override val overlays: Set<KClass<out Overlay>> =
         setOf(Overlay.ServerSignIn::class, Overlay.ChooseLibraries::class)

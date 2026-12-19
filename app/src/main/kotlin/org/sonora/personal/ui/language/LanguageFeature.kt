@@ -1,6 +1,5 @@
 package org.sonora.personal.ui.language
 
-import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -11,7 +10,6 @@ import org.sonora.personal.ui.Feature
 /** The language picker with the packs downloaded from GitHub, and the app's own updates (main-3 §1.17, §1.18).
  *  Both overlays are pure actions: they start the picker or the check and go; the dialogs that follow are drawn
  *  by the background from the activity's ViewModels, so a list or an offer that arrives later still shows. */
-@Keep
 object LanguageFeature : Feature {
     override val overlays: Set<KClass<out Overlay>> = setOf(Overlay.LanguagePicker::class, Overlay.UpdateCheck::class)
 

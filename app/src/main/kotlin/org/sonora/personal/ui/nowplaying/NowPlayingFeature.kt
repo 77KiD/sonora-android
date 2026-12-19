@@ -1,6 +1,5 @@
 package org.sonora.personal.ui.nowplaying
 
-import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import org.sonora.personal.state.Slot
@@ -9,7 +8,6 @@ import org.sonora.personal.ui.theme.NightTheme
 import org.sonora.personal.ui.theme.SonoraTheme
 
 /** The full screen player, which the shell lays over the whole window while it is open. */
-@Keep
 object NowPlayingFeature : Feature {
     override val slots = setOf(Slot.NowPlaying)
 

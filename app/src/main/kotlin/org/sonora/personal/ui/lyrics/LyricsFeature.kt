@@ -1,6 +1,5 @@
 package org.sonora.personal.ui.lyrics
 
-import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +15,6 @@ import org.sonora.personal.ui.appViewModel
 
 /** The lyrics: the view the full screen player places in its lyrics mode, and the "Lyrics from other services"
  *  dialog the Lyrics settings open. */
-@Keep
 object LyricsFeature : Feature {
     override val overlays = setOf(Overlay.LyricServices::class)
     override val slots = setOf(Slot.Lyrics)

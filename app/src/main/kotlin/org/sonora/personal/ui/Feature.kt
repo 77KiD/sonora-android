@@ -7,7 +7,7 @@ import org.sonora.personal.state.Destination
 import org.sonora.personal.state.Overlay
 import org.sonora.personal.state.Slot
 
-/** What a screen package gives the shell. One `@Keep object XxxFeature : Feature` per package. */
+/** What a screen package gives the shell. One `object XxxFeature : Feature` per package, named in FeatureCatalog. */
 interface Feature {
     val pages: Set<KClass<out Destination>> get() = emptySet()
     val overlays: Set<KClass<out Overlay>> get() = emptySet()
@@ -21,27 +21,3 @@ interface Feature {
      *  (the update check, the offer to link a computer, the first-run question). Draws its own dialogs. */
     @Composable fun Background() {}
 }
-
-/** Every feature object of the app, by class name. The shell looks each one up and skips a class that is not
- *  there, which is why the foundation runs before any screen exists. */
-val FEATURE_CLASSES: List<String> = listOf(
-    "org.sonora.personal.ui.home.HomeFeature",
-    "org.sonora.personal.ui.songs.SongsFeature",
-    "org.sonora.personal.ui.collections.CollectionsFeature",
-    "org.sonora.personal.ui.detail.DetailFeature",
-    "org.sonora.personal.ui.search.SearchFeature",
-    "org.sonora.personal.ui.songmenu.SongMenuFeature",
-    "org.sonora.personal.ui.casting.CastingFeature",
-    "org.sonora.personal.ui.downloads.DownloadsFeature",
-    "org.sonora.personal.ui.accounts.AccountsFeature",
-    "org.sonora.personal.ui.servers.ServersFeature",
-    "org.sonora.personal.ui.scrobbling.ScrobblingFeature",
-    "org.sonora.personal.ui.desktop.DesktopFeature",
-    "org.sonora.personal.ui.settings.SettingsFeature",
-    "org.sonora.personal.ui.playbacksettings.PlaybackSettingsFeature",
-    "org.sonora.personal.ui.themes.ThemesFeature",
-    "org.sonora.personal.ui.language.LanguageFeature",
-    "org.sonora.personal.ui.nowplaying.NowPlayingFeature",
-    "org.sonora.personal.ui.lyrics.LyricsFeature",
-    "org.sonora.personal.ui.local.LocalMusicFeature",
-)

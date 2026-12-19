@@ -1,6 +1,5 @@
 package org.sonora.personal.ui.themes
 
-import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -16,7 +15,6 @@ import org.sonora.personal.ui.appViewModel
  *  feature's background, so that it stays over every page until it is put away, as the old dialog did; the
  *  ThemeBrowser overlay (the Appearance tab's "Explore community themes") only opens it. The install dialog (an
  *  overlay, also opened by a link the app was started with) puts the browser away after an install. */
-@Keep
 object ThemesFeature : Feature {
     override val overlays: Set<KClass<out Overlay>> = setOf(Overlay.ThemeOffer::class, Overlay.ThemeBrowser::class)
     override val slots: Set<Slot> = setOf(Slot.ThemeStrip)

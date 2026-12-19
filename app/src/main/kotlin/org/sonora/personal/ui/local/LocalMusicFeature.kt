@@ -1,6 +1,5 @@
 package org.sonora.personal.ui.local
 
-import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import kotlin.reflect.KClass
 import org.sonora.personal.state.Overlay
@@ -8,7 +7,6 @@ import org.sonora.personal.ui.Feature
 
 /** The phone's own music: the "Local music" chooser, the Remove dialog of a song, the tag editor, the M3U export
  *  and the first-run question (main-5 §1.10, §1.11; main-3 §1.12; main-2 §1.7). */
-@Keep
 object LocalMusicFeature : Feature {
     override val overlays: Set<KClass<out Overlay>> = setOf(
         Overlay.RemoveLocalSong::class,
