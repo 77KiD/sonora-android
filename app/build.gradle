@@ -5,8 +5,8 @@ plugins {
 // The version is `versionBase` as it stood at commit number `versionSince`, and its last figure goes up by one
 // for every ten commits after that. To name a version by hand, set `versionBase` to it and `versionSince` to the
 // number of commits it starts at (`git rev-list --count HEAD`, plus one for the commit that changes this).
-def versionBase = [0, 14, 1]
-def versionSince = 191
+def versionBase = [0, 15, 0]
+def versionSince = 194
 def commits = versionSince
 try { commits = providers.exec { commandLine 'git', 'rev-list', '--count', 'HEAD'; ignoreExitValue = true }.standardOutput.asText.get().trim() as int } catch (ignored) { }
 def versionSteps = Math.max(0, commits - versionSince).intdiv(10)
@@ -22,8 +22,8 @@ android {
         applicationId 'org.sonora.personal'
         minSdk 26
         targetSdk 36
-        // Kept above every version handed out so far: 0.11.1 was 17.
-        versionCode 25 + versionSteps
+        // Kept above every version handed out so far: 0.11.1 was 17, a 0.14.6 build was 30.
+        versionCode 31 + versionSteps
         versionName "${versionText}-personal"
         // The commits this build was made from, for the app to tell two builds of one version apart (Updates.java).
         manifestPlaceholders = [build: commits]

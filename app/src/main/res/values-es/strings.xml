@@ -299,6 +299,7 @@
     <string name="avatar_remove">Quitar la imagen</string>
     <string name="avatar_failed">No se pudo usar esa imagen.</string>
     <string name="artist_followed">Suscrito</string>
+    <string name="new_releases">Novedades</string>
     <string name="artist_library_songs">Canciones de tu biblioteca</string>
     <string name="language_delete">Quitar un idioma descargado…</string>
     <string name="language_delete_ask">¿Quitar %1$s? Puedes volver a descargarlo más tarde.</string>

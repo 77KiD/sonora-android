@@ -175,6 +175,11 @@ class YouTubeAccount(context: Context) {
     @Throws(Exception::class)
     fun artist(id: String?): JSONObject = asked("yt_artist", JSONObject().put("id", id))
 
+    /** The releases of these artists that came out on `since` (YYYY-MM-DD) or later, newest first for each. */
+    @Throws(Exception::class)
+    fun releases(ids: JSONArray?, since: String?): JSONObject =
+        asked("yt_releases", JSONObject().put("ids", ids).put("since", since))
+
     /** The moods and genres YouTube Music lists, and the shelves of playlists under one of them. */
     @Throws(Exception::class)
     fun genres(): JSONObject = asked("yt_genres", JSONObject())
