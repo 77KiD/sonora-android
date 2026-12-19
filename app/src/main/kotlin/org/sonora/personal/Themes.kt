@@ -335,7 +335,7 @@ object Themes {
         while (payload.endsWith("=")) payload = payload.substring(0, payload.length - 1)
         if (payload.isEmpty() || !payload.matches(Regex("[A-Za-z0-9_-]+"))) throw Exception("theme link is not base64url")
         var json = String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP), StandardCharsets.UTF_8)
-        if (json.isNotEmpty() && json[0] == '﻿') json = json.substring(1)
+        if (json.isNotEmpty() && json[0] == '\uFEFF') json = json.substring(1)
         val value = JSONObject(json)
         val family = Family()
         val names = ArrayList<String>()

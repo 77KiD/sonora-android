@@ -313,7 +313,7 @@ object LocalMusic {
         }
         val out = ArrayList<Track>()
         var said = ""
-        for (raw in text.replace("﻿", "").replace("\r", "").split("\n")) {
+        for (raw in text.replace("\uFEFF", "").replace("\r", "").split("\n")) {
             val line = raw.trim { it <= ' ' }
             if (line.isEmpty()) continue
             if (line.startsWith("#EXTINF:")) {

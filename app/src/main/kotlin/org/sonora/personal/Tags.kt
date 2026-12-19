@@ -63,7 +63,7 @@ object Tags {
     private fun clean(text: String): String {
         val out = StringBuilder()
         for (part in text.split("\u0000")) {
-            val one = part.replace("﻿", "").trim { it <= ' ' }
+            val one = part.replace("\uFEFF", "").trim { it <= ' ' }
             if (one.isEmpty()) continue
             if (out.isNotEmpty()) out.append(", ")
             out.append(one)
@@ -80,7 +80,7 @@ object Tags {
         val text = if (value == null) {
             ""
         } else {
-            value.replace("﻿", "").replace("\u0000", "").replace("\r\n", "\n").replace('\r', '\n').trim { it <= ' ' }
+            value.replace("\uFEFF", "").replace("\u0000", "").replace("\r\n", "\n").replace('\r', '\n').trim { it <= ' ' }
         }
         val had = info.fields["lyrics"]
         if (!text.isEmpty() && (had == null || text.length > had.length)) info.fields["lyrics"] = text
@@ -111,7 +111,7 @@ object Tags {
                     // Some taggers keep lyrics in a frame of their own naming, under a description that says so.
                     "TXXX", "TXX" -> {
                         val stop = end(d, 1, enc)
-                        val named = text(d, 1, stop, enc).replace("﻿", "").trim { it <= ' ' }.uppercase(Locale.ROOT)
+                        val named = text(d, 1, stop, enc).replace("\uFEFF", "").trim { it <= ' ' }.uppercase(Locale.ROOT)
                         if (named.startsWith("LYRICS") || named in LYRIC_KEYS) {
                             lyrics(info, text(d, min(d.size, stop + (if (enc == 1 || enc == 2) 2 else 1)), d.size, enc))
                         }

@@ -294,13 +294,20 @@ object Updates {
     private fun signers(info: PackageInfo): Set<String> {
         val found = TreeSet<String>()
         var all: Array<Signature>? = null
+        // Whether `all` is the history of one rotated key rather than the several keys of one APK.
+        var history = false
         // Only asked of a phone that has it: the field is not there before Android 9.
-        val signing = if (Build.VERSION.SDK_INT >= 28) info.signingInfo else null
-        if (signing != null) all = if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+        if (Build.VERSION.SDK_INT >= 28) {
+            val signing = info.signingInfo
+            if (signing != null) {
+                history = !signing.hasMultipleSigners()
+                all = if (history) signing.signingCertificateHistory else signing.apkContentsSigners
+            }
+        }
         if (all == null) all = info.signatures
         if (all == null) return found
         // A key that was rotated lists the earlier ones too: the newest is the one an update has to carry.
-        if (signing != null && !signing.hasMultipleSigners() && all.size > 1) all = arrayOf(all[all.size - 1])
+        if (history && all.size > 1) all = arrayOf(all[all.size - 1])
         try {
             for (one in all) found.add(hex(MessageDigest.getInstance("SHA-256").digest(one.toByteArray())))
         } catch (e: Exception) {
