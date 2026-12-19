@@ -29,9 +29,11 @@ enum class SongsList(val order: Pref<String>?) {
     Favorites(Prefs.FavoriteSort),
 }
 
-/** What a page of [SongsList] shows: its songs as the filter leaves them, in the stored order. */
+/** What a page of [SongsList] shows: its songs as the filter leaves them, in the stored order. [stored] is the
+ *  stored value the songs were put in order for ("" for the history), so the page knows when a new choice of
+ *  order has been applied. */
 @Immutable
-data class SongsUiState(val tracks: List<Track>, val order: SongSort)
+data class SongsUiState(val tracks: List<Track>, val order: SongSort, val stored: String = "")
 
 /**
  * The History, Songs and Favorites pages (main-1 §1.7). The list follows LibraryRepository.shown, so the filter,
@@ -54,11 +56,11 @@ class SongsViewModel(c: Container, val list: SongsList) : ViewModel() {
             .map { pick(it) }
             .distinctUntilChanged { was, now -> was === now }
         val stored: Flow<String> = if (pref == null) flowOf("") else c.settings.flow(pref)
-        state = combine(songs, stored) { tracks, _ -> tracks }
-            .mapLatest { tracks ->
+        state = combine(songs, stored) { tracks, value -> tracks to value }
+            .mapLatest { (tracks, value) ->
                 // songSort(list): the stored value as the library validates it, read when it is applied.
                 val order = if (pref == null) SongSort.Default else library.sortOf(pref)
-                SongsUiState(library.sorted(tracks, order), order)
+                SongsUiState(library.sorted(tracks, order), order, value)
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, first(c))
     }
@@ -70,7 +72,7 @@ class SongsViewModel(c: Container, val list: SongsList) : ViewModel() {
         val pref = list.order
         val order = if (pref == null) SongSort.Default else c.library.sortOf(pref)
         if (order != SongSort.Default) return null
-        return SongsUiState(pick(shown), order)
+        return SongsUiState(pick(shown), order, if (pref == null) "" else c.settings.get(pref))
     }
 
     private fun pick(shown: LibraryState): List<Track> = when (list) {

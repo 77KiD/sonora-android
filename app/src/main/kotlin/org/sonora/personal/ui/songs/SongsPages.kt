@@ -8,7 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import org.sonora.personal.R
 import org.sonora.personal.Track
 import org.sonora.personal.data.Prefs
@@ -16,7 +19,6 @@ import org.sonora.personal.state.Overlay
 import org.sonora.personal.state.songs.SongsList
 import org.sonora.personal.state.songs.SongsViewModel
 import org.sonora.personal.ui.LocalActions
-import org.sonora.personal.ui.LocalContainer
 import org.sonora.personal.ui.LocalNavigator
 import org.sonora.personal.ui.components.CollectionHeader
 import org.sonora.personal.ui.components.EmptyBox
@@ -92,13 +94,16 @@ private fun LibraryList(
 ) {
     val vm = pageViewModel(key = "songs:" + list.name) { SongsViewModel(it, list) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val settings = LocalContainer.current.settings
     val listState = rememberLazyListState()
-    // Another order starts the page from the top. The order that stood when the page came (back) on screen
-    // does not count: a page gone back to keeps its place.
-    val pref = list.order
-    if (pref != null) {
-        LaunchedEffect(vm, listState) { settings.flow(pref).drop(1).collect { listState.scrollToItem(0) } }
+    // Another order starts the page from the top once the songs stand in it, as the old choice drew the page
+    // again and then scrolled. The order that stood when the page came (back) on screen does not count: a page
+    // gone back to keeps its place.
+    if (list.order != null) {
+        LaunchedEffect(vm, listState) {
+            vm.state.filterNotNull().map { it.stored }.distinctUntilChanged().drop(1).collect {
+                listState.scrollToItem(0)
+            }
+        }
     }
     val tracks = state?.tracks
     val playing = playingKey()
