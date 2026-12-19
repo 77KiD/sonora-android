@@ -14,8 +14,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import org.sonora.personal.R
 import org.sonora.personal.data.PlaybackProgress
 import org.sonora.personal.ui.LocalContainer
@@ -51,6 +54,7 @@ fun SeekBar(
     val playback by LocalContainer.current.playback.state.collectAsStateWithLifecycle()
     val enabled = playback.track != null && progress.durationMs > 0 && !playback.loading
 
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val reading by rememberUpdatedState(progress)
     val seek by rememberUpdatedState(onSeek)
     val drag by rememberUpdatedState(onDrag)
@@ -68,7 +72,7 @@ fun SeekBar(
         while (true) {
             shown = steps(progress)
             if (!progress.running) break
-            delay(FOLLOW_MS)
+            lifecycle.tick(FOLLOW_MS)
         }
     }
 
@@ -131,4 +135,13 @@ fun SeekBar(
 private fun steps(progress: PlaybackProgress): Int {
     val duration = progress.durationMs
     return if (duration > 0) (progress.now() * STEPS / duration).toInt().coerceIn(0, STEPS) else 0
+}
+
+/** One step of a clock that only redraws (the bar, the elapsed time): [ms], and then, while the window is
+ *  stopped, until it is started again. A song playing behind a stopped window wakes nothing, as the old window
+ *  took its ticks away in onStop; the player's readings, followed again once the window is started, set the
+ *  clock right. */
+internal suspend fun Lifecycle.tick(ms: Long) {
+    delay(ms)
+    currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
 }

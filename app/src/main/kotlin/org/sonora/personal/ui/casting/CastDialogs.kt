@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,12 +45,25 @@ internal fun CastToOverlay(overlay: Overlay.CastTo, dismiss: () -> Unit) {
     val step by vm.step.collectAsStateWithLifecycle()
     when (val now = step) {
         is CastToStep.Picking -> CastPickerDialog(now.picker, onDismiss = vm::closePicker, onPick = vm::connect)
-        CastToStep.Waiting -> {}
+        CastToStep.Waiting -> Quiet(overlay)
         CastToStep.Sent -> LaunchedEffect(Unit) {
             dismiss()
             navigator.show(Overlay.CastControls)
         }
         CastToStep.Closed -> LaunchedEffect(Unit) { dismiss() }
+    }
+}
+
+/** While [overlay] draws nothing it tells the navigator so: Back then goes to the page under it, as it went past
+ *  the old window's waiting steps, which were no dialogs, and what the overlay waits for still comes. */
+@Composable
+internal fun Quiet(overlay: Overlay) {
+    val navigator = LocalNavigator.current
+    DisposableEffect(navigator, overlay) {
+        // show() keeps an overlay once, so the entry is found by its overlay.
+        val id = navigator.state.value.overlays.lastOrNull { it.overlay == overlay }?.id
+        if (id != null) navigator.quiet(id, true)
+        onDispose { if (id != null) navigator.quiet(id, false) }
     }
 }
 

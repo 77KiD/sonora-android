@@ -155,4 +155,31 @@ class NavViewModelTest {
         nav.open(detail("result"))
         assertEquals(Destination.Search(), nav.state.value.returnTo)
     }
+
+    @Test fun backPassesAnOverlayThatDrawsNothing() {
+        val nav = NavViewModel(World().container)
+        nav.open(Destination.Songs)
+        nav.open(detail("album"))
+        val waiting = Overlay.PickPlayer()
+        nav.show(waiting)
+        val id = nav.state.value.overlays.single().id
+        nav.quiet(id, true)
+        nav.show(Overlay.Queue)
+        // A drawer over the quiet overlay goes first, then the page goes back, and the overlay waits on.
+        assertTrue(nav.back())
+        assertEquals(listOf(waiting), nav.state.value.overlays.map { it.overlay })
+        assertTrue(nav.back())
+        assertEquals(Destination.Songs, nav.state.value.current.destination)
+        assertTrue(nav.back())
+        assertEquals(Destination.Home, nav.state.value.current.destination)
+        assertFalse(nav.back())
+        assertEquals(listOf(waiting), nav.state.value.overlays.map { it.overlay })
+        // Once it draws again it is the first to go.
+        nav.quiet(id, false)
+        assertTrue(nav.back())
+        assertTrue(nav.state.value.overlays.isEmpty())
+        // An overlay already gone is not brought back.
+        nav.quiet(id, true)
+        assertTrue(nav.state.value.overlays.isEmpty())
+    }
 }

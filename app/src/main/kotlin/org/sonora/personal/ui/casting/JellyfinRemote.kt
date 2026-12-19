@@ -41,7 +41,7 @@ internal fun PickPlayerOverlay(overlay: Overlay.PickPlayer, dismiss: () -> Unit)
     val vm = pageViewModel { PickPlayerViewModel(it, overlay.track, overlay.list) }
     val step by vm.step.collectAsStateWithLifecycle()
     when (val now = step) {
-        PickPlayerStep.Loading, PickPlayerStep.Sending -> {}
+        PickPlayerStep.Loading, PickPlayerStep.Sending -> Quiet(overlay)
         is PickPlayerStep.Choosing -> {
             // A player's name and program, and on a second line what it plays when it plays something.
             val labels = remember(now) {

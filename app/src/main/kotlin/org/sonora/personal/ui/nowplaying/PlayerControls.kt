@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import org.sonora.personal.R
@@ -59,6 +60,7 @@ import org.sonora.personal.ui.components.Glyph
 import org.sonora.personal.ui.components.SeekBar
 import org.sonora.personal.ui.components.anchor
 import org.sonora.personal.ui.components.rememberAnchor
+import org.sonora.personal.ui.components.tick
 import org.sonora.personal.ui.theme.AppType
 import org.sonora.personal.ui.theme.SonoraTheme
 import kotlin.math.PI
@@ -170,6 +172,7 @@ internal fun SeekRow(accent: Color, barWidth: Dp?, modifier: Modifier = Modifier
     val palette = SonoraTheme.palette
     val playback = LocalContainer.current.playback
     val progress by playback.progress.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val reading by rememberUpdatedState(progress)
     // The old `seeking`: where the finger is while it is on the bar.
     var dragged by remember { mutableStateOf<Long?>(null) }
@@ -188,7 +191,7 @@ internal fun SeekRow(accent: Color, barWidth: Dp?, modifier: Modifier = Modifier
         while (true) {
             elapsed = clock(progress.now())
             if (!progress.running) break
-            delay(TICK_MS)
+            lifecycle.tick(TICK_MS)
         }
     }
 

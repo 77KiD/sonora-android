@@ -92,7 +92,8 @@ class NavViewModel(private val c: Container) : ViewModel(), AppNavigator {
 
     override fun back(): Boolean {
         val now = nav.value
-        val top = now.overlays.lastOrNull()
+        // An overlay that draws nothing while it waits is passed by: Back is for what the listener sees.
+        val top = now.overlays.lastOrNull { !it.quiet }
         if (top != null) {
             dismiss(top.id)
             return true
@@ -129,6 +130,13 @@ class NavViewModel(private val c: Container) : ViewModel(), AppNavigator {
     override fun dismiss(id: Long) {
         nav.update { now ->
             if (now.overlays.none { it.id == id }) now else now.copy(overlays = now.overlays.filter { it.id != id })
+        }
+    }
+
+    override fun quiet(id: Long, quiet: Boolean) {
+        nav.update { now ->
+            if (now.overlays.none { it.id == id && it.quiet != quiet }) now
+            else now.copy(overlays = now.overlays.map { if (it.id == id) it.copy(quiet = quiet) else it })
         }
     }
 

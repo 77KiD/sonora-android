@@ -45,8 +45,16 @@ class MainActivity : ComponentActivity() {
         // A change of dark mode makes the window anew; the colours are read again for it.
         container.theme.refresh()
         container.lifecycle.onCreate()
+        // A new window starts on every source, as the old window's field did. One made anew (a change of dark mode
+        // or language, or the task brought back after the process ended) keeps its page, and the filter with it.
+        if (savedInstanceState == null && container.library.filter.value != Sources.ALL) {
+            container.library.setFilter(Sources.ALL)
+        }
         setContent { SonoraApp(container) }
-        handleIntent(intent)
+        // The intent a window made anew finds is the one it was opened with, already done: the voice query is not
+        // played again over what was chosen since, nor the page thrown back to the link. New ones come through
+        // onNewIntent.
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {

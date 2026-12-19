@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -102,13 +103,21 @@ private fun Frame(navigator: NavViewModel, shell: ShellViewModel) {
     val scopes = rememberEntryScopes(shell)
     val backgrounds = remember { backgroundKeys() }
     LaunchedEffect(nav, scopes) { scopes.keep(nav, backgrounds) }
+    // The page stands in another place of each layout. It is moved there whole when the phone is turned, rather
+    // than made again: a page made again would read its saved state (scroll place, typed text) before the one
+    // it replaces had written it, and come back as it was some time before.
+    val page = remember(scopes) {
+        movableContentOf { now: NavState, modifier: Modifier -> PageHost(now, scopes, modifier) }
+    }
 
     SonoraTheme(theme.palette) {
         CompositionLocalProvider(LocalWindowLayout provides layout) {
             SystemBars(landscape, nav.playerOpen)
             // onBackPressed: the dialog or drawer on top, the full screen player, then the pages; on the home
-            // page with nothing over it Back leaves the window, and the song plays on.
-            BackHandler(nav.overlays.isNotEmpty() || nav.playerOpen || nav.current.destination !is Destination.Home) {
+            // page with nothing over it Back leaves the window, and the song plays on. An overlay that draws
+            // nothing while it waits does not count.
+            val shown = nav.overlays.any { !it.quiet }
+            BackHandler(shown || nav.playerOpen || nav.current.destination !is Destination.Home) {
                 navigator.back()
             }
             Box(Modifier.fillMaxSize().background(SonoraTheme.palette.background)) {
@@ -116,9 +125,9 @@ private fun Frame(navigator: NavViewModel, shell: ShellViewModel) {
                 val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
                 val clear = Modifier.fillMaxSize().windowInsetsPadding(insets)
                 if (landscape) {
-                    Sideways(nav, shell, scopes, sideOpen, queueOpen, clear)
+                    Sideways(nav, shell, page, sideOpen, queueOpen, clear)
                 } else {
-                    Upright(nav, shell, scopes, clear)
+                    Upright(nav, shell, page, clear)
                 }
                 // A dialog or menu opened from the full screen player stands over it and is the first to go on
                 // Back, as the topmost overlay is.
@@ -132,12 +141,17 @@ private fun Frame(navigator: NavViewModel, shell: ShellViewModel) {
 
 /** buildLayout() upright: the title bar, the status line, the video, the page and the docked player. */
 @Composable
-private fun Upright(nav: NavState, shell: ShellViewModel, scopes: EntryScopes, modifier: Modifier) {
+private fun Upright(
+    nav: NavState,
+    shell: ShellViewModel,
+    page: @Composable (NavState, Modifier) -> Unit,
+    modifier: Modifier,
+) {
     Column(modifier) {
         TitleBar(nav, shell)
         StatusLine(shell)
         VideoPanel()
-        PageHost(nav, scopes, Modifier.weight(1f).fillMaxWidth())
+        page(nav, Modifier.weight(1f).fillMaxWidth())
         MiniPlayer()
     }
 }
@@ -149,7 +163,7 @@ private fun Upright(nav: NavState, shell: ShellViewModel, scopes: EntryScopes, m
 private fun Sideways(
     nav: NavState,
     shell: ShellViewModel,
-    scopes: EntryScopes,
+    page: @Composable (NavState, Modifier) -> Unit,
     sideOpen: Boolean,
     queueOpen: Boolean,
     modifier: Modifier,
@@ -161,7 +175,7 @@ private fun Sideways(
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 StatusLine(shell)
                 if (!queueOpen) VideoPanel()
-                PageHost(nav, scopes, Modifier.weight(1f).fillMaxWidth())
+                page(nav, Modifier.weight(1f).fillMaxWidth())
             }
             if (queueOpen) QueuePanel()
         }

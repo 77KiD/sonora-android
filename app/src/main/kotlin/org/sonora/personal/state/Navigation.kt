@@ -109,7 +109,9 @@ enum class Slot {
 // A new NavEntry gets a new id every time, also when the same destination is opened again. A page's ViewModels
 // and its saved UI state live exactly as long as its entry is `current` or in `below`.
 @Immutable data class NavEntry(val id: Long, val destination: Destination)
-@Immutable data class OverlayEntry(val id: Long, val overlay: Overlay)
+// [quiet]: the overlay draws nothing while it waits (a connection, a list being read, songs being sent); Back
+// passes it by.
+@Immutable data class OverlayEntry(val id: Long, val overlay: Overlay, val quiet: Boolean = false)
 
 @Immutable
 data class NavState(
@@ -136,6 +138,10 @@ interface AppNavigator {
     fun back(): Boolean
     fun show(overlay: Overlay)
     fun dismiss(id: Long)
+    /** The overlay [id] draws nothing while it waits ([quiet] = true), or draws again. While it is quiet, Back
+     *  goes to what is under it and the overlay waits on, as the old window's waiting steps were no dialogs and
+     *  their answers came all the same. */
+    fun quiet(id: Long, quiet: Boolean)
     /** openNowPlaying(): nothing with no song. A mode is first stored in view/wide_mode (the bar's lyrics key). */
     fun openPlayer(mode: PlayerMode? = null)
     fun closePlayer()

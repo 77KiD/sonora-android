@@ -8,6 +8,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -27,11 +29,30 @@ private const val PlayerKey = "player"
  *  each page of the back stack, each overlay and the full screen player has its own, kept while the entry is
  *  current, below the current page or on screen, and let go when it leaves. */
 @Stable
-class EntryScopes internal constructor(private val shell: ShellViewModel, private val holder: SaveableStateHolder) {
+class EntryScopes internal constructor(
+    private val shell: ShellViewModel,
+    private val holder: SaveableStateHolder,
+    /** Every name saved state was asked for under and not yet let go, saved along with the state. */
+    private val names: MutableSet<String>,
+) {
+    init {
+        // State restored after the process was ended is kept under the old process's names, which no entry of
+        // this one asks for: it is let go here, or it would be saved again with every window and pile up with
+        // each such restore.
+        val mine = shell.session + "/"
+        val old = names.filter { !it.startsWith(mine) }
+        for (name in old) {
+            holder.removeState(name)
+            names.remove(name)
+        }
+    }
+
     /** [content] with the ViewModels and the saved state of the entry [key]. */
     @Composable
     fun Scope(key: Any, content: @Composable () -> Unit) {
-        holder.SaveableStateProvider(saved(key)) {
+        val name = saved(key)
+        names.add(name)
+        holder.SaveableStateProvider(name) {
             CompositionLocalProvider(LocalPageOwner provides shell.owner(key), content = content)
         }
     }
@@ -43,7 +64,11 @@ class EntryScopes internal constructor(private val shell: ShellViewModel, privat
         for (entry in nav.below) live.add(entry.id)
         for (entry in nav.overlays) live.add(entry.id)
         if (nav.playerOpen) live.add(PlayerKey)
-        for (gone in shell.keep(live)) holder.removeState(saved(gone))
+        for (gone in shell.keep(live)) {
+            val name = saved(gone)
+            holder.removeState(name)
+            names.remove(name)
+        }
     }
 
     /** The name the entry [key]'s saved state is kept under: entry numbers start again in a new process. */
@@ -53,8 +78,12 @@ class EntryScopes internal constructor(private val shell: ShellViewModel, privat
 @Composable
 fun rememberEntryScopes(shell: ShellViewModel): EntryScopes {
     val holder = rememberSaveableStateHolder()
-    return remember(shell, holder) { EntryScopes(shell, holder) }
+    val names = rememberSaveable(saver = NamesSaver) { HashSet<String>() }
+    return remember(shell, holder, names) { EntryScopes(shell, holder, names) }
 }
+
+/** The names are saved as a copy taken when the window's state is saved. */
+private val NamesSaver = listSaver<HashSet<String>, String>(save = { it.toList() }, restore = { HashSet(it) })
 
 /** The page: the current entry as its package draws it, under the title bar and the status line. Going back to
  *  a page under a detail page shows it as it was left, scroll included. */

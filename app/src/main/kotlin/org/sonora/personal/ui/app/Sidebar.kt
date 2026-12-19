@@ -141,6 +141,8 @@ fun SidebarContent(modifier: Modifier = Modifier, logo: Boolean, onNavigate: () 
                 NavRow(
                     pin.title,
                     pinGlyph(pin),
+                    // The pinned favorites are marked while the favorites page is open, as its own row is.
+                    active = pin.kind == "favorites" && page == Destination.Favorites.id,
                     anchor = anchor,
                     onLongClick = { navigator.show(Overlay.PinMenu(pin, anchor.bounds)) },
                 ) {
