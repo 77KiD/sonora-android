@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,13 +114,16 @@ internal fun NowPlayingScreen(day: AppPalette, modifier: Modifier = Modifier) {
             .pointerInput(model) { detectTapGestures(onTap = { model.tapped() }) },
     ) {
         Backdrop(if (backdrop) look.backdrop else null, landscape)
-        // The wave shows with the cover alone, as on the desktop, and only while a song plays.
-        Wave(
-            look.accent,
-            playing = state.playing && mode == PlayerMode.Cover && waveOn,
-            live = live,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(90.dp),
-        )
+        // The wave shows with the cover alone, as on the desktop, and only while a song plays. The turned window
+        // gets a wave of its own, as buildPlayer made one, which tries the phone's sound again.
+        key(landscape) {
+            Wave(
+                look.accent,
+                playing = state.playing && mode == PlayerMode.Cover && waveOn,
+                live = live,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(90.dp),
+            )
+        }
         if (landscape) SidewaysPlayer(scene, frame, pick) else UprightPlayer(scene, frame, pick)
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,11 +112,18 @@ internal fun fadeAway(hidden: Boolean): Modifier {
         .then(if (gone) Invisible else Modifier)
 }
 
-/** Keeps its room but is not placed, so it is neither drawn nor reached by a touch or a screen reader. */
-private val Invisible = Modifier.layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) {}
-}
+/** How far away a control that is put away is placed. */
+private const val FAR_AWAY = 1_000_000
+
+/** Keeps its room, but what is in it is neither drawn nor reached by a touch or a screen reader (INVISIBLE). Leaving
+ *  the content unplaced is not enough: within one node Compose still draws and hit-tests it where it last stood,
+ *  so a tap on a put-away key would press it instead of bringing the controls back. It is placed far off instead. */
+private val Invisible = Modifier
+    .clearAndSetSemantics {}
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, -FAR_AWAY) }
+    }
 
 /** marquee(view): a name too long for its place runs past, round and round, faded at its ends, instead of being
  *  cut short. */
