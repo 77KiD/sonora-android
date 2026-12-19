@@ -53,7 +53,8 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
     // Google's Cast library, to play on a Chromecast or a speaker with Cast built in.
     implementation 'com.google.android.gms:play-services-cast-framework:22.1.0'
-    // The page pulled down to read it again.
+    // Nothing of Sonora's own pulls a page down any more, but the Cast library still brings this one in (through
+    // recyclerview and legacy-support-core-ui); naming it keeps the newer version the app has always shipped.
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     // The app's own screens are written with Compose, and what waits is a coroutine.
     implementation platform('androidx.compose:compose-bom:2025.06.00')
