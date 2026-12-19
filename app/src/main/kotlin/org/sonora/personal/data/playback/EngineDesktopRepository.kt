@@ -146,44 +146,19 @@ internal class EngineDesktopRepository(private val c: Container) : DesktopReposi
      *  and pauses the computer. */
     override fun takeFromDesktop() {
         c.scopes.app.launch {
-            val now = when (val heard = asked { DesktopLink.current(c.app) }) {
+            val taking = when (val heard = asked { taking() }) {
                 is Outcome.Failed -> {
                     c.messages.toast(heard.message)
                     return@launch
                 }
                 is Outcome.Done -> heard.value
             }
-            if (now == null) {
+            if (taking == null) {
                 c.messages.toast(R.string.desktop_idle)
                 return@launch
             }
-            // Null when the song is from a service the phone does not share with the computer.
-            val song = DesktopLink.track(now)
-            val at = now.optLong("position") * 1000
-            // Its queue comes with the song: what played before it and what is to come. Without it the song is
-            // still taken.
-            val before = ArrayList<Track>()
-            var after: List<Track> = emptyList()
-            if (song != null && c.accounts.signedIn(song.source)) {
-                after = withContext(c.scopes.io) {
-                    try {
-                        DesktopLink.queued(c.app, song.source, before)
-                    } catch (e: Exception) {
-                        Log.w("Sonora", "desktop queue not read: " + desktopWhy(e))
-                        emptyList()
-                    }
-                }
-            }
-            val lined = JSONArray()
-            for (t in before) lined.put(t.json())
-            if (song != null) lined.put(song.json())
-            for (t in after) lined.put(t.json())
-            val stands = before.size
-            Log.i(
-                "Sonora",
-                "takes the computer's song with " + before.size + " before it and " + after.size + " to come",
-            )
             if (!alive()) return@launch
+            val song = taking.song
             if (song == null || !c.accounts.signedIn(song.source)) {
                 c.messages.toast(R.string.desktop_cannot_take)
                 return@launch
@@ -200,7 +175,8 @@ internal class EngineDesktopRepository(private val c: Container) : DesktopReposi
             if (!alive()) return@launch
             c.app.startForegroundService(
                 Intent(c.app, PlaybackService::class.java).setAction("widget_recent")
-                    .putExtra("tracks", lined.toString()).putExtra("index", stands).putExtra("at", at),
+                    .putExtra("tracks", taking.lined.toString()).putExtra("index", taking.stands)
+                    .putExtra("at", taking.at),
             )
             c.messages.toast(R.string.desktop_taken)
         }
@@ -348,6 +324,36 @@ internal class EngineDesktopRepository(private val c: Container) : DesktopReposi
         )
     }
 
+    /** The computer's song as the phone is to go on with it (null when the phone does not share its service),
+     *  the queue it stands in there as the phone's queue, its place in that queue, and where it is in ms. */
+    private class Taking(val song: Track?, val lined: JSONArray, val stands: Int, val at: Long)
+
+    /** What the computer plays and the queue it plays it in, read off the main thread. Null when it plays
+     *  nothing. A computer that cannot be reached ends it by throwing; a queue that cannot be read does not. */
+    private fun taking(): Taking? {
+        val now = DesktopLink.current(c.app) ?: return null
+        // Null when the song is from a service the phone does not share with the computer.
+        val song = DesktopLink.track(now)
+        val at = now.optLong("position") * 1000
+        // Its queue comes with the song: what played before it and what is to come. Without it the song is still
+        // taken.
+        val before = ArrayList<Track>()
+        var after: List<Track> = emptyList()
+        if (song != null && c.accounts.signedIn(song.source)) {
+            try {
+                after = DesktopLink.queued(c.app, song.source, before)
+            } catch (e: Exception) {
+                Log.w("Sonora", "desktop queue not read: " + desktopWhy(e))
+            }
+        }
+        val lined = JSONArray()
+        for (t in before) lined.put(t.json())
+        if (song != null) lined.put(song.json())
+        for (t in after) lined.put(t.json())
+        Log.i("Sonora", "takes the computer's song with " + before.size + " before it and " + after.size + " to come")
+        return Taking(song, lined, before.size, at)
+    }
+
     /** What one sync moved: the service it was for and how many songs went each way. */
     private class Counts(val service: String, val here: Int, val sent: Int, val plays: Int, val refused: Int)
 
@@ -359,8 +365,9 @@ internal class EngineDesktopRepository(private val c: Container) : DesktopReposi
         val service = source[0] ?: return null
         val there = HashSet<String>()
         for (t in liked) there.add(t.key())
-        val missing = favoritesOf(service).filter { !there.contains(it.key()) }
+        // The favorites as the store holds them now, not as the library's lists last showed them.
         val library = c.engine.library
+        val missing = library.favorites(service).filter { !there.contains(it.key()) }
         val here = library.addFavorites(liked)
         var sent = 0
         var refused = 0
@@ -378,13 +385,6 @@ internal class EngineDesktopRepository(private val c: Container) : DesktopReposi
         }
         val plays = library.addHistory(DesktopLink.listed(c.app, "history", source))
         return Counts(service, here, sent, plays, refused)
-    }
-
-    /** The phone's favorites of one service, as the library holds them; asked of the store itself before the
-     *  library was read. */
-    private fun favoritesOf(service: String): List<Track> {
-        val read = c.library.all.value
-        return if (read.loaded) read.favorites.filter { it.source == service } else c.engine.library.favorites(service)
     }
 
     /** What the listener is told once a sync is through. */
