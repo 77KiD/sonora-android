@@ -120,8 +120,10 @@ private fun Frame(navigator: NavViewModel, shell: ShellViewModel) {
                 } else {
                     Upright(nav, shell, scopes, clear)
                 }
-                OverlayHost(nav, scopes)
+                // A dialog or menu opened from the full screen player stands over it and is the first to go on
+                // Back, as the topmost overlay is.
                 PlayerHost(nav, scopes)
+                OverlayHost(nav, scopes)
             }
             BackgroundHost(scopes)
         }

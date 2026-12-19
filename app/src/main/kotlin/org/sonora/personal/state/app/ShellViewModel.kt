@@ -9,6 +9,7 @@ import org.sonora.personal.data.Container
 import org.sonora.personal.data.Prefs
 import org.sonora.personal.data.ThemeState
 import org.sonora.personal.data.UiText
+import java.util.UUID
 
 /** What the window's frame shows around the page (the title bar's account picture, the status line, which
  *  sideways panels are unfolded, the theme), and the ViewModels of each page, overlay and full screen player
@@ -31,6 +32,11 @@ class ShellViewModel(private val c: Container) : ViewModel() {
     fun toggleQueue() {
         c.settings.set(Prefs.QueueOpen, !c.settings.get(Prefs.QueueOpen))
     }
+
+    /** Names the saved interface state of this process's entries. A window made anew in the same process finds
+     *  its entries' scroll places again; one made after the process was ended starts afresh, as the old window
+     *  did, and an entry of the new process never gets what an old entry with the same number had saved. */
+    val session: String = UUID.randomUUID().toString()
 
     /** The ViewModels of every entry on screen or under it, by the entry's key. */
     private val stores = HashMap<Any, EntryOwner>()

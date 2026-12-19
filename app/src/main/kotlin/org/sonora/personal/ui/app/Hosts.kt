@@ -31,7 +31,7 @@ class EntryScopes internal constructor(private val shell: ShellViewModel, privat
     /** [content] with the ViewModels and the saved state of the entry [key]. */
     @Composable
     fun Scope(key: Any, content: @Composable () -> Unit) {
-        holder.SaveableStateProvider(key) {
+        holder.SaveableStateProvider(saved(key)) {
             CompositionLocalProvider(LocalPageOwner provides shell.owner(key), content = content)
         }
     }
@@ -43,8 +43,11 @@ class EntryScopes internal constructor(private val shell: ShellViewModel, privat
         for (entry in nav.below) live.add(entry.id)
         for (entry in nav.overlays) live.add(entry.id)
         if (nav.playerOpen) live.add(PlayerKey)
-        for (gone in shell.keep(live)) holder.removeState(gone)
+        for (gone in shell.keep(live)) holder.removeState(saved(gone))
     }
+
+    /** The name the entry [key]'s saved state is kept under: entry numbers start again in a new process. */
+    private fun saved(key: Any): String = shell.session + "/" + key
 }
 
 @Composable
@@ -84,8 +87,8 @@ fun OverlayHost(nav: NavState, scopes: EntryScopes) {
     }
 }
 
-/** The full screen player, laid over everything while it is open, in both orientations. The window under it
- *  stays composed, so the YouTube picture in it plays on. */
+/** The full screen player, laid over the window while it is open, in both orientations; the dialogs and menus
+ *  opened from it stand over it. The window under it stays composed, so the YouTube picture in it plays on. */
 @Composable
 fun PlayerHost(nav: NavState, scopes: EntryScopes) {
     if (!nav.playerOpen) return
