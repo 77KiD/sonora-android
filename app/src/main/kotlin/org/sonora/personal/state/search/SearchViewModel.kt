@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.sonora.personal.Track
@@ -82,15 +83,18 @@ class SearchViewModel(private val c: Container) : ViewModel() {
     }
 
     /** search(): false (and nothing done) when the box holds nothing but spaces. Otherwise the results are
-     *  emptied and the box's text is searched over again; the status line follows the search. */
-    fun search(): Boolean {
+     *  emptied and the box's text is searched over again; the status line follows the search. [onPage] says
+     *  whether the page that searched is still the one shown. */
+    fun search(onPage: () -> Boolean = { true }): Boolean {
         val query = text.trim { it <= ' ' }
         if (query.isEmpty()) return false
         running?.cancel()
         show(emptyList())
-        // The first value carries the starting notice, so the line never shows the last search's.
+        // The first value carries the starting notice, so the line never shows the last search's. An answer that
+        // comes once another page is shown, before the left page's entry is let go, is dropped there and then,
+        // as open()'s request++ dropped it: it would otherwise write the new page's status line.
         running = viewModelScope.launch {
-            c.search.search(query).collect { progress ->
+            c.search.search(query).takeWhile { onPage() }.collect { progress ->
                 show(progress.results)
                 c.messages.notice(if (progress.notice.isEmpty()) null else plain(progress.notice))
             }
@@ -101,9 +105,9 @@ class SearchViewModel(private val c: Container) : ViewModel() {
     /** The page pulled down: the query again when there are results ([started] runs as it starts, to put the
      *  keyboard away as a search does), else the moods and genres when they are missing. Returns when that
      *  reading has ended. */
-    suspend fun refresh(started: () -> Unit) {
+    suspend fun refresh(started: () -> Unit, onPage: () -> Boolean = { true }) {
         if (current.value.results.isNotEmpty()) {
-            if (search()) {
+            if (search(onPage)) {
                 started()
                 running?.join()
             }

@@ -110,8 +110,10 @@ internal fun SearchPage(destination: Destination.Search) {
             focusManager.clearFocus()
         }
     }
-    val submit = remember(vm, putAway) { { if (vm.search()) putAway() } }
-    val onRefresh: suspend () -> Unit = remember(vm, putAway) { { vm.refresh(putAway) } }
+    // This entry is still the page shown: the navigator holds the very destination it was opened with.
+    val onPage = remember(navigator, destination) { { navigator.state.value.current.destination === destination } }
+    val submit = remember(vm, putAway, onPage) { { if (vm.search(onPage)) putAway() } }
+    val onRefresh: suspend () -> Unit = remember(vm, putAway, onPage) { { vm.refresh(putAway, onPage) } }
 
     val tiles = state.results.isEmpty()
     if (tiles) LaunchedEffect(visit) { visit.tilesShown() }
