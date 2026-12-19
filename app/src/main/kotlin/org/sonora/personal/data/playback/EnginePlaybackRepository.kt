@@ -142,7 +142,11 @@ internal class EnginePlaybackRepository(private val c: Container) : PlaybackRepo
         PlaybackService.playerSeen(seen)
     }
 
-    override fun videoMode() = PlaybackService.videoMode()
+    override fun videoMode() {
+        PlaybackService.videoMode()
+        // The picture may have come or gone with the change: whether there is one is read again at once.
+        publish()
+    }
 
     override fun uiCreated() {
         begin()
@@ -219,17 +223,23 @@ internal class EnginePlaybackRepository(private val c: Container) : PlaybackRepo
             val clock = SystemClock.elapsedRealtime()
             val reported = PlaybackService.position
             val running = PlaybackService.playing && !PlaybackService.loading
+            val length = PlaybackService.duration
             // A reading that says the same place as the one before, while the song runs, is the same word read
-            // twice: the time goes on from when it was first said. It is not let run on from one word for longer
-            // than three seconds.
-            val fresh = reported != lastPosition ||
-                (running && (!lastRunning || clock - lastPositionAt > STALE_AFTER))
-            if (fresh) {
+            // twice: the time goes on from when it was first said.
+            if (reported != lastPosition || (running && !lastRunning)) {
                 lastPosition = reported
                 lastPositionAt = clock
             }
             lastRunning = running
-            PlaybackProgress(lastPosition, PlaybackService.duration, lastPositionAt, running)
+            if (running && clock - lastPositionAt > STALE_AFTER) {
+                // It is not let run on from one word for longer than three seconds: the time stands there until
+                // the service says another place, and does not fall back to the word to run on from it again.
+                var held = lastPosition + STALE_AFTER
+                if (length > 0) held = min(length, held)
+                PlaybackProgress(held, length, clock, false)
+            } else {
+                PlaybackProgress(lastPosition, length, lastPositionAt, running)
+            }
         }
     }
 

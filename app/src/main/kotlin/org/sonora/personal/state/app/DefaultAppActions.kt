@@ -131,33 +131,36 @@ class DefaultAppActions(private val c: Container, private val navigator: AppNavi
         c.scopes.app.launch {
             val album = c.catalog.albumOf(track)
             c.messages.notice(null)
-            if (album == null) openLibraryAlbum(track) else openPlaylist(album)
+            // The old answer opened the album wherever the listener was by then: no check of the page here.
+            if (album == null) openLibraryAlbum(track, null) else openPlaylist(album)
         }
     }
 
     override fun libraryAlbum(track: Track) {
-        c.scopes.app.launch { openLibraryAlbum(track) }
+        val from = here()
+        c.scopes.app.launch { openLibraryAlbum(track, from) }
     }
 
-    private suspend fun openLibraryAlbum(track: Track) {
+    private suspend fun openLibraryAlbum(track: Track, from: Long?) {
         val tracks = c.library.ownAlbum(track)
         if (tracks.isEmpty()) {
             c.messages.toast(R.string.catalog_none)
             return
         }
-        openSongs(R.string.album_label, track.album, firstArtist(track), tracks)
+        if (from == null || from == here()) openSongs(R.string.album_label, track.album, firstArtist(track), tracks)
     }
 
     override fun goArtist(track: Track) {
         val name = firstArtist(track)
+        val from = here()
         c.scopes.app.launch {
             val own = c.library.ownArtist(name)
             if (c.catalog.has(track.source)) {
                 // The detail page asks the service and falls back on the library's songs by itself.
-                navigator.open(Destination.Detail(DetailRequest.ArtistOf(track, own)))
+                if (from == here()) navigator.open(Destination.Detail(DetailRequest.ArtistOf(track, own)))
             } else if (own.isEmpty()) {
                 c.messages.toast(R.string.catalog_none)
-            } else {
+            } else if (from == here()) {
                 openSongs(R.string.artist_label, name, "", own)
             }
         }
@@ -171,19 +174,25 @@ class DefaultAppActions(private val c: Container, private val navigator: AppNavi
                 val found = c.playlists.all.value.firstOrNull { it.key == pin.key } ?: pin.playlist
                 if (found != null) openPlaylist(found)
             }
-            "album" -> c.scopes.app.launch {
-                val tracks = librarySongs { albumKey(it) == pin.key }
-                if (tracks.isEmpty()) {
-                    c.messages.toast(R.string.pin_missing)
-                } else {
-                    val first = tracks[0]
-                    openSongs(R.string.album_label, first.album, firstArtist(first), tracks)
+            "album" -> {
+                val from = here()
+                c.scopes.app.launch {
+                    val tracks = librarySongs { albumKey(it) == pin.key }
+                    if (tracks.isEmpty()) {
+                        c.messages.toast(R.string.pin_missing)
+                    } else if (from == here()) {
+                        val first = tracks[0]
+                        openSongs(R.string.album_label, first.album, firstArtist(first), tracks)
+                    }
                 }
             }
-            "artist" -> c.scopes.app.launch {
-                val tracks = librarySongs { firstArtist(it).equals(pin.key, ignoreCase = true) }
-                if (tracks.isEmpty()) c.messages.toast(R.string.pin_missing)
-                else openSongs(R.string.artist_label, pin.key, "", tracks)
+            "artist" -> {
+                val from = here()
+                c.scopes.app.launch {
+                    val tracks = librarySongs { firstArtist(it).equals(pin.key, ignoreCase = true) }
+                    if (tracks.isEmpty()) c.messages.toast(R.string.pin_missing)
+                    else if (from == here()) openSongs(R.string.artist_label, pin.key, "", tracks)
+                }
             }
         }
     }
@@ -195,6 +204,10 @@ class DefaultAppActions(private val c: Container, private val navigator: AppNavi
         for (song in songs) if (song.source !in signed) signed[song.source] = c.accounts.signedIn(song.source)
         return withContext(c.scopes.default) { songs.filter { signed[it.source] == true && match(it) } }
     }
+
+    /** The page shown now. The old code opened a library album or artist in the same call as the tap; here the
+     *  songs are read first, so the page is opened only if the listener has not gone to another one meanwhile. */
+    private fun here(): Long = navigator.state.value.current.id
 
     /** A detail page of songs already in hand; the first of them lends its cover. */
     private fun openSongs(kind: Int, title: String, meta: String, tracks: List<Track>) {
