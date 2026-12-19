@@ -105,6 +105,8 @@ class ArtistsViewModel(private val c: Container) : ViewModel() {
     private var askedDeezer = false
     private var follows = false
     private var deezer = false
+    /** The followed YouTube Music artists the row of new releases was last shown for, or null. */
+    private var releaseIds: List<String>? = null
 
     private val base = combine(c.library.shown, c.library.filter, c.accounts.services, followed.state, ::baseOf)
         .onEach { shown ->
@@ -119,6 +121,7 @@ class ArtistsViewModel(private val c: Container) : ViewModel() {
                 askedDeezer = true
                 followed.askDeezer()
             }
+            releaseIds = shown.releaseIds
             shown.releaseIds?.let(releases::show)
         }
 
@@ -131,6 +134,9 @@ class ArtistsViewModel(private val c: Container) : ViewModel() {
     suspend fun reread() {
         askedYouTube = false
         askedDeezer = false
+        // The old pull drew the page again at once, and that drawing asked whether the releases kept had gone
+        // stale; nothing else here changes when the page stays open past their half day.
+        releaseIds?.let(releases::show)
         val youtube = if (follows) {
             askedYouTube = true
             followed.askYouTube()
