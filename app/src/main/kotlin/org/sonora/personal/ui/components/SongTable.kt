@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -226,13 +228,21 @@ private fun SecondLine(track: Track) {
 private fun RowHeart(track: Track) {
     val palette = SonoraTheme.palette
     val actions = LocalActions.current
-    val library by LocalContainer.current.library.all.collectAsStateWithLifecycle()
-    val kept = track.key() in library.favoriteKeys
+    val repository = LocalContainer.current.library
+    val library by repository.all.collectAsStateWithLifecycle()
+    // The heart is drawn again after its own tap, as the old drawHeart was, also before the library was read
+    // and its key set can follow the change.
+    var taps by remember(track) { mutableIntStateOf(0) }
+    // Before the favorites are read the store itself answers, as library.favorite(track) did for the old row.
+    val kept = remember(track, library, taps) { repository.isFavorite(track) }
     val label = stringResource(if (kept) R.string.unfavorite else R.string.favorite)
     Box(
         Modifier
             .size(38.dp)
-            .clickable(role = Role.Button) { actions.toggleFavorite(track) }
+            .clickable(role = Role.Button) {
+                actions.toggleFavorite(track)
+                taps++
+            }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
