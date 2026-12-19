@@ -86,7 +86,6 @@ data class ScrobbleForm(val service: String, val busy: Boolean = false)
  *  §1.5). One per opening of the page, which reads every service again, as each drawing of the old page did. */
 class ScrobblingViewModel(c: Container) : ViewModel() {
     private val repository = c.scrobbling
-    private val messages = c.messages
 
     val state: StateFlow<ScrobblingState> = repository.state
 
@@ -119,15 +118,13 @@ class ScrobblingViewModel(c: Container) : ViewModel() {
     fun forget(service: String) = repository.forget(service)
 
     /** Connect, once every field that must be filled is: [values] are the trimmed fields by name, in the form's
-     *  order. A failure leaves the form open with what was typed and says why in a toast. */
+     *  order. A failure leaves the form open with what was typed; the repository says why in a toast. */
     fun connect(service: String, values: Map<String, String>) {
         _form.update { if (it?.service == service) it.copy(busy = true) else it }
         viewModelScope.launch {
             when (val link = repository.link(service, values)) {
-                is ScrobbleLink.Failed -> {
-                    _form.update { if (it?.service == service) it.copy(busy = false) else it }
-                    messages.toast(link.message)
-                }
+                // The repository has said why in a toast; the form takes Connect back with what was typed.
+                is ScrobbleLink.Failed -> _form.update { if (it?.service == service) it.copy(busy = false) else it }
                 ScrobbleLink.Linked -> _form.update { if (it?.service == service) null else it }
                 is ScrobbleLink.Approve -> {
                     _form.update { if (it?.service == service) null else it }

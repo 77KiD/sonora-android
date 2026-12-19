@@ -74,7 +74,8 @@ interface ScrobblingRepository {
     /** Scrobbler.forget: unlinks the service, then reads again. */
     fun forget(service: String)
     /** Connect: Scrobbler.begin for Last.fm and Libre.fm, Scrobbler.connect for the others. The work runs on the
-     *  application scope, so a link that went through is kept and shown even when the caller has gone. */
+     *  application scope, so a link that went through is kept and shown even when the caller has gone. A failure
+     *  is toasted here, whether the page is still there or not. */
     suspend fun link(service: String, typed: Map<String, String>): ScrobbleLink
     /** Opens ScrobbleLoginActivity for the step and waits for it. The token it came back with, or null when the
      *  page was left without one. */
@@ -122,6 +123,8 @@ internal class EngineScrobblingRepository(private val c: Container) : Scrobbling
         shown.update { now ->
             now.copy(services = now.services.map { if (it.service == service) it.copy(enabled = on) else it })
         }
+        // A reading under way may have read the switch before this change and would turn it back when it lands.
+        if (reading?.isActive == true) reread()
     }
 
     override fun setScrobbles(source: String, on: Boolean) {
@@ -129,6 +132,7 @@ internal class EngineScrobblingRepository(private val c: Container) : Scrobbling
         shown.update { now ->
             now.copy(sources = now.sources.map { if (it.source == source) it.copy(scrobbles = on) else it })
         }
+        if (reading?.isActive == true) reread()
     }
 
     override fun forget(service: String) {
@@ -157,7 +161,10 @@ internal class EngineScrobblingRepository(private val c: Container) : Scrobbling
             } catch (e: Exception) {
                 val failure = SyncDiagnostics.code(e)
                 Log.w("Sonora", "scrobble $service link failed: $failure")
-                ScrobbleLink.Failed(refusal(failure))
+                // Toasted here, as the old activity toasted it whatever page was open by then.
+                val message = refusal(failure)
+                c.messages.toast(message)
+                ScrobbleLink.Failed(message)
             }
         }.await()
 
