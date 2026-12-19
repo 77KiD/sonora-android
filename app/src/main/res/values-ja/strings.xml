@@ -299,6 +299,7 @@
     <string name="avatar_remove">画像を削除</string>
     <string name="avatar_failed">この画像は使用できません。</string>
     <string name="artist_followed">登録済み</string>
+    <string name="new_releases">新作</string>
     <string name="artist_library_songs">ライブラリの曲</string>
     <string name="language_delete">ダウンロードした言語を削除…</string>
     <string name="language_delete_ask">%1$s を削除しますか？あとでもう一度ダウンロードできます。</string>

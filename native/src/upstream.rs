@@ -99,6 +99,61 @@ async fn library_playlists_any_layout(api: &YtMusic) -> Result<(Vec<Value>, Stri
     Ok((lists, shape))
 }
 
+/// What YouTube's auto-generated song descriptions put before the day a release came out, in English whatever
+/// language the page is asked in.
+const RELEASED_ON: &str = "Released on:";
+
+/// One artist's releases from `since` on, newest first, each with the day it came out where its first song names
+/// one in the release's own year, and otherwise its year alone.
+async fn releases_since(api: &YtMusic, artist: &str, since: &str) -> Result<Vec<Value>> {
+    use ytmusic::nav::Nav as _;
+    use ytmusic::{AlbumKind, Client, parse};
+    let first_year: i32 = since[..4].parse().context("since year")?;
+    let mut found = Vec::new();
+    for release in api.discography(artist).await? {
+        let year = release.year.unwrap_or_default();
+        if year == 0 {
+            continue;
+        }
+        if year < first_year {
+            break;
+        }
+        let mut day = String::new();
+        if let Some(playlist) = &release.playlist_id {
+            let watch = api.execute_with("next", Client::Web, json!({"playlistId": playlist}), false).await?;
+            if let Some(named) = parse::find_renderer(&watch, "videoSecondaryInfoRenderer")
+                .and_then(|info| info.str_at(&["attributedDescription", "content"]))
+                .and_then(release_day)
+                .filter(|named| named.starts_with(&year.to_string()))
+            {
+                day = named;
+            }
+        }
+        if !day.is_empty() && day.as_str() < since {
+            break;
+        }
+        let kind = match release.kind {
+            AlbumKind::Album => "album",
+            AlbumKind::Single => "single",
+            AlbumKind::Ep => "ep",
+            AlbumKind::Compilation => "compilation",
+        };
+        let artists = release.artists.iter().map(|a| a.name.as_str()).filter(|name| !name.is_empty()).collect::<Vec<_>>().join(", ");
+        found.push(json!({"id":release.browse_id,"title":release.title,"artist":artists,"artistId":artist,"artwork":thumb(&release.thumbnails),
+            "year":year,"day":day,"kind":kind,"source":"youtube","album":true}));
+    }
+    Ok(found)
+}
+
+/// The whole day, YYYY-MM-DD, an auto-generated song description says its release came out on.
+fn release_day(description: &str) -> Option<String> {
+    let named = description.lines().find_map(|line| line.trim().strip_prefix(RELEASED_ON))?.trim();
+    let bytes = named.as_bytes();
+    let whole = bytes.len() >= 10
+        && bytes[..10].iter().enumerate().all(|(at, b)| if at == 4 || at == 7 { *b == b'-' } else { b.is_ascii_digit() });
+    whole.then(|| named[..10].to_owned())
+}
+
     fn thumb(thumbnails: &[ytmusic::Thumbnail]) -> String {
         thumbnails
             .iter()
@@ -227,6 +282,41 @@ async fn browse_more(command: &str, data: &Value) -> Result<Option<Value>> {
         let cover = ytmusic::best_thumbnail(&artist.thumbnails).map(|t| t.url.clone()).unwrap_or_default();
         return Ok(Some(json!({"name":artist.name,"artwork":cover,"subscribers":artist.subscribers.unwrap_or_default(),
             "tracks":artist.top_tracks.into_iter().filter_map(track).collect::<Vec<_>>(),"albums":albums})));
+    }
+    if command == "yt_releases" {
+        // The releases of followed artists that came out on `since` (YYYY-MM-DD) or later, as the desktop's
+        // new releases list them. YouTube Music gives a release only its year, so each from that year on is dated by
+        // its first song's description, read signed out so nothing reaches the account's history, newest first until
+        // one is older. Two artists are read at a time: Google answers a burst by blocking the network.
+        let api = account_or_guest(data)?;
+        let since = data["since"].as_str().filter(|day| day.len() == 10).context("since missing")?.to_owned();
+        let ids: Vec<String> = data["ids"].as_array().context("ids missing")?.iter().filter_map(|id| id.as_str().map(str::to_owned)).collect();
+        let mut releases = Vec::new();
+        let mut failed: Vec<&str> = Vec::new();
+        let read = |id: &str| {
+            let (api, since, id) = (api.clone(), since.clone(), id.to_owned());
+            async move { tokio::time::timeout(Duration::from_secs(45), releases_since(&api, &id, &since)).await.unwrap_or_else(|_| Err(anyhow::anyhow!("yt_releases_timeout"))) }
+        };
+        for pair in ids.chunks(2) {
+            let answers = match pair {
+                [one, two] => {
+                    let (first, second) = tokio::join!(read(one), read(two));
+                    vec![first, second]
+                }
+                _ => vec![read(&pair[0]).await],
+            };
+            for (id, read) in pair.iter().zip(answers) {
+                match read {
+                    Ok(found) => releases.extend(found),
+                    Err(error) => {
+                        failed.push(id.as_str());
+                        log::warn!("new releases of {id}: {error:#}");
+                    }
+                }
+            }
+        }
+        // The artists that could not be read are named, so the phone keeps what it had of them.
+        return Ok(Some(json!({"releases":releases,"failed":failed})));
     }
     if command == "yt_genres" {
         let api = account_or_guest(data)?;
@@ -775,6 +865,26 @@ pub async fn read(command: &str, data: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_release_day_from_an_auto_generated_description() {
+        let description = "Provided to YouTube by Universal Music Group\n\nPatient Zero · Taylor Swift\n\n℗ 2026 Taylor Swift\n\nReleased on: 2026-10-16\n\nAuto-generated by YouTube.";
+        assert_eq!(release_day(description).as_deref(), Some("2026-10-16"));
+        assert_eq!(release_day("Official music video\n\nOut now"), None);
+        assert_eq!(release_day("Released on: 2026"), None);
+    }
+
+    /// Reads a real artist's releases of this year signed out. Run by hand: `cargo test --lib -- --ignored releases`.
+    #[test]
+    #[ignore]
+    fn reads_new_releases_of_an_artist() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let api = YtMusic::anonymous();
+        let found = runtime.block_on(releases_since(&api, "UCPC0L1d253x-KuMNwa05TpA", "2026-01-01")).unwrap();
+        for release in &found {
+            eprintln!("{} {} {} {}", release["day"], release["year"], release["kind"], release["title"]);
+        }
+    }
 
     #[test]
     fn the_cookie_key_is_thirty_two_bytes_of_base64_and_nothing_else() {

@@ -302,6 +302,7 @@
   "avatar_remove": "Убрать картинку",
   "avatar_failed": "Не удалось использовать эту картинку.",
   "artist_followed": "Вы подписаны",
+  "new_releases": "Новые релизы",
   "artist_library_songs": "Треки в медиатеке",
   "language_delete": "Удалить загруженный язык…",
   "language_delete_ask": "Удалить %1$s? Этот язык можно будет скачать снова.",

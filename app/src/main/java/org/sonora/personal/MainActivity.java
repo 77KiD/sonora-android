@@ -73,7 +73,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // A line that fills as its words are sung is drawn often enough to run smoothly, and so are lyrics that roll
         // with the song; any other only when the line changes.
         boolean filling=lyricWords!=null&&lyricAt>=0&&lyricAt<lyricWords.length&&lyricWords[lyricAt]!=null&&nowPlays();
-        main.postDelayed(this,filling||rolling?33:250);
+        // So are the dots of a break, which move all through it.
+        long delay=lyricBreak>=0&&nowPlays()?16:filling||rolling?33:250;
+        // A break about to start is caught as it does, so its dots spring in from the first frame.
+        int next=lyricAt+1;
+        if(delay>16&&nowPlays()&&next>=0&&next<lyricBreakFrom.length&&lyricBreakFrom[next]>=0){long until=lyricBreakFrom[next]-lyricNow;if(until>=0&&until<delay)delay=Math.max(16,until);}
+        main.postDelayed(this,delay);
     }};
     private SeekBar progress;
     private Glyph toggle,shuffle,repeat;
@@ -222,7 +227,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         middle.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
         playerPanel.addView(middle,new LinearLayout.LayoutParams(dp(330),-1));
         LinearLayout tools=horizontal();tools.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
-        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);tools.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));tools.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("lyrics",R.string.lyrics,()->{getSharedPreferences("view",0).edit().putString("wide_mode","lyrics").apply();openNowPlaying();}),new LinearLayout.LayoutParams(dp(38),dp(38)));
         barQueue=icon("queue",R.string.queue,this::toggleQueue);tools.addView(barQueue,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("maximize",R.string.full_screen,this::openNowPlaying),new LinearLayout.LayoutParams(dp(38),dp(38)));
@@ -876,6 +881,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(var only:followed.entrySet())entries.add(new Object[]{only.getKey(),null,only.getValue()});
         entries.sort((a,b)->String.CASE_INSENSITIVE_ORDER.compare((String)a[0],(String)b[0]));
         if(entries.isEmpty()){if((follows&&subscribed==null&&!subscribedFailed)||(deezer&&deezerFollowed==null&&!deezerFollowedFailed))pageNote(R.string.loading);else empty(R.string.artists_empty);return;}
+        if(follows&&subscribed!=null)newReleases();
         grid(entries.size(),i->{
             Object[] entry=entries.get(i);String name=(String)entry[0];List<Track> tracks=(List<Track>)entry[1];JSONObject follow=(JSONObject)entry[2];
             String address=follow==null?"":follow.optString("artwork"),count=tracks==null?"":getString(R.string.song_count,tracks.size());
@@ -887,6 +893,91 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             // Only an artist with songs kept can be pinned, since a pin opens on those songs.
             if(tracks!=null){JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{if(follow!=null)artistMenu(v,pin,songs);else pinMenu(v,pin);return true;});}
             return c;},columns(3,115));
+    }
+    // ---- New releases of the artists followed on YouTube Music, as the desktop lists them ---------------
+    /** How far back the releases go, how long a reading is kept before it is read again, and how many are shown. */
+    private static final int RELEASE_MONTHS=6,RELEASES_SHOWN=20;private static final long RELEASES_KEPT=12*60*60*1000L;
+    /** The releases shown, newest first, and for which followed artists; whether a reading is under way; and when a
+     *  reading last left artists unread, after which it is not tried again for ten minutes. */
+    private JSONArray releases;private String releasesWho="";private boolean releasesReading;private long releasesMissed;
+    /** The artists of the set shown, for a reading of them once one of another set ends. */
+    private List<String> releasesIds;
+    /** The newest releases of the artists followed, as a row above them. The reading is kept for half a day; past
+     *  that, or for another set of artists, it is read again, eight artists at a time, and the row fills as it goes. */
+    private void newReleases(){
+        List<String> ids=new ArrayList<>();
+        for(int i=0;i<subscribed.length();i++){JSONObject o=subscribed.optJSONObject(i);if(o!=null&&o.optString("id").startsWith("UC"))ids.add(o.optString("id"));}
+        if(ids.isEmpty())return;
+        // The same artists in another order are the same set.
+        List<String> ordered=new ArrayList<>(ids);Collections.sort(ordered);
+        SharedPreferences kept=getSharedPreferences("youtube_releases",0);String who=Integer.toHexString(String.join(",",ordered).hashCode());
+        // Other artists followed, or another account: what was shown is of them no more.
+        if(!who.equals(releasesWho)){
+            releasesWho=who;releasesIds=ids;releases=null;releasesMissed=0;
+            if(who.equals(kept.getString("artists","")))try{releases=new JSONArray(kept.getString("releases","[]"));}catch(JSONException ignored){}
+        }
+        boolean stale=!who.equals(kept.getString("artists",""))||System.currentTimeMillis()-kept.getLong("read_at",0)>RELEASES_KEPT;
+        if(stale&&!releasesReading&&(releasesMissed==0||SystemClock.elapsedRealtime()-releasesMissed>10*60*1000L))readReleases(ids,who);
+        LinearLayout holder=vertical();rows.addView(holder);releaseHolder=holder;fillReleases();
+    }
+    private LinearLayout releaseHolder;
+    private void fillReleases(){
+        LinearLayout holder=releaseHolder,outer=rows;if(holder==null)return;
+        holder.removeAllViews();
+        int shown=releases==null?0:Math.min(RELEASES_SHOWN,releases.length());
+        if(shown==0&&!releasesReading)return;
+        rows=holder;
+        try{
+            sectionTitle(getString(R.string.new_releases),null);
+            if(shown==0){pageNote(R.string.loading);return;}
+            LinearLayout strip=strip();
+            for(int i=0;i<shown;i++){
+                JSONObject release=releases.optJSONObject(i);if(release==null)continue;
+                ImageView art=placeholder("queue");String address=release.optString("artwork");if(!address.isEmpty())Artwork.url(this,art,address,io);
+                String day=release.optString("day"),sub=release.optString("artist")+(day.isEmpty()?"":" · "+day);
+                strip.addView(card(art,release.optString("title"),sub,false,()->loadPlaylist(release)),cardParams(dp(140)));
+            }
+        }finally{rows=outer;}
+    }
+    /** Reads the releases again. What is shown stays until the reading ends, and an artist it could not read keeps
+     *  the releases read of them before; with nothing shown yet, the row fills as the reading goes. A reading that
+     *  left some unread is kept for half an hour only, and one that read nobody is not kept at all. */
+    private void readReleases(List<String> ids,String who){
+        releasesReading=true;JSONArray before=releases;boolean filling=before==null||before.length()==0;
+        java.util.Calendar from=java.util.Calendar.getInstance();from.add(java.util.Calendar.MONTH,-RELEASE_MONTHS);
+        String since=String.format(Locale.ROOT,"%04d-%02d-%02d",from.get(java.util.Calendar.YEAR),from.get(java.util.Calendar.MONTH)+1,from.get(java.util.Calendar.DAY_OF_MONTH));
+        io.execute(()->{
+            List<JSONObject> found=new ArrayList<>();Set<String> placed=new HashSet<>(),unread=new HashSet<>();
+            for(int at=0;at<ids.size();at+=8){
+                List<String> batch=ids.subList(at,Math.min(ids.size(),at+8));
+                try{
+                    JSONObject answer=youtube.releases(new JSONArray(batch),since);
+                    JSONArray missed=answer.optJSONArray("failed");if(missed!=null)for(int i=0;i<missed.length();i++)unread.add(missed.optString(i));
+                    JSONArray got=answer.optJSONArray("releases");
+                    // Only a release whose day is known is listed, as on the desktop: a year alone cannot be placed. A
+                    // release by two artists followed is in both their lists, and shown once.
+                    if(got!=null)for(int i=0;i<got.length();i++){JSONObject r=got.optJSONObject(i);if(r!=null&&!r.optString("day").isEmpty()&&placed.add(r.optString("id")))found.add(r);}
+                }catch(Exception e){unread.addAll(batch);android.util.Log.w("Sonora","youtube releases "+why(e));}
+                boolean last=at+8>=ids.size();
+                if(!last&&!filling)continue;
+                List<JSONObject> sorted=new ArrayList<>(found);
+                if(last&&before!=null)for(int i=0;i<before.length();i++){JSONObject r=before.optJSONObject(i);if(r!=null&&unread.contains(r.optString("artistId"))&&placed.add(r.optString("id")))sorted.add(r);}
+                sorted.sort((a,b)->b.optString("day").compareTo(a.optString("day")));
+                JSONArray now=new JSONArray(sorted);boolean nobody=unread.size()>=ids.size(),some=!unread.isEmpty();
+                main.post(()->{
+                    if(!alive)return;if(last)releasesReading=false;
+                    // The artists followed changed while it read: what it found is of the others, which are read now.
+                    if(!who.equals(releasesWho)){if(last&&releasesIds!=null)readReleases(releasesIds,releasesWho);return;}
+                    if(last&&some)releasesMissed=SystemClock.elapsedRealtime();
+                    if(last&&nobody&&!filling)return;
+                    releases=now;
+                    if(last&&!nobody)getSharedPreferences("youtube_releases",0).edit().putString("artists",who).putString("releases",now.toString())
+                        .putLong("read_at",System.currentTimeMillis()-(some?RELEASES_KEPT-30*60*1000L:0)).apply();
+                    if(page.equals("artists")&&releaseHolder!=null&&releaseHolder.getParent()==rows)fillReleases();
+                });
+            }
+            android.util.Log.i("Sonora","new releases: "+found.size()+" from "+ids.size()+" artists, "+unread.size()+" unread");
+        });
     }
     /** For an artist who is both followed and in the library: the pin, and the way to the songs kept of them, since a tap opens their own page. */
     private void artistMenu(View anchor,JSONObject pin,Runnable songs){
@@ -1659,7 +1750,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         nowTitle=text(getString(R.string.nothing_playing),14,TEXT);nowTitle.setSingleLine(true);nowTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowTitle);
         nowArtist=text("",12,MUTED);nowArtist.setPadding(0,dp(3),0,0);nowArtist.setSingleLine(true);nowArtist.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowArtist);info.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         // With a computer paired, the song moves between the phone and the computer from this key.
-        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);info.addView(barDevice,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));info.addView(barDevice,new LinearLayout.LayoutParams(dp(44),dp(44)));
         nowHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);LinearLayout.LayoutParams heartAt=new LinearLayout.LayoutParams(dp(44),dp(44));heartAt.rightMargin=-dp(11);info.addView(nowHeart,heartAt);playerPanel.addView(info);
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER_VERTICAL);seekRow.setPadding(0,dp(4),0,0);
         timeLeft=text("0:00",11,MUTED);seekRow.addView(timeLeft,new LinearLayout.LayoutParams(dp(40),-2));
@@ -2247,7 +2338,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private java.net.Socket[] desktopWait;
     private View barDevice;
     /** The key by the heart that opens the playback device menu shows only while a computer is paired. */
-    private void showDeviceKeys(){int shown=DesktopLink.paired(this)?View.VISIBLE:View.GONE;if(barDevice!=null)barDevice.setVisibility(shown);}
+    /** The device keys stay whether a computer is paired or not: unpaired, they are where it is paired again. */
+    private void showDeviceKeys(){if(barDevice!=null)barDevice.setVisibility(View.VISIBLE);}
     // ---- Playback sync with the computer: one of the two sounds, the other shows it ------------------------
     /** The song the paired computer plays while this phone is silent. The player shows it, its time and its lyrics
      *  as if it played here, and the player's keys act on the computer; "Play on phone" moves the sound over. Null
@@ -2453,10 +2545,18 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
      *  with what it plays and ticked while it sounds. Picking the other one moves the song there from where it is;
      *  the player itself shows and steers the computer while it plays. Casting and the link's own actions follow. */
     private void deviceMenu(View anchor){
-        if(!DesktopLink.paired(this)){pairDesktop();return;}
         LinearLayout list=vertical();android.widget.PopupWindow window=menuWindow(list);window.setWidth(dp(272));
         TextView heading=text(getString(R.string.playback_device),12,MUTED);heading.setPadding(dp(10),dp(6),dp(10),dp(4));list.addView(heading);
         Track here=PlaybackService.current;boolean sounding=here!=null&&(PlaybackService.playing||PlaybackService.loading);
+        // With no computer paired the menu shows this phone, casting, and a way to pair one again.
+        if(!DesktopLink.paired(this)){
+            list.addView(deviceRow(R.drawable.up_smartphone,getString(R.string.desktop_take),here==null?getString(R.string.device_idle):here.title+(here.artist.isEmpty()?"":" · "+here.artist),sounding,window::dismiss));
+            list.addView(menuRule());
+            if(here!=null&&Casting.can(this,here))list.addView(menuRow(R.drawable.up_external,MUTED,getString(R.string.cast_to),false,()->{window.dismiss();cast(here);}));
+            list.addView(menuRow(R.drawable.up_monitor,MUTED,getString(R.string.desktop_link)+" · "+getString(R.string.desktop_pair),false,()->{window.dismiss();pairDesktop();}));
+            dropMenu(window,anchor);
+            return;
+        }
         boolean[] computerSounds={false};
         list.addView(deviceRow(R.drawable.up_smartphone,getString(R.string.desktop_take),here==null?getString(R.string.device_idle):here.title+(here.artist.isEmpty()?"":" · "+here.artist),sounding,
             ()->{window.dismiss();if(sounding)return;if(computerSounds[0]||here==null)takeFromDesktop();else PlaybackService.command(this,"toggle");}));
@@ -3609,7 +3709,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     /** Where lyrics without times were scrolled to when the player was last taken down, as a part of their height. */
     private String lyricLeftKey="";private float lyricLeft;
     private void loadLyrics(Track track){
-        String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricWords=null;lyricSynced=false;lyricAt=-1;
+        String key=track.key();if(key.equals(lyricKey)||lyricBox==null)return;lyricKey=key;lyricStarts=new long[0];lyricWords=null;lyricSynced=false;lyricAt=-1;lyricBreakFrom=new long[0];lyricBreak=-1;
         // Lyrics already read show at once and are not asked for again: the player is built anew each time the phone
         // is turned, and its lyrics would otherwise be fetched again every time.
         JSONObject held=lyricHeld.get(key);if(held!=null){android.util.Log.i("Sonora","lyrics shown again, not read again");showLyricLines(held);return;}
@@ -3647,7 +3747,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         });
     }
     private void lyricMessage(int message){
-        if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];lyricWords=null;
+        if(lyricBox==null)return;lyricBox.removeAllViews();lyricStarts=new long[0];lyricWords=null;lyricBreakFrom=new long[0];lyricBreak=-1;
         TextView note=text(getString(message),16,wide!=null?NIGHT_MUTED:MUTED);note.setGravity(Gravity.CENTER);lyricBox.addView(note,new LinearLayout.LayoutParams(-1,-2));
     }
     private void showLyricLines(JSONObject result){
@@ -3655,11 +3755,15 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(result==null){lyricMessage(R.string.lyrics_failed);return;}
         if(lines==null||lines.length()==0){lyricMessage(R.string.lyrics_not_found);return;}
         lyricBox.removeAllViews();lyricSynced=result.optBoolean("synced");lyricStarts=new long[lines.length()];lyricAt=-1;
+        lyricBreakFrom=new long[lines.length()];lyricBreak=-1;boolean still=android.provider.Settings.Global.getFloat(getContentResolver(),android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f;long sungTo=0;
         boolean karaoke=lyricSynced&&karaokeOn();lyricWords=karaoke?new long[lines.length()][]:null;lyricFilled=-1;sungSpan=null;romanSpan=null;
         lyricSettle=SystemClock.elapsedRealtime()+900;
         for(int i=0;i<lines.length();i++){
             JSONObject line=lines.optJSONObject(i);long start=line.optLong("start");lyricStarts[i]=start;
-            TextView row=text(line.optString("text"),Math.round((wide!=null?22:20)*lyricScale()/100f),lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setTypeface(interBold);
+            // An instrumental break: five seconds or more from where the line before was sung to, as the desktop has it.
+            lyricBreakFrom[i]=lyricSynced&&start-sungTo>=LyricRow.BREAK?sungTo:-1;sungTo=sungEnd(line,start);
+            LyricRow row=new LyricRow(this,dp(9),still);row.setText(line.optString("text"));row.setTextSize(Math.round((wide!=null?22:20)*lyricScale()/100f));
+            row.setTextColor(lyricSynced?lyricDim():wide!=null?Color.WHITE:TEXT);row.setGravity(Gravity.CENTER_VERTICAL);row.setIncludeFontPadding(false);row.setTypeface(interBold);
             String roman=line.optString("romanized","");
             if(!roman.isEmpty()){
                 SpannableStringBuilder both=new SpannableStringBuilder(line.optString("text")).append('\n');int from=both.length();both.append(roman);
@@ -3718,7 +3822,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         long now=SystemClock.elapsedRealtime(),reported=nowPosition();
         if(reported!=lastPosition){lastPosition=reported;lastPositionAt=now;}
         long at=lastPosition+(nowPlays()&&!nowLoading()?Math.min(now-lastPositionAt,3000):0);
-        int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+150)line=i;else break;}
+        lyricNow=at;
+        int line=-1;for(int i=0;i<lyricStarts.length;i++){if(lyricStarts[i]<=at+LIT_EARLY)line=i;else break;}
         if(line!=lyricAt){
             if(lyricAt>=0&&lyricAt<lyricBox.getChildCount()){TextView left=(TextView)lyricBox.getChildAt(lyricAt);unsweep(left);left.setTextColor(lyricDim());}
             lyricAt=line;lyricFilled=-1;lyricSwept=0;if(line<0){lyricScroll.smoothScrollTo(0,0);return;}
@@ -3726,6 +3831,35 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             if(wide!=null&&view().getBoolean("lyric_follow",true))centreLyric(row);
         }
         if(line>=0)sweep(line,at);
+        breakDots(line+1,at);
+    }
+    /** For each line, where the instrumental break before it starts, or -1 when none leads up to it; and the line
+     *  whose break plays, or -1. */
+    private long[] lyricBreakFrom=new long[0];private int lyricBreak=-1;
+    /** How long before its start a line is lit. */
+    private static final long LIT_EARLY=150;
+    /** Where the song was when the lyrics were last followed. */
+    private long lyricNow;
+    /** Where a line's singing ends: its last sung word's end, or the end it was given. A line timed only by its
+     *  start says nothing of when it ends, and then counts as sung up to the next line, unless it is empty: an empty
+     *  line marks where the singing stopped. */
+    private static long sungEnd(JSONObject line,long start){
+        JSONArray words=line.optJSONArray("words");
+        if(words!=null)for(int i=words.length()-1;i>=0;i--){JSONObject word=words.optJSONObject(i);if(word!=null&&!word.optString("text").trim().isEmpty())return Math.max(start,Math.max(word.optLong("start"),word.optLong("end")));}
+        long end=line.optLong("end");if(end>start)return end;
+        return line.optString("text").trim().isEmpty()?start:Long.MAX_VALUE;
+    }
+    /** Shows the break before line `next` while the song is in it, as springy dots above that line, and puts that
+     *  line in the middle as the break starts, the way the desktop moves on to its break. */
+    private void breakDots(int next,long at){
+        // The line is lit LIT_EARLY before it starts, so the break ends there and its room has closed by then.
+        int playing=next>=0&&next<lyricBreakFrom.length&&lyricBreakFrom[next]>=0&&at>=lyricBreakFrom[next]&&at+LIT_EARLY<lyricStarts[next]?next:-1;
+        if(lyricBreak>=0&&lyricBreak!=playing&&lyricBreak<lyricBox.getChildCount()&&lyricBox.getChildAt(lyricBreak) instanceof LyricRow left)left.breakAt(-1,0,0,0);
+        if(playing<0){lyricBreak=-1;return;}
+        if(!(lyricBox.getChildAt(playing) instanceof LyricRow row))return;
+        row.breakAt(at-lyricBreakFrom[playing],lyricStarts[playing]-LIT_EARLY-lyricBreakFrom[playing],lyricDim(),wide!=null?Color.WHITE:TEXT);
+        if(lyricBreak!=playing&&wide!=null&&view().getBoolean("lyric_follow",true))centreLyric(row);
+        lyricBreak=playing;
     }
     /** When a hand was last on the lyrics: those that roll with the song wait a moment before they go on. */
     private long lyricTouched;
@@ -3920,12 +4054,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         wideControls.addView(buttons);
         // With a computer paired, the song moves between the two from here.
         // One button beside the view switch opens the two as a menu, as the computer's device button does.
-        wideDevice=null;
-        if(DesktopLink.paired(this)){
-            wideDevice=icon("monitor",R.string.playback_device,()->{});wideDevice.tint=Color.WHITE;
-            GradientDrawable around=round(0x40000000,12);around.setStroke(dp(1),0x30FFFFFF);wideDevice.setBackground(around);
-            wideDevice.setOnClickListener(this::deviceMenu);
-        }
+        // With no computer paired the button stays: it is where one is paired again.
+        wideDevice=icon("monitor",R.string.playback_device,()->{});wideDevice.tint=Color.WHITE;
+        GradientDrawable around=round(0x40000000,12);around.setStroke(dp(1),0x30FFFFFF);wideDevice.setBackground(around);
+        wideDevice.setOnClickListener(this::deviceMenu);
         wideRight=new FrameLayout(this);
         wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(56));wideQueueScroll.addView(wideQueue);
         wideRight.addView(wideQueueScroll,new FrameLayout.LayoutParams(-1,-1));

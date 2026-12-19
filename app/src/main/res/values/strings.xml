@@ -309,6 +309,7 @@
     <string name="avatar_remove">Remove the picture</string>
     <string name="avatar_failed">That picture could not be used.</string>
     <string name="artist_followed">Subscribed</string>
+    <string name="new_releases">New releases</string>
     <string name="artist_library_songs">Songs in your library</string>
     <string name="language_delete">Remove a downloaded language…</string>
     <string name="language_delete_ask">Remove %1$s? You can download it again later.</string>
