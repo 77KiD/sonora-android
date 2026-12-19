@@ -67,8 +67,12 @@ internal class EngineUpdatesRepository(private val c: Container) : UpdatesReposi
     override val download: StateFlow<UpdateDownload?> = downloading.asStateFlow()
 
     /** The download the dialog shows: an older one that is still winding down after a Cancel reports nothing. */
-    @Volatile
     private var current: AtomicBoolean? = null
+
+    /** Guards [current] and [downloading] together. A report comes on the download's thread and Cancel on the main
+     *  one; without it a report that passed its test just before Cancel would bring the dialog back after Cancel
+     *  closed it, where the old dialog, once dismissed, took no more reports. */
+    private val lock = Any()
 
     override fun autoDue(): Boolean =
         c.settings.get(Prefs.UpdateAuto) && abs(System.currentTimeMillis() - kept.getLong("checked", 0L)) >= DAY
@@ -106,32 +110,47 @@ internal class EngineUpdatesRepository(private val c: Container) : UpdatesReposi
 
     override fun install(release: UpdateRelease) {
         val cancelled = AtomicBoolean()
-        current = cancelled
-        downloading.value = UpdateDownload()
+        synchronized(lock) {
+            current = cancelled
+            downloading.value = UpdateDownload()
+        }
         c.scopes.app.launch {
             try {
                 val apk = withContext(c.scopes.io) {
                     Updates.download(c.app, release.toEngine(), { done, total ->
-                        if (current === cancelled && !cancelled.get()) downloading.value = UpdateDownload(done, total, true)
+                        synchronized(lock) {
+                            if (current === cancelled && !cancelled.get()) downloading.value = UpdateDownload(done, total, true)
+                        }
                     }, cancelled)
                 }
-                if (current === cancelled) downloading.value = null
+                finished(cancelled)
                 // The system's installer asks the listener before it installs; what comes of it reaches UpdateReceiver.
                 withContext(c.scopes.io) { Updates.install(c.app, apk) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("Sonora", "update not downloaded: $e")
-                if (current === cancelled) downloading.value = null
+                finished(cancelled)
                 if (!cancelled.get()) c.messages.toast(R.string.update_download_failed)
             }
         }
     }
 
     override fun cancel() {
-        current?.set(true)
-        current = null
-        downloading.value = null
+        synchronized(lock) {
+            current?.set(true)
+            current = null
+            downloading.value = null
+        }
+    }
+
+    /** The download [cancelled] belongs to has ended: its dialog goes, unless a Cancel already took it away. */
+    private fun finished(cancelled: AtomicBoolean) {
+        synchronized(lock) {
+            if (current !== cancelled) return
+            current = null
+            downloading.value = null
+        }
     }
 
     private fun Updates.Release.toModel() = UpdateRelease(
