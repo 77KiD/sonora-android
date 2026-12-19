@@ -14,7 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -111,10 +111,10 @@ fun Glyph(
     Box(
         modifier
             .size(size)
-            .then(press)
-            // The old view said it was a button whether or not anything listened.
-            .semantics { contentDescription = name; role = Role.Button }
-            .drawBehind {
+            // The old view's ripple was its background, so the circle, the icon and the dot are drawn over the
+            // press feedback, not under it.
+            .drawWithContent {
+                drawContent()
                 val box = this.size
                 val side = (if (filled) 22.dp else 20.dp).roundToPx()
                 val left = (box.width.toInt() - side) / 2
@@ -125,9 +125,12 @@ fun Glyph(
                 }
                 if (dotted) {
                     val centre = Offset(box.width / 2f, (top + side + 4.dp.roundToPx()).toFloat())
-                    drawCircle(dot, radius = 2.dp.toPx(), center = centre)
+                    drawCircle(dot, radius = 2.dp.roundToPx().toFloat(), center = centre)
                 }
-            },
+            }
+            .then(press)
+            // The old view said it was a button whether or not anything listened.
+            .semantics { contentDescription = name; role = Role.Button },
     )
 }
 
