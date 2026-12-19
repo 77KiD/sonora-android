@@ -160,7 +160,9 @@ fun QueueList(contentPadding: PaddingValues, modifier: Modifier = Modifier, high
     // The queue is the phone's own, also while a computer is followed, so the song it is read around is the
     // phone's.
     val nowKey = state.phoneTrack?.key()
-    val rows = remember(state.queue, nowKey, state.shuffle) { queueRows(state.queue, state.phoneTrack, state.shuffle) }
+    // The label says how the phone's queue plays (drawQueue read PlaybackService.shuffle), not the followed
+    // computer's shuffle.
+    val rows = remember(state.queue, nowKey, state.phoneShuffle) { queueRows(state.queue, state.phoneTrack, state.phoneShuffle) }
     val density = LocalDensity.current
     val top = with(density) { contentPadding.calculateTopPadding().roundToPx() }
     val near = with(density) { 6.dp.toPx() }

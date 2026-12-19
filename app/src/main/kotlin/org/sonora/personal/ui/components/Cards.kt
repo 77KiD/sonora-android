@@ -303,14 +303,20 @@ fun FeedCard(item: FeedItem, songs: List<Track>, modifier: Modifier = Modifier) 
         }
         is FeedItem.Collection -> {
             val playlist = item.playlist
-            val kind = stringResource(if (playlist.album) R.string.album_label else R.string.playlist_label)
-            val sub = when {
-                playlist.owner.isEmpty() -> kind
-                playlist.album -> kind + " · " + playlist.owner
-                else -> playlist.owner
-            }
+            val sub = feedCardLine(item, stringResource(R.string.album_label), stringResource(R.string.playlist_label))
             CoverCard(Art.OfUrl(playlist.artwork), playlist.title, sub, modifier) { actions.openPlaylist(playlist) }
         }
+    }
+}
+
+/** homeCard's sub line: the owner, after "Album · " for a card its shelf calls an album; with no owner, only
+ *  what the card is. */
+internal fun feedCardLine(item: FeedItem.Collection, album: String, playlist: String): String {
+    val owner = item.playlist.owner
+    return when {
+        owner.isEmpty() -> if (item.albumLabel) album else playlist
+        item.albumLabel -> "$album · $owner"
+        else -> owner
     }
 }
 

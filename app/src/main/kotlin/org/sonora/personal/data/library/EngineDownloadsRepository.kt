@@ -76,9 +76,20 @@ internal class EngineDownloadsRepository(private val c: Container) : DownloadsRe
     /** Takes every kept song off the phone, one at a time. It runs to its end even when the page that asked for
      *  it is gone. */
     override suspend fun clear() {
+        removeAll { Offline.list(c.app) }
+    }
+
+    /** Takes off exactly the songs the clearing question counted: one that arrived while it was open stays, as
+     *  in the old clearDownloads. */
+    override suspend fun clear(tracks: List<Track>) {
+        val asked = tracks.toList()
+        removeAll { asked }
+    }
+
+    private suspend fun removeAll(which: () -> List<Track>) {
         c.scopes.app.async {
             withContext(c.scopes.io) {
-                for (track in Offline.list(c.app)) Offline.remove(c.app, track)
+                for (track in which()) Offline.remove(c.app, track)
             }
             if (begun) read()
         }.await()

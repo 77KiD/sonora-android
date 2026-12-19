@@ -164,14 +164,26 @@ class CoreStoresTest {
                 .put(JSONObject().put("kind", "track").put("track", song))
                 .put(JSONObject().put("kind", "track"))
                 .put(JSONObject().put("kind", "album").put("id", "MPRE1").put("title", "Record").put("source", "youtube"))
-                .put(JSONObject().put("kind", "playlist").put("id", "PL1").put("title", "List").put("source", "youtube")),
+                .put(JSONObject().put("kind", "playlist").put("id", "PL1").put("title", "List").put("source", "youtube"))
+                .put(JSONObject().put("kind", "playlist").put("id", "album:9").put("title", "Marked").put("source", "deezer")),
         )
         val shelf = sectionOf(section)!!
         assertEquals("Mixed", shelf.title)
-        assertEquals(3, shelf.items.size)
+        assertEquals(4, shelf.items.size)
         assertEquals("youtube:s1", (shelf.items[0] as FeedItem.Song).track.key())
-        assertTrue((shelf.items[1] as FeedItem.Collection).playlist.album)
-        assertFalse((shelf.items[2] as FeedItem.Collection).playlist.album)
+        // The card's sub line goes by the shelf's kind alone (homeCard); the page it opens by the card itself
+        // (Catalog.album in loadPlaylist).
+        val record = shelf.items[1] as FeedItem.Collection
+        assertTrue(record.albumLabel)
+        assertFalse(record.playlist.album)
+        val list = shelf.items[2] as FeedItem.Collection
+        assertFalse(list.albumLabel)
+        assertFalse(list.playlist.album)
+        val marked = shelf.items[3] as FeedItem.Collection
+        assertFalse(marked.albumLabel)
+        assertTrue(marked.playlist.album)
+        // Made from a playlist alone, a card says what the playlist is.
+        assertTrue(FeedItem.Collection(marked.playlist).albumLabel)
         assertEquals(listOf("youtube:s1"), shelf.songs.map { it.key() })
 
         assertNull(sectionOf(JSONObject().put("title", "Empty")))

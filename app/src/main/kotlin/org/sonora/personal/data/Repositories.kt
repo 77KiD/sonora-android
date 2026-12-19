@@ -4,17 +4,21 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.sonora.personal.Track
 import org.sonora.personal.ui.theme.AppPalette
 
@@ -24,10 +28,19 @@ import org.sonora.personal.ui.theme.AppPalette
 
 /** Where the data layer's work runs: `app` for what must outlive a screen, the two dispatchers for the rest. */
 class AppScopes(
-    val app: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    val app: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + swallowing),
     val io: CoroutineDispatcher = Dispatchers.IO,
     val default: CoroutineDispatcher = Dispatchers.Default,
-)
+) {
+    companion object {
+        /** The old io tasks each ended on their own when one threw: a job of `app` that fails is written to the
+         *  log and the app goes on, instead of the failure ending the process. Only the kind of failure and the
+         *  place it was thrown are written: a failure's message can carry an address with a key or token in it. */
+        val swallowing: CoroutineExceptionHandler = CoroutineExceptionHandler { _, failure ->
+            Log.w("Sonora", "background work failed: " + failure.javaClass.name + " at " + failure.stackTrace.firstOrNull())
+        }
+    }
+}
 
 // ---- messages -------------------------------------------------------------------------------------------
 @Immutable data class ToastMessage(val text: UiText, val long: Boolean)
@@ -238,6 +251,11 @@ interface DownloadsRepository {
     fun want(tracks: List<Track>)                // Offline.want, after Offline.failures = 0 (download(), main-2 §1.13)
     fun remove(track: Track)                     // Offline.remove
     suspend fun clear()                          // every downloaded song
+    /** clearDownloads(): takes exactly these songs off the phone, the ones that were kept when the question was
+     *  asked; a song kept after that stays. The engine-backed repository does it off the main thread. */
+    suspend fun clear(tracks: List<Track>) {
+        for (track in tracks) remove(track)
+    }
     fun size(bytes: Long): String                // Offline.size
 }
 
@@ -260,6 +278,9 @@ interface AccountsRepository {
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean
 }
 
+/** The statusRevision of a sync repository that never says a status changed. */
+private val NoStatusRevision: StateFlow<Int> = MutableStateFlow(0).asStateFlow()
+
 interface SyncRepository {
     val busy: StateFlow<Set<String>>             // sources being synced (spotifyBusy, youtubeBusy, serverBusy)
     /** syncSpotify / syncYouTube / syncServer(kind): no-op when busy or signed out. Status texts go to
@@ -271,6 +292,10 @@ interface SyncRepository {
      *  the filter is "local" is AppActions.refresh's part (5.10). */
     suspend fun syncShown()
     fun status(source: String): String           // <source>_library / sync_status; "" when there is none
+    /** Goes up each time a sync wrote a new status() of some source: after each of the two parts of a Spotify
+     *  or YouTube Music sync, so a page that shows the status (accounts, settings) draws it again at once, as the
+     *  old syncProvider redrew those pages after each part. Read status() again when it changes. */
+    val statusRevision: StateFlow<Int> get() = NoStatusRevision
     /** Drops a sync of that service that is under way: its answer is discarded and `busy` loses the source (the
      *  old spotifyRevision++ / youtubeRevision++ of sign-out, of a new Client ID and of choosing another channel). */
     fun cancel(source: String)

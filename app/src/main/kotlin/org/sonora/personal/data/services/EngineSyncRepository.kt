@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -47,6 +48,9 @@ internal class EngineSyncRepository(private val c: Container) : SyncRepository {
     private var under: UiText? = null
 
     override val busy: StateFlow<Set<String>> = shown.asStateFlow()
+
+    private val statusWritten = MutableStateFlow(0)
+    override val statusRevision: StateFlow<Int> = statusWritten.asStateFlow()
 
     override fun sync(source: String) {
         when {
@@ -241,6 +245,8 @@ internal class EngineSyncRepository(private val c: Container) : SyncRepository {
                 if (code != null) partFailed = true
                 val status = outcome.joinToString("\n")
                 store(provider).edit().putString("sync_status", status).apply()
+                // apply() has the new status in memory at once, so a page told now reads it.
+                statusWritten.update { it + 1 }
                 // Successful syncs stay quiet, like the desktop; only failures stay on screen.
                 val failed = if (!partFailed) null else {
                     plain(c.strings.string(if (spotify) R.string.spotify else R.string.youtube) + "\n" + status)

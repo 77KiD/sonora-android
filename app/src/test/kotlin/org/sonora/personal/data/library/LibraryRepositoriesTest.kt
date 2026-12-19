@@ -273,4 +273,30 @@ class LibraryRepositoriesTest {
         assertNull(Offline.changed)
         listening.cancel()
     }
+
+    /** Puts a server's song on the phone as the engine keeps one: its file, and a line in the "offline" store. */
+    private fun keep(track: Track, at: Long) {
+        val dir = java.io.File(java.io.File(app.filesDir, "offline"), track.source).apply { mkdirs() }
+        java.io.File(dir, track.id + ".mp3").writeBytes(ByteArray(8))
+        val line = JSONObject().put("track", track.json()).put("file", track.id + ".mp3").put("at", at).put("bytes", 8)
+        app.getSharedPreferences("offline", 0).edit().putString(track.key(), line.toString()).commit()
+    }
+
+    @Test fun clearingDownloadsTakesOffExactlyTheSongsTheQuestionCounted() {
+        val one = Track("j1", "One", "", "", "jellyfin", 1000)
+        val two = Track("j2", "Two", "", "", "jellyfin", 1000)
+        val three = Track("j3", "Three", "", "", "jellyfin", 1000)
+        keep(one, 1)
+        keep(two, 2)
+        val asked = Offline.list(app)
+        assertEquals(listOf("Two", "One"), asked.map { it.title })
+        // A song that arrives while the question is open is not part of what was counted.
+        keep(three, 3)
+
+        runBlocking { c.downloads.clear(asked) }
+        assertEquals(listOf("Three"), Offline.list(app).map { it.title })
+
+        runBlocking { c.downloads.clear() }
+        assertTrue(Offline.list(app).isEmpty())
+    }
 }

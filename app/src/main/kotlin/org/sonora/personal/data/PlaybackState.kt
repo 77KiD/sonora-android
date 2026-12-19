@@ -37,6 +37,7 @@ data class PlaybackState(
     val sleepAt: Long = 0L,            // PlaybackService.sleepAt
     val queue: QueueState = QueueState(),   // the phone's queue; shown as it is while following too
     val video: Boolean = false,        // PlaybackService.playerView() != null: there is a YouTube picture to show
+    val phoneShuffle: Boolean = false, // PlaybackService.shuffle whatever is shown: the queue's label (drawQueue)
 )
 
 /** The running time, on its own flow so that a tick recomposes only what shows time. */

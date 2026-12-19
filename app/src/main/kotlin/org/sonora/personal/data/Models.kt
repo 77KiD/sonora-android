@@ -69,7 +69,9 @@ data class Pin(val kind: String, val key: String, val title: String, val playlis
 @Immutable
 sealed interface FeedItem {
     data class Song(val track: Track) : FeedItem
-    data class Collection(val playlist: Playlist) : FeedItem        // playlist.album says which of the two
+    /** playlist.album (Catalog.album) is what the opened page goes by. [albumLabel] is what the card's sub line
+     *  says: a shelf's card is an album only when its `kind` says so (homeCard), whatever its id or flag says. */
+    data class Collection(val playlist: Playlist, val albumLabel: Boolean = playlist.album) : FeedItem
 }
 @Immutable
 data class FeedSection(val title: String, val items: List<FeedItem>) {

@@ -78,8 +78,11 @@ internal class ServiceWatch(private val c: Container, private val changed: () ->
         PlaybackService.watched = true
     }
 
-    fun resumed() {
+    /** The window came to the front. [inFront] runs once it counts as in front and before anything else is
+     *  done, where the old onResume called awaitDesktop: right after `foreground = true`. */
+    fun resumed(inFront: () -> Unit = {}) {
         front = true
+        inFront()
         // The queue that could not start because the Spotify app was not running is started again a moment after
         // the listener is back, if the window is still there then.
         val again = retry
@@ -95,8 +98,11 @@ internal class ServiceWatch(private val c: Container, private val changed: () ->
         PlaybackService.playerAway(false)
     }
 
-    fun paused() {
+    /** The window left the front. [leaving] runs once it no longer counts as in front and before the player is
+     *  told, where the old onPause called leaveDesktop: right after `foreground = false`. */
+    fun paused(leaving: () -> Unit = {}) {
         front = false
+        leaving()
         PlaybackService.playerAway(true)
     }
 

@@ -196,6 +196,17 @@ class PagesTest {
         }
     }
 
+    @Test fun aCardsSubLineCallsItAnAlbumOnlyWhenItsShelfDoes() {
+        val marked = list.copy(album = true)
+        // Catalog.album says album, the shelf's kind says playlist: the card says what the shelf says.
+        assertEquals("Its owner", feedCardLine(FeedItem.Collection(marked, albumLabel = false), "Album", "Playlist"))
+        assertEquals("Album · Its owner", feedCardLine(FeedItem.Collection(list, albumLabel = true), "Album", "Playlist"))
+        assertEquals("Album", feedCardLine(FeedItem.Collection(list.copy(owner = ""), albumLabel = true), "Album", "Playlist"))
+        assertEquals("Playlist", feedCardLine(FeedItem.Collection(marked.copy(owner = ""), albumLabel = false), "Album", "Playlist"))
+        // A card made from a playlist alone goes by the playlist.
+        assertEquals("Album · Its owner", feedCardLine(FeedItem.Collection(marked), "Album", "Playlist"))
+    }
+
     @Test fun onTheMixedPageAShelfStandsUnderItsServicesMark() {
         show { FeedShelf(FeedSection("Made for you", listOf(FeedItem.Song(song))), provider = "spotify") }
         compose.onNodeWithContentDescription("Spotify").assertWidthIsEqualTo(17.dp).assertHeightIsEqualTo(17.dp)

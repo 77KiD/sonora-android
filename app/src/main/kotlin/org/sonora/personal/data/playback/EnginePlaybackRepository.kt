@@ -161,14 +161,14 @@ internal class EnginePlaybackRepository(private val c: Container) : PlaybackRepo
 
     override fun uiResumed() {
         begin()
-        watch.resumed()
-        follow.awaitDesktop()
+        // As the old onResume: the computer is asked for before the Spotify retry and the player hear of it.
+        watch.resumed { follow.awaitDesktop() }
         publish()
     }
 
     override fun uiPaused() {
-        watch.paused()
-        follow.leaveDesktop()
+        // As the old onPause: the computer is let go before the player hears that the window left.
+        watch.paused { follow.leaveDesktop() }
     }
 
     override fun uiStopped() = watch.stopped()
@@ -214,6 +214,7 @@ internal class EnginePlaybackRepository(private val c: Container) : PlaybackRepo
             sleepAt = PlaybackService.sleepAt,
             queue = queue(shown.value.queue),
             video = PlaybackService.playerView() != null,
+            phoneShuffle = PlaybackService.shuffle,
         )
         time.value = if (following) {
             // Nothing of the phone's time is kept across a song of the computer's.

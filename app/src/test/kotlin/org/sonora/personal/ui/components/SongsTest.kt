@@ -330,7 +330,7 @@ class SongsTest {
     @Test fun theQueueShowsAtMostFiftyPlayedAndEightySongsToCome() {
         val tracks = (0 until 200).map { song(it) }
         playing.value = PlaybackState(
-            track = tracks[100], phoneTrack = tracks[100], shuffle = true,
+            track = tracks[100], phoneTrack = tracks[100], shuffle = true, phoneShuffle = true,
             queue = QueueState(tracks, 100, (0 until 100).toList()),
         )
         show {
@@ -345,5 +345,22 @@ class SongsTest {
         compose.onNodeWithTag("queue").performScrollToIndex(50 + 3 + 1 + 80 - 1)
         compose.onNodeWithContentDescription("Song 180，Artist 180").assertExists()
         compose.onNodeWithContentDescription("Song 181，Artist 181").assertDoesNotExist()
+    }
+
+    @Test fun theQueuesLabelSaysHowThePhonePlaysWhileAComputerIsFollowed() {
+        val tracks = (0 until 3).map { song(it) }
+        // The computer shuffles; the phone, whose queue this is, does not.
+        playing.value = PlaybackState(
+            track = song(9), phoneTrack = tracks[0], following = true, shuffle = true, phoneShuffle = false,
+            queue = QueueState(tracks, 0, emptyList()),
+        )
+        show {
+            Box(Modifier.height(400.dp).width(250.dp)) { QueueList(Modifier.testTag("queue")) }
+        }
+        compose.onNodeWithText("Up next").assertExists()
+        compose.onNodeWithText("Up next (shuffled)").assertDoesNotExist()
+
+        playing.value = playing.value.copy(shuffle = false, phoneShuffle = true)
+        compose.onNodeWithText("Up next (shuffled)").assertExists()
     }
 }

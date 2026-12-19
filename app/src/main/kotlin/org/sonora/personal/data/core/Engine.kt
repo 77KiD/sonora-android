@@ -80,10 +80,9 @@ fun sectionOf(section: JSONObject): FeedSection? {
             }
             continue
         }
-        // A shelf names its albums by `kind`, and YouTube Music and Deezer name them in no other way; an album
-        // the service marks only on the card or in its id is one as well.
-        val card = playlistOf(item)
-        out.add(FeedItem.Collection(if (kind == "album" && !card.album) card.copy(album = true) else card))
+        // The card's sub line goes by the shelf's `kind` alone, as homeCard's did; the page it opens goes by the
+        // card itself (Catalog.album), as loadPlaylist's did.
+        out.add(FeedItem.Collection(playlistOf(item), albumLabel = kind == "album"))
     }
     return if (out.isEmpty()) null else FeedSection(section.optString("title"), out)
 }
