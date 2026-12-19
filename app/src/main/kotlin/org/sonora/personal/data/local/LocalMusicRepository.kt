@@ -103,8 +103,8 @@ interface LocalMusicRepository {
     fun systemAsks(track: Track): Boolean
     /** LocalMusic.kind: "mp3", "flac", or "" when the file's tags cannot be written. */
     suspend fun fileKind(track: Track): String
-    /** The system's write consent for a scanned file. Null = the request could not be made; else whether the
-     *  listener allowed it. */
+    /** The system's write consent for a scanned file. Null = the request could not be made or its screen could not
+     *  be shown; else whether the listener allowed it. */
     suspend fun askToWrite(track: Track): Boolean?
     /** LocalMusic.retag: writes the changed tags into the file. */
     suspend fun writeTags(track: Track, changes: TagChanges): TagWrite
@@ -321,7 +321,7 @@ internal class EngineLocalMusicRepository(private val c: Container) : LocalMusic
         } catch (refused: Exception) {
             return null
         }
-        return c.platform.consent(sender)
+        return c.platform.consentAnswer(sender)
     }
 
     override suspend fun writeTags(track: Track, changes: TagChanges): TagWrite = lasting {
@@ -345,7 +345,7 @@ internal class EngineLocalMusicRepository(private val c: Container) : LocalMusic
                 if (Build.VERSION.SDK_INT >= 30) {
                     val sender = MediaStore.createDeleteRequest(resolver, listOf(uri)).intentSender
                     // From Android 11 the system has deleted the file by now, when the listener allowed it.
-                    if (!c.platform.consent(sender)) return@lasting FileDeletion.Kept
+                    refusal(c.platform.consentAnswer(sender))?.let { return@lasting it }
                     deleted(track)
                     return@lasting FileDeletion.Deleted
                 }
@@ -359,7 +359,8 @@ internal class EngineLocalMusicRepository(private val c: Container) : LocalMusic
                     held = e
                 }
                 if (Build.VERSION.SDK_INT >= 29 && held is RecoverableSecurityException) {
-                    if (!c.platform.consent(held.userAction.actionIntent.intentSender)) return@lasting FileDeletion.Kept
+                    val answer = c.platform.consentAnswer(held.userAction.actionIntent.intentSender)
+                    refusal(answer)?.let { return@lasting it }
                     // On Android 10 the consent only allowed the delete: it is tried again now.
                     try {
                         if (withContext(c.scopes.io) { resolver.delete(uri, null, null) } > 0) {
@@ -378,6 +379,15 @@ internal class EngineLocalMusicRepository(private val c: Container) : LocalMusic
             Log.w("Sonora", "cannot delete a file: " + e.javaClass.simpleName)
         }
         FileDeletion.Failed
+    }
+
+    /** What a consent answer that does not allow the delete ends in: a screen that could not be shown fails, as
+     *  the old catch around startIntentSenderForResult toasted; a refusal keeps the file and says nothing. Null =
+     *  allowed. */
+    private fun refusal(allowed: Boolean?): FileDeletion? = when (allowed) {
+        null -> FileDeletion.Failed
+        false -> FileDeletion.Kept
+        true -> null
     }
 
     /** deleted: the song whose file went leaves the library. An open detail page keeps its row, as before. */

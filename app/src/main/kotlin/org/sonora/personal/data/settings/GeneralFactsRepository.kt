@@ -10,6 +10,7 @@ import org.sonora.personal.R
 import org.sonora.personal.Scrobbler
 import org.sonora.personal.SyncDiagnostics
 import org.sonora.personal.data.Container
+import org.sonora.personal.data.PermissionAnswer
 import org.sonora.personal.data.Prefs
 
 /** The engine's answers the General tab shows beside its rows, and the two things it does there that need the
@@ -66,9 +67,14 @@ internal class EngineGeneralFactsRepository(private val c: Container) : GeneralF
             // onRequestPermissionsResult stored it.
             c.scopes.app.launch {
                 try {
-                    val allowed = c.platform.permission(Manifest.permission.RECORD_AUDIO)
-                    c.settings.set(Prefs.WaveLive, allowed)
-                    if (!allowed) c.messages.toast(R.string.wave_live_denied)
+                    val answer = c.platform.request(Manifest.permission.RECORD_AUDIO)
+                    // With no answer at all the old onRequestPermissionsResult never ran: nothing is stored or said.
+                    // A question broken off stored false, as a refusal did.
+                    if (answer != PermissionAnswer.Unanswered) {
+                        val allowed = answer == PermissionAnswer.Granted
+                        c.settings.set(Prefs.WaveLive, allowed)
+                        if (!allowed) c.messages.toast(R.string.wave_live_denied)
+                    }
                 } finally {
                     _microphone.value = granted()
                     _asking.value = false

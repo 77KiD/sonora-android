@@ -19,6 +19,7 @@ import org.sonora.personal.R
 import org.sonora.personal.Track
 import org.sonora.personal.data.Container
 import org.sonora.personal.data.DetailRequest
+import org.sonora.personal.data.PermissionAnswer
 import org.sonora.personal.data.Playlist
 import org.sonora.personal.data.Prefs
 import org.sonora.personal.data.Sources
@@ -104,11 +105,16 @@ class LocalMusicViewModel(private val c: Container) : ViewModel() {
             return
         }
         viewModelScope.launch {
-            when {
-                c.platform.permission(permission) -> actions.scanPhone()
+            when (c.platform.request(permission)) {
+                PermissionAnswer.Granted -> actions.scanPhone()
                 // Refused for good, Android no longer shows its question: only the phone's settings can allow it now.
-                !c.platform.rationale(permission) -> show(LocalDialog.PermissionNeeded)
-                else -> c.messages.toast(text(R.string.permission_denied))
+                PermissionAnswer.Refused ->
+                    if (!c.platform.rationale(permission)) show(LocalDialog.PermissionNeeded)
+                    else c.messages.toast(text(R.string.permission_denied))
+                // The question was broken off: the answer named no permission.
+                PermissionAnswer.Cancelled -> c.messages.toast(text(R.string.permission_denied))
+                // No answer ever came back, and nothing was said.
+                PermissionAnswer.Unanswered -> Unit
             }
         }
     }

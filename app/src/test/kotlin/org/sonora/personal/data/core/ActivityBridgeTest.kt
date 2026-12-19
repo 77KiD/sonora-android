@@ -3,6 +3,7 @@ package org.sonora.personal.data.core
 import android.Manifest
 import android.app.Activity
 import android.app.Application
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -24,6 +25,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.sonora.personal.data.PermissionAnswer
 
 /** The window's side of pickers and permissions: who gets which answer, and what a window made anew keeps.
  *  Answers are handed to the window the way the phone hands them, through the calls the test library marks as
@@ -243,5 +245,94 @@ class ActivityBridgeTest {
         settle()
         assertTrue(again.isCompleted)
         assertEquals(true, answer[0])
+    }
+
+    /** Asks for a permission and hands back where the answer will be found. */
+    private fun request(name: String): Pair<Job, Array<PermissionAnswer?>> {
+        val answer = arrayOfNulls<PermissionAnswer>(1)
+        val job = c.scopes.app.launch { answer[0] = bridge.request(name) }
+        settle()
+        return job to answer
+    }
+
+    @Test fun aPermissionAnswerTellsARefusalFromABreakOffAndFromNoAnswer() {
+        val name = Manifest.permission.RECORD_AUDIO
+        // No window: nothing is asked and no answer comes, as onRequestPermissionsResult never ran.
+        val (alone, unanswered) = request(name)
+        assertTrue(alone.isCompleted)
+        assertEquals(PermissionAnswer.Unanswered, unanswered[0])
+
+        // A window takes one permission question at a time until Android itself has answered it, so each
+        // answer here is handed to a window of its own.
+        val first = Robolectric.buildActivity(Window::class.java).setup().get()
+        val (refusedJob, refused) = request(name)
+        first.onRequestPermissionsResult(
+            shadowOf(first).lastRequestedPermission.requestCode, arrayOf(name), intArrayOf(PackageManager.PERMISSION_DENIED),
+        )
+        settle()
+        assertTrue(refusedJob.isCompleted)
+        assertEquals(PermissionAnswer.Refused, refused[0])
+
+        // An answer that names no permission was broken off (grants.length == 0).
+        val second = Robolectric.buildActivity(Window::class.java).setup().get()
+        val (cancelledJob, cancelled) = request(name)
+        assertFalse(cancelledJob.isCompleted)
+        second.onRequestPermissionsResult(shadowOf(second).lastRequestedPermission.requestCode, emptyArray(), IntArray(0))
+        settle()
+        assertTrue(cancelledJob.isCompleted)
+        assertEquals(PermissionAnswer.Cancelled, cancelled[0])
+
+        val third = Robolectric.buildActivity(Window::class.java).setup().get()
+        val (grantedJob, granted) = request(name)
+        assertFalse(grantedJob.isCompleted)
+        third.onRequestPermissionsResult(
+            shadowOf(third).lastRequestedPermission.requestCode, arrayOf(name), intArrayOf(PackageManager.PERMISSION_GRANTED),
+        )
+        settle()
+        assertTrue(grantedJob.isCompleted)
+        assertEquals(PermissionAnswer.Granted, granted[0])
+
+        // What is held already is granted without a question.
+        shadowOf(app).grantPermissions(name)
+        val (heldJob, held) = request(name)
+        assertTrue(heldJob.isCompleted)
+        assertEquals(PermissionAnswer.Granted, held[0])
+    }
+
+    /** Asks for a consent and hands back where the answer will be found. */
+    private fun consent(): Pair<Job, Array<Boolean?>> {
+        val sender = PendingIntent.getActivity(app, 0, Intent("org.sonora.test.CONSENT"), PendingIntent.FLAG_IMMUTABLE)
+            .intentSender
+        val answer = arrayOfNulls<Boolean>(1)
+        val job = c.scopes.app.launch { answer[0] = bridge.consentAnswer(sender) }
+        settle()
+        return job to answer
+    }
+
+    @Test fun aConsentScreenThatCannotBeShownIsNoRefusal() {
+        // No window: nothing could be shown.
+        val (alone, none) = consent()
+        assertTrue(alone.isCompleted)
+        assertNull(none[0])
+
+        val window = Robolectric.buildActivity(Window::class.java).setup().get()
+        val (allowedJob, allowed) = consent()
+        assertFalse(allowedJob.isCompleted)
+        shadowOf(window).callOnActivityResult(shadowOf(window).lastIntentSenderRequest.requestCode, Activity.RESULT_OK, null)
+        settle()
+        assertEquals(true, allowed[0])
+
+        val (refusedJob, refused) = consent()
+        assertFalse(refusedJob.isCompleted)
+        shadowOf(window).callOnActivityResult(shadowOf(window).lastIntentSenderRequest.requestCode, Activity.RESULT_CANCELED, null)
+        settle()
+        assertEquals(false, refused[0])
+
+        // Sending the screen failed: the answer is a cancel that carries the reason, and it is told apart.
+        shadowOf(window).setThrowIntentSenderException(true)
+        val (failedJob, failed) = consent()
+        settle()
+        assertTrue(failedJob.isCompleted)
+        assertNull(failed[0])
     }
 }
