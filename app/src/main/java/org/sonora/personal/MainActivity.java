@@ -222,7 +222,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         middle.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
         playerPanel.addView(middle,new LinearLayout.LayoutParams(dp(330),-1));
         LinearLayout tools=horizontal();tools.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
-        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);tools.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));tools.addView(barDevice,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("lyrics",R.string.lyrics,()->{getSharedPreferences("view",0).edit().putString("wide_mode","lyrics").apply();openNowPlaying();}),new LinearLayout.LayoutParams(dp(38),dp(38)));
         barQueue=icon("queue",R.string.queue,this::toggleQueue);tools.addView(barQueue,new LinearLayout.LayoutParams(dp(38),dp(38)));
         tools.addView(icon("maximize",R.string.full_screen,this::openNowPlaying),new LinearLayout.LayoutParams(dp(38),dp(38)));
@@ -1659,7 +1659,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         nowTitle=text(getString(R.string.nothing_playing),14,TEXT);nowTitle.setSingleLine(true);nowTitle.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowTitle);
         nowArtist=text("",12,MUTED);nowArtist.setPadding(0,dp(3),0,0);nowArtist.setSingleLine(true);nowArtist.setEllipsize(TextUtils.TruncateAt.END);names.addView(nowArtist);info.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         // With a computer paired, the song moves between the phone and the computer from this key.
-        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));barDevice.setVisibility(DesktopLink.paired(this)?View.VISIBLE:View.GONE);info.addView(barDevice,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        barDevice=icon("monitor",R.string.playback_device,()->deviceMenu(barDevice));info.addView(barDevice,new LinearLayout.LayoutParams(dp(44),dp(44)));
         nowHeart=icon("heart",R.string.favorite,this::toggleFavoriteNow);LinearLayout.LayoutParams heartAt=new LinearLayout.LayoutParams(dp(44),dp(44));heartAt.rightMargin=-dp(11);info.addView(nowHeart,heartAt);playerPanel.addView(info);
         LinearLayout seekRow=horizontal();seekRow.setGravity(Gravity.CENTER_VERTICAL);seekRow.setPadding(0,dp(4),0,0);
         timeLeft=text("0:00",11,MUTED);seekRow.addView(timeLeft,new LinearLayout.LayoutParams(dp(40),-2));
@@ -2247,7 +2247,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     private java.net.Socket[] desktopWait;
     private View barDevice;
     /** The key by the heart that opens the playback device menu shows only while a computer is paired. */
-    private void showDeviceKeys(){int shown=DesktopLink.paired(this)?View.VISIBLE:View.GONE;if(barDevice!=null)barDevice.setVisibility(shown);}
+    /** The device keys stay whether a computer is paired or not: unpaired, they are where it is paired again. */
+    private void showDeviceKeys(){if(barDevice!=null)barDevice.setVisibility(View.VISIBLE);}
     // ---- Playback sync with the computer: one of the two sounds, the other shows it ------------------------
     /** The song the paired computer plays while this phone is silent. The player shows it, its time and its lyrics
      *  as if it played here, and the player's keys act on the computer; "Play on phone" moves the sound over. Null
@@ -3920,12 +3921,10 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         wideControls.addView(buttons);
         // With a computer paired, the song moves between the two from here.
         // One button beside the view switch opens the two as a menu, as the computer's device button does.
-        wideDevice=null;
-        if(DesktopLink.paired(this)){
-            wideDevice=icon("monitor",R.string.playback_device,()->{});wideDevice.tint=Color.WHITE;
-            GradientDrawable around=round(0x40000000,12);around.setStroke(dp(1),0x30FFFFFF);wideDevice.setBackground(around);
-            wideDevice.setOnClickListener(this::deviceMenu);
-        }
+        // With no computer paired the button stays: it is where one is paired again.
+        wideDevice=icon("monitor",R.string.playback_device,()->{});wideDevice.tint=Color.WHITE;
+        GradientDrawable around=round(0x40000000,12);around.setStroke(dp(1),0x30FFFFFF);wideDevice.setBackground(around);
+        wideDevice.setOnClickListener(this::deviceMenu);
         wideRight=new FrameLayout(this);
         wideQueueScroll=new ScrollView(this);wideQueueScroll.setVerticalScrollBarEnabled(false);wideQueue=vertical();wideQueue.setPadding(0,dp(6),0,upright?dp(12):dp(56));wideQueueScroll.addView(wideQueue);
         wideRight.addView(wideQueueScroll,new FrameLayout.LayoutParams(-1,-1));
