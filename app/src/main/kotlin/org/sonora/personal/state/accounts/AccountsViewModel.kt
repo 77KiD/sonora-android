@@ -84,9 +84,9 @@ private data class Extra(val details: AccountDetails, val busy: Set<String>, val
 class AccountsViewModel(private val c: Container) : ViewModel() {
     private val signIn = c.signIn
 
-    // What is read from the engine again whenever a service signs in or out or a sync starts or ends: the
-    // profile's name, the servers' lines, the two sync status texts.
-    private val extra = combine(c.accounts.services, c.sync.busy) { _, busy -> busy }
+    // What is read from the engine again whenever a service signs in or out, a sync starts or ends, or a part of
+    // a sync writes its status: the profile's name, the servers' lines, the two sync status texts.
+    private val extra = combine(c.accounts.services, c.sync.busy, c.sync.statusRevision) { _, busy, _ -> busy }
         .mapLatest { busy ->
             val lines = listOf(Sources.SPOTIFY, Sources.YOUTUBE).map { SyncLine(it, c.sync.status(it)) }
                 .filter { it.status.isNotEmpty() }

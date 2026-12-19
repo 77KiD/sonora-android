@@ -282,6 +282,8 @@ internal class EngineSignInRepository(private val c: Container) : SignInReposito
             }
             forgetLibrary(Sources.DEEZER)
             c.home.forget(Sources.DEEZER)
+            // deezerFollowed = null; deezerFollowedAsked = false: the artists the old profile follows go.
+            c.accounts.switched(Sources.DEEZER)
             c.messages.toast(R.string.deezer_profile_switched)
             c.accounts.refresh()
             c.sync.sync(Sources.DEEZER)

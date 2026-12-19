@@ -15,9 +15,11 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.sonora.personal.Track
 import org.sonora.personal.ui.theme.AppPalette
@@ -224,7 +226,7 @@ interface LibraryRepository {
 
 interface PlaylistsRepository {
     val all: StateFlow<List<Playlist>>           // loadPlaylists(): every provider's stored cards
-    val edited: SharedFlow<Playlist>             // a playlist whose songs were changed through this repository
+    val edited: SharedFlow<Playlist>             // a playlist a song was removed from through this repository
     fun reload()
     fun of(source: String): List<Playlist>       // Playlists.of
     fun editable(source: String): Boolean        // Playlists.editable
@@ -264,6 +266,9 @@ interface DownloadsRepository {
 data class ServiceState(val source: String, val signedIn: Boolean, val busy: Boolean = false,
                         val status: UiText? = null)
 
+/** The switched signal of an accounts repository that never says an account became another one. */
+private val NoSwitch: SharedFlow<String> = MutableSharedFlow<String>().asSharedFlow()
+
 interface AccountsRepository {
     /** One entry per source of Sources.FILTERS except "all". */
     val services: StateFlow<Map<String, ServiceState>>
@@ -276,6 +281,11 @@ interface AccountsRepository {
     fun youtubeSignedIn()
     /** For MainActivity.onActivityResult: handles 991 and 0x5370, true when the code was one of them. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean
+    /** A service's account became another one (a Deezer profile switch), so what was read of the old one is
+     *  dropped: the followed Deezer artists, as the old switch set deezerFollowed = null. replay = 0. */
+    val switched: SharedFlow<String> get() = NoSwitch
+    /** Says on [switched] that the account of [source] became another one. */
+    fun switched(source: String) {}
 }
 
 /** The statusRevision of a sync repository that never says a status changed. */

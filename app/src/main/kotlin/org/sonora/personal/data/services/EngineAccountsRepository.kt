@@ -3,7 +3,9 @@ package org.sonora.personal.data.services
 import android.app.Activity
 import android.content.Intent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,6 +46,13 @@ internal class EngineAccountsRepository(private val c: Container) :
     private var remoteAsked = false
 
     override val services: StateFlow<Map<String, ServiceState>> get() = shown
+
+    private val switches = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    override val switched: SharedFlow<String> get() = switches
+
+    override fun switched(source: String) {
+        switches.tryEmit(source)
+    }
 
     /** A service has anything to show only while it is signed in. */
     override fun signedIn(source: String): Boolean = when {

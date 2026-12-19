@@ -202,8 +202,9 @@ class LibraryRepositoriesTest {
             assertEquals("Mine", made.title)
             assertTrue(heard.isEmpty())
 
+            // An added song reloads no open page, as addToPlaylist's job had no after; only a removal does.
             assertEquals(Outcome.Done(Unit), c.playlists.add(made, two))
-            assertEquals(listOf(made), heard)
+            assertTrue(heard.isEmpty())
             // The songs are the library's own, as it names them now.
             val next = c.library.retag(two, "Second", "", "", false)
             assertEquals(Outcome.Done(listOf(c.engine.library.read()[0], next).map { it.title }),
@@ -212,7 +213,7 @@ class LibraryRepositoriesTest {
             assertEquals(listOf("Second"), (c.playlists.tracks(made) as Outcome.Done).value.map { it.title })
 
             assertEquals(Outcome.Done(Unit), c.playlists.remove(made, two))
-            assertEquals(listOf(made, made), heard)
+            assertEquals(listOf(made), heard)
             assertTrue((c.playlists.tracks(made) as Outcome.Done).value.isEmpty())
 
             assertEquals(Outcome.Done(Unit), c.playlists.rename(made, "Yours"))

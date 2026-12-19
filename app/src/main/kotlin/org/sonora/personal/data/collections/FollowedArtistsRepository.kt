@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.sonora.personal.WebMusic
 import org.sonora.personal.data.Container
+import org.sonora.personal.data.Sources
 import org.sonora.personal.data.core.engine
 import org.sonora.personal.data.core.why
 
@@ -27,13 +28,16 @@ data class FollowedArtist(
 )
 
 /** The two follow lists as last read. A list is null until it was read once; a failed reading keeps the list
- *  it had and only sets its failed flag (subscribed, subscribedFailed, deezerFollowed, deezerFollowedFailed). */
+ *  it had and only sets its failed flag (subscribed, subscribedFailed, deezerFollowed, deezerFollowedFailed).
+ *  [deezerRound] goes up each time the Deezer account became another profile and its list was dropped, so a
+ *  page that asked already asks again. */
 @Immutable
 data class FollowedState(
     val youtube: List<FollowedArtist>? = null,
     val youtubeFailed: Boolean = false,
     val deezer: List<FollowedArtist>? = null,
     val deezerFailed: Boolean = false,
+    val deezerRound: Int = 0,
 )
 
 /** askSubscribed and askDeezerFollowed, main-2 §1.19: whom the YouTube Music and Deezer accounts follow. The lists
@@ -42,6 +46,18 @@ data class FollowedState(
 class FollowedArtistsRepository(private val c: Container) {
     private val current = MutableStateFlow(FollowedState())
     val state: StateFlow<FollowedState> = current.asStateFlow()
+
+    init {
+        // A Deezer profile switch: deezerFollowed = null; deezerFollowedAsked = false. The failed flag stays as
+        // it was, as the old field did, until the next answer sets it.
+        c.scopes.app.launch {
+            c.accounts.switched.collect { source ->
+                if (source == Sources.DEEZER) {
+                    current.update { it.copy(deezer = null, deezerRound = it.deezerRound + 1) }
+                }
+            }
+        }
+    }
 
     /** Reads the artists followed on YouTube Music. The reading goes on when the page that asked is left, as the
      *  old answer was taken in whatever page was shown; the job ends when the answer is in. */
@@ -60,6 +76,7 @@ class FollowedArtistsRepository(private val c: Container) {
 
     /** Reads the artists followed on Deezer, the same way. */
     fun askDeezer(): Job = c.scopes.app.launch {
+        val round = current.value.deezerRound
         val got = withContext(c.scopes.io) {
             try {
                 artistsOf(WebMusic.deezerFollowed(c.app))
@@ -68,7 +85,10 @@ class FollowedArtistsRepository(private val c: Container) {
                 null
             }
         }
-        current.update { it.copy(deezer = got ?: it.deezer, deezerFailed = got == null) }
+        // An answer about a profile the account has left since it was asked is dropped; the page asks again.
+        current.update {
+            if (it.deezerRound != round) it else it.copy(deezer = got ?: it.deezer, deezerFailed = got == null)
+        }
     }
 
     private fun artistsOf(array: JSONArray): List<FollowedArtist> {

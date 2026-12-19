@@ -81,7 +81,7 @@ internal class EnginePlaylistsRepository(private val c: Container) : PlaylistsRe
         change(null) { Playlists.create(c.app, source, name, first) }
 
     override suspend fun add(playlist: Playlist, track: Track): Outcome<Unit> =
-        change(playlist) { Playlists.add(c.app, playlist.card(), track) }
+        change(null) { Playlists.add(c.app, playlist.card(), track) }
 
     override suspend fun remove(playlist: Playlist, track: Track): Outcome<Unit> =
         change(playlist) { Playlists.remove(c.app, playlist.card(), track) }
@@ -93,8 +93,9 @@ internal class EnginePlaylistsRepository(private val c: Container) : PlaylistsRe
         change(null) { Playlists.delete(c.app, playlist.card()) }
 
     /** Makes a change to a playlist off the main thread and reads the playlists again, whether it took or not.
-     *  It runs to its end even when the screen that asked for it is gone. [songsOf] is the playlist whose songs
-     *  the change touches, told to whoever shows them once the change took. */
+     *  It runs to its end even when the screen that asked for it is gone. [songsOf] is the playlist a song is
+     *  removed from, told to whoever shows its songs once the change took; an added song reloads no open page,
+     *  as the old addToPlaylist's job had no after. */
     private suspend fun change(songsOf: Playlist?, job: () -> Unit): Outcome<Unit> = c.scopes.app.async {
         val failed: Exception? = withContext(c.scopes.io) {
             try {

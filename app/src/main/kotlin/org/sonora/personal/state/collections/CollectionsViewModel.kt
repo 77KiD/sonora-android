@@ -91,6 +91,8 @@ private data class ArtistsBase(
     val releaseIds: List<String>?,
     val follows: Boolean,
     val deezer: Boolean,
+    /** FollowedState.deezerRound: it changes when the Deezer account became another profile. */
+    val deezerRound: Int,
 )
 
 /** Every artist of the music shown: the ones its songs name and, where YouTube Music or Deezer is among the
@@ -105,6 +107,7 @@ class ArtistsViewModel(private val c: Container) : ViewModel() {
     private var askedDeezer = false
     private var follows = false
     private var deezer = false
+    private var deezerRound = 0
     /** The followed YouTube Music artists the row of new releases was last shown for, or null. */
     private var releaseIds: List<String>? = null
 
@@ -112,6 +115,11 @@ class ArtistsViewModel(private val c: Container) : ViewModel() {
         .onEach { shown ->
             follows = shown.follows
             deezer = shown.deezer
+            // A profile switch dropped the list of the old profile and asked again at once (showRows).
+            if (shown.deezerRound != deezerRound) {
+                deezerRound = shown.deezerRound
+                askedDeezer = false
+            }
             // The old page asked on every draw; the flags keep it to once per opening.
             if (shown.follows && !askedYouTube) {
                 askedYouTube = true
@@ -188,7 +196,7 @@ class ArtistsViewModel(private val c: Container) : ViewModel() {
         } else {
             null
         }
-        return ArtistsBase(library.loaded, entries, loading, releaseIds, follows, deezer)
+        return ArtistsBase(library.loaded, entries, loading, releaseIds, follows, deezer, lists.deezerRound)
     }
 }
 
@@ -209,8 +217,9 @@ class PlaylistsViewModel(private val c: Container) : ViewModel() {
         c.library.filter,
         c.library.shown,
         c.accounts.services,
-        // The stored status of the last YouTube sync changes as a sync ends, so it is read again then.
-        c.sync.busy,
+        // The stored status of the last YouTube sync changes after each part of a sync and as it ends, so it
+        // is read again then.
+        combine(c.sync.busy, c.sync.statusRevision) { busy, _ -> busy },
     ) { all, filter, library, services, _ ->
         // playlistObjects(): by the filter alone, whether or not the service is signed in.
         val cards = all.filter { filter == Sources.ALL || filter == it.source }
