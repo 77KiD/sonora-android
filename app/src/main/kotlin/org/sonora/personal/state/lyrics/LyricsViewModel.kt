@@ -32,8 +32,8 @@ sealed interface LyricsState {
     /** Nothing was asked for yet. */
     data object Idle : LyricsState
 
-    /** lyricMessage(int): one centred note (loading, none found, cannot load). */
-    data class Message(@param:StringRes val text: Int) : LyricsState
+    /** lyricMessage(int): one centred note (loading, none found, cannot load) for the song [key]. */
+    data class Message(val key: String, @param:StringRes val text: Int) : LyricsState
 
     /** showLyricLines(result) for the song [key]. [shown] counts the times lines were drawn, so that lines drawn
      *  again (after a setting changed) start afresh even when they are the same; [still] = the phone's
@@ -101,9 +101,9 @@ class LyricsViewModel(private val c: Container) : ViewModel() {
             show(key, held)
             return
         }
-        _state.value = LyricsState.Message(R.string.lyrics_loading)
+        _state.value = LyricsState.Message(key, R.string.lyrics_loading)
         if (track.source == "radio") {
-            _state.value = LyricsState.Message(R.string.lyrics_not_found)
+            _state.value = LyricsState.Message(key, R.string.lyrics_not_found)
             return
         }
         show(key, repository.load(track, where))
@@ -115,8 +115,8 @@ class LyricsViewModel(private val c: Container) : ViewModel() {
         val now = _state.value
         if (result != null && now is LyricsState.Shown && now.key == key && now.result === result) return
         _state.value = when {
-            result == null -> LyricsState.Message(R.string.lyrics_failed)
-            result.lines.isEmpty() -> LyricsState.Message(R.string.lyrics_not_found)
+            result == null -> LyricsState.Message(key, R.string.lyrics_failed)
+            result.lines.isEmpty() -> LyricsState.Message(key, R.string.lyrics_not_found)
             else -> {
                 val karaoke = result.synced && c.settings.get(Prefs.KaraokeLyrics)
                 val worded = if (karaoke) result.lines.count { it.words != null } else 0

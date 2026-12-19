@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -102,6 +103,11 @@ internal fun LyricsView(modifier: Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     LaunchedEffect(vm, locale) { vm.watch(locale) }
     val state by vm.state.collectAsStateWithLifecycle()
+    // The old player was built empty and asked for the lyrics of the song it showed at once (loadLyrics from
+    // updateWide), so what the lyrics held for another song never showed, not even for a frame, as when the player
+    // opens again after the song changed while it was closed. With no song what is there stays.
+    val playback = LocalContainer.current.playback.state.collectAsStateWithLifecycle()
+    val song by remember(playback) { derivedStateOf { playback.value.track?.key() } }
     val leaving = remember { Leaving() }
     val shown = rememberUpdatedState(state)
     DisposableEffect(vm) {
@@ -109,7 +115,8 @@ internal fun LyricsView(modifier: Modifier) {
         // kept for the lyrics view shown next.
         onDispose {
             val keep = leaving.keep
-            if (shown.value is LyricsState.Shown && keep != null) keep() else vm.leave("", 0f)
+            val now = shown.value
+            if (now is LyricsState.Shown && (song == null || song == now.key) && keep != null) keep() else vm.leave("", 0f)
         }
     }
     BoxWithConstraints(modifier.clipToBounds()) {
@@ -120,8 +127,8 @@ internal fun LyricsView(modifier: Modifier) {
         val below = height / 2
         when (val now = state) {
             LyricsState.Idle -> Unit
-            is LyricsState.Message -> Note(now, above)
-            is LyricsState.Shown -> key(now) { Lines(now, vm, height, above, below, leaving) }
+            is LyricsState.Message -> if (song == null || song == now.key) Note(now, above)
+            is LyricsState.Shown -> if (song == null || song == now.key) key(now) { Lines(now, vm, height, above, below, leaving) }
         }
     }
 }
