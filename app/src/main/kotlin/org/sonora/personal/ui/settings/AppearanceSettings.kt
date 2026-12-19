@@ -6,10 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import org.sonora.personal.R
+import org.sonora.personal.data.PlayerMode
 import org.sonora.personal.data.Prefs
 import org.sonora.personal.state.Slot
 import org.sonora.personal.state.settings.SettingsViewModel
-import org.sonora.personal.state.settings.WIDE_MODES
 import org.sonora.personal.ui.LocalActions
 import org.sonora.personal.ui.app.FeatureSlot
 import org.sonora.personal.ui.collect
@@ -76,11 +76,11 @@ fun LazyListScope.appearanceSettings(vm: SettingsViewModel) {
     }
     item(key = "a:default-view") {
         val mode by Prefs.WideMode.collect()
-        // wideMode() reads anything it does not know as "queue".
-        val at = WIDE_MODES.indexOf(mode).let { if (it < 0) WIDE_MODES.indexOf("queue") else it }
+        // wideMode() reads anything it does not know as "queue"; the parts stand in WIDE_MODES order.
+        val at = PlayerMode.of(mode).ordinal
         SettingRow(stringResource(R.string.default_view)) {
             Segmented(listOf(R.string.cover_view, R.string.lyrics, R.string.queue), at) { pick ->
-                vm.set(Prefs.WideMode, WIDE_MODES[pick])
+                vm.set(Prefs.WideMode, PlayerMode.entries[pick].stored)
             }
         }
     }

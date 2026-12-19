@@ -38,9 +38,6 @@ val SCRIPT_NAMES: List<Int> = listOf(
     R.string.script_greek, R.string.script_arabic, R.string.script_other,
 )
 
-/** WIDE_MODES: the full screen player's views, in the order of the Default view choice. */
-val WIDE_MODES: List<String> = listOf("cover", "lyrics", "queue")
-
 /** settingsTab: the tab shown. It lives with the activity, as the old field did, so the page opens again on the
  *  tab it was left on; it is not stored. */
 class SettingsTabViewModel : ViewModel() {
@@ -57,8 +54,8 @@ class SettingsTabViewModel : ViewModel() {
 data class GeneralFacts(
     /** The songs of the library whose source is "local". */
     val localSongs: Int = 0,
-    /** scrobbleName of each linked scrobbling service, in Scrobbler.SERVICES order. */
-    val scrobblers: List<String> = emptyList(),
+    /** scrobbleName of each linked scrobbling service, in Scrobbler.SERVICES order; null until first read. */
+    val scrobblers: List<String>? = null,
     /** languageName(language()). */
     val language: String = "",
     /** The installed versionName, "" when unknown. */

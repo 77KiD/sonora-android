@@ -83,8 +83,14 @@ fun LazyListScope.generalSettings(vm: SettingsViewModel, facts: GeneralFacts) {
     }
     item(key = "g:scrobbling") {
         val navigator = LocalNavigator.current
-        val value = if (facts.scrobblers.isEmpty()) stringResource(R.string.scrobble_not_connected)
-        else facts.scrobblers.joinToString(" · ")
+        // The old row was read before it was drawn; until the first reading is in it says nothing, rather than
+        // "Not connected" for a service that is linked.
+        val linked = facts.scrobblers
+        val value = when {
+            linked == null -> ""
+            linked.isEmpty() -> stringResource(R.string.scrobble_not_connected)
+            else -> linked.joinToString(" · ")
+        }
         SettingRow(stringResource(R.string.scrobbling), onClick = { navigator.open(Destination.Scrobbling) }) {
             ValueChevron(value)
         }

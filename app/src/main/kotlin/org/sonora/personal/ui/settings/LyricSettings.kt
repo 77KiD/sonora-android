@@ -3,6 +3,7 @@ package org.sonora.personal.ui.settings
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,10 +77,16 @@ fun LazyListScope.lyricSettings(vm: SettingsViewModel) {
         val settings = LocalContainer.current.settings
         val stored by Prefs.TraditionalLyrics.collect()
         val locale = LocalConfiguration.current.locales[0]
+        // A write that stores what the flow already holds (false over a key never written, for a listener who
+        // reads Traditional) emits nothing, so every write of this switch also reads traditionalLyrics() again.
+        var writes by remember { mutableIntStateOf(0) }
         // Nothing stored, the window's language decides (traditionalLyrics()); once flipped, the stored value.
-        val on = remember(stored, locale) { settings.traditionalLyrics(locale) }
+        val on = remember(stored, locale, writes) { settings.traditionalLyrics(locale) }
         SettingRow(stringResource(R.string.traditional_lyrics)) {
-            ToggleSwitch(on) { vm.set(Prefs.TraditionalLyrics, it) }
+            ToggleSwitch(on) {
+                vm.set(Prefs.TraditionalLyrics, it)
+                writes++
+            }
         }
     }
     item(key = "l:source-group") { SettingGroup(R.string.source_label) }
