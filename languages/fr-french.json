@@ -302,6 +302,7 @@
   "avatar_remove": "Retirer l'image",
   "avatar_failed": "Impossible d'utiliser cette image.",
   "artist_followed": "Abonné",
+  "new_releases": "Nouveautés",
   "artist_library_songs": "Titres de votre bibliothèque",
   "language_delete": "Supprimer une langue téléchargée…",
   "language_delete_ask": "Supprimer %1$s ? Vous pourrez la télécharger à nouveau plus tard.",

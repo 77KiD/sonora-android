@@ -881,6 +881,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         for(var only:followed.entrySet())entries.add(new Object[]{only.getKey(),null,only.getValue()});
         entries.sort((a,b)->String.CASE_INSENSITIVE_ORDER.compare((String)a[0],(String)b[0]));
         if(entries.isEmpty()){if((follows&&subscribed==null&&!subscribedFailed)||(deezer&&deezerFollowed==null&&!deezerFollowedFailed))pageNote(R.string.loading);else empty(R.string.artists_empty);return;}
+        if(follows&&subscribed!=null)newReleases();
         grid(entries.size(),i->{
             Object[] entry=entries.get(i);String name=(String)entry[0];List<Track> tracks=(List<Track>)entry[1];JSONObject follow=(JSONObject)entry[2];
             String address=follow==null?"":follow.optString("artwork"),count=tracks==null?"":getString(R.string.song_count,tracks.size());
@@ -892,6 +893,91 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
             // Only an artist with songs kept can be pinned, since a pin opens on those songs.
             if(tracks!=null){JSONObject pin=pinFor("artist",name,name,null);c.setOnLongClickListener(v->{if(follow!=null)artistMenu(v,pin,songs);else pinMenu(v,pin);return true;});}
             return c;},columns(3,115));
+    }
+    // ---- New releases of the artists followed on YouTube Music, as the desktop lists them ---------------
+    /** How far back the releases go, how long a reading is kept before it is read again, and how many are shown. */
+    private static final int RELEASE_MONTHS=6,RELEASES_SHOWN=20;private static final long RELEASES_KEPT=12*60*60*1000L;
+    /** The releases shown, newest first, and for which followed artists; whether a reading is under way; and when a
+     *  reading last left artists unread, after which it is not tried again for ten minutes. */
+    private JSONArray releases;private String releasesWho="";private boolean releasesReading;private long releasesMissed;
+    /** The artists of the set shown, for a reading of them once one of another set ends. */
+    private List<String> releasesIds;
+    /** The newest releases of the artists followed, as a row above them. The reading is kept for half a day; past
+     *  that, or for another set of artists, it is read again, eight artists at a time, and the row fills as it goes. */
+    private void newReleases(){
+        List<String> ids=new ArrayList<>();
+        for(int i=0;i<subscribed.length();i++){JSONObject o=subscribed.optJSONObject(i);if(o!=null&&o.optString("id").startsWith("UC"))ids.add(o.optString("id"));}
+        if(ids.isEmpty())return;
+        // The same artists in another order are the same set.
+        List<String> ordered=new ArrayList<>(ids);Collections.sort(ordered);
+        SharedPreferences kept=getSharedPreferences("youtube_releases",0);String who=Integer.toHexString(String.join(",",ordered).hashCode());
+        // Other artists followed, or another account: what was shown is of them no more.
+        if(!who.equals(releasesWho)){
+            releasesWho=who;releasesIds=ids;releases=null;releasesMissed=0;
+            if(who.equals(kept.getString("artists","")))try{releases=new JSONArray(kept.getString("releases","[]"));}catch(JSONException ignored){}
+        }
+        boolean stale=!who.equals(kept.getString("artists",""))||System.currentTimeMillis()-kept.getLong("read_at",0)>RELEASES_KEPT;
+        if(stale&&!releasesReading&&(releasesMissed==0||SystemClock.elapsedRealtime()-releasesMissed>10*60*1000L))readReleases(ids,who);
+        LinearLayout holder=vertical();rows.addView(holder);releaseHolder=holder;fillReleases();
+    }
+    private LinearLayout releaseHolder;
+    private void fillReleases(){
+        LinearLayout holder=releaseHolder,outer=rows;if(holder==null)return;
+        holder.removeAllViews();
+        int shown=releases==null?0:Math.min(RELEASES_SHOWN,releases.length());
+        if(shown==0&&!releasesReading)return;
+        rows=holder;
+        try{
+            sectionTitle(getString(R.string.new_releases),null);
+            if(shown==0){pageNote(R.string.loading);return;}
+            LinearLayout strip=strip();
+            for(int i=0;i<shown;i++){
+                JSONObject release=releases.optJSONObject(i);if(release==null)continue;
+                ImageView art=placeholder("queue");String address=release.optString("artwork");if(!address.isEmpty())Artwork.url(this,art,address,io);
+                String day=release.optString("day"),sub=release.optString("artist")+(day.isEmpty()?"":" · "+day);
+                strip.addView(card(art,release.optString("title"),sub,false,()->loadPlaylist(release)),cardParams(dp(140)));
+            }
+        }finally{rows=outer;}
+    }
+    /** Reads the releases again. What is shown stays until the reading ends, and an artist it could not read keeps
+     *  the releases read of them before; with nothing shown yet, the row fills as the reading goes. A reading that
+     *  left some unread is kept for half an hour only, and one that read nobody is not kept at all. */
+    private void readReleases(List<String> ids,String who){
+        releasesReading=true;JSONArray before=releases;boolean filling=before==null||before.length()==0;
+        java.util.Calendar from=java.util.Calendar.getInstance();from.add(java.util.Calendar.MONTH,-RELEASE_MONTHS);
+        String since=String.format(Locale.ROOT,"%04d-%02d-%02d",from.get(java.util.Calendar.YEAR),from.get(java.util.Calendar.MONTH)+1,from.get(java.util.Calendar.DAY_OF_MONTH));
+        io.execute(()->{
+            List<JSONObject> found=new ArrayList<>();Set<String> placed=new HashSet<>(),unread=new HashSet<>();
+            for(int at=0;at<ids.size();at+=8){
+                List<String> batch=ids.subList(at,Math.min(ids.size(),at+8));
+                try{
+                    JSONObject answer=youtube.releases(new JSONArray(batch),since);
+                    JSONArray missed=answer.optJSONArray("failed");if(missed!=null)for(int i=0;i<missed.length();i++)unread.add(missed.optString(i));
+                    JSONArray got=answer.optJSONArray("releases");
+                    // Only a release whose day is known is listed, as on the desktop: a year alone cannot be placed. A
+                    // release by two artists followed is in both their lists, and shown once.
+                    if(got!=null)for(int i=0;i<got.length();i++){JSONObject r=got.optJSONObject(i);if(r!=null&&!r.optString("day").isEmpty()&&placed.add(r.optString("id")))found.add(r);}
+                }catch(Exception e){unread.addAll(batch);android.util.Log.w("Sonora","youtube releases "+why(e));}
+                boolean last=at+8>=ids.size();
+                if(!last&&!filling)continue;
+                List<JSONObject> sorted=new ArrayList<>(found);
+                if(last&&before!=null)for(int i=0;i<before.length();i++){JSONObject r=before.optJSONObject(i);if(r!=null&&unread.contains(r.optString("artistId"))&&placed.add(r.optString("id")))sorted.add(r);}
+                sorted.sort((a,b)->b.optString("day").compareTo(a.optString("day")));
+                JSONArray now=new JSONArray(sorted);boolean nobody=unread.size()>=ids.size(),some=!unread.isEmpty();
+                main.post(()->{
+                    if(!alive)return;if(last)releasesReading=false;
+                    // The artists followed changed while it read: what it found is of the others, which are read now.
+                    if(!who.equals(releasesWho)){if(last&&releasesIds!=null)readReleases(releasesIds,releasesWho);return;}
+                    if(last&&some)releasesMissed=SystemClock.elapsedRealtime();
+                    if(last&&nobody&&!filling)return;
+                    releases=now;
+                    if(last&&!nobody)getSharedPreferences("youtube_releases",0).edit().putString("artists",who).putString("releases",now.toString())
+                        .putLong("read_at",System.currentTimeMillis()-(some?RELEASES_KEPT-30*60*1000L:0)).apply();
+                    if(page.equals("artists")&&releaseHolder!=null&&releaseHolder.getParent()==rows)fillReleases();
+                });
+            }
+            android.util.Log.i("Sonora","new releases: "+found.size()+" from "+ids.size()+" artists, "+unread.size()+" unread");
+        });
     }
     /** For an artist who is both followed and in the library: the pin, and the way to the songs kept of them, since a tap opens their own page. */
     private void artistMenu(View anchor,JSONObject pin,Runnable songs){

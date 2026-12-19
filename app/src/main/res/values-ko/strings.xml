@@ -299,6 +299,7 @@
     <string name="avatar_remove">사진 제거</string>
     <string name="avatar_failed">이 사진은 사용할 수 없습니다.</string>
     <string name="artist_followed">구독 중</string>
+    <string name="new_releases">새 발매</string>
     <string name="artist_library_songs">라이브러리의 노래</string>
     <string name="language_delete">다운로드한 언어 삭제…</string>
     <string name="language_delete_ask">%1$s 언어를 삭제할까요? 나중에 다시 다운로드할 수 있습니다.</string>

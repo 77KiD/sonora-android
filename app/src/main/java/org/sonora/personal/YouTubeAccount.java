@@ -97,6 +97,8 @@ final class YouTubeAccount {
     private JSONObject asked(String command,JSONObject data)throws Exception{if(ready)data.put("session",session);return NativeBridge.INSTANCE.call(command,data);}
     /** An artist's page: best known songs and albums. */
     JSONObject artist(String id)throws Exception{return asked("yt_artist",new JSONObject().put("id",id));}
+    /** The releases of these artists that came out on `since` (YYYY-MM-DD) or later, newest first for each. */
+    JSONObject releases(JSONArray ids,String since)throws Exception{return asked("yt_releases",new JSONObject().put("ids",ids).put("since",since));}
     /** The moods and genres YouTube Music lists, and the shelves of playlists under one of them. */
     JSONObject genres()throws Exception{return asked("yt_genres",new JSONObject());}
     JSONObject genre(String id,String params)throws Exception{return asked("yt_genre",new JSONObject().put("id",id).put("params",params));}

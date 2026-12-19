@@ -299,6 +299,7 @@
     <string name="avatar_remove">移除頭像</string>
     <string name="avatar_failed">無法使用這張圖片。</string>
     <string name="artist_followed">已訂閱</string>
+    <string name="new_releases">新作</string>
     <string name="artist_library_songs">音樂資料庫中的歌曲</string>
     <string name="language_delete">刪除已下載的語言…</string>
     <string name="language_delete_ask">要刪除 %1$s 嗎？之後可以再下載。</string>
