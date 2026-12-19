@@ -88,11 +88,13 @@ internal class EngineRadioRepository(private val c: Container) : RadioRepository
         shown.value = merged(own.value, server.value)
     }
 
-    /** The listener's stations, then the server's that are not among them, compared by address. */
+    /** The listener's stations, then the server's that are not among them, compared by address. A server station
+     *  is compared with every one already taken, the server's own included, so an address the server lists twice
+     *  is shown once, as radioPage did. */
     private fun merged(mine: List<Track>, listed: List<Track>): List<Track> {
         if (listed.isEmpty()) return mine
         val all = ArrayList(mine)
-        for (station in listed) if (mine.none { it.id == station.id }) all.add(station)
+        for (station in listed) if (all.none { it.id == station.id }) all.add(station)
         return all
     }
 }
