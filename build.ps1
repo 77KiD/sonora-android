@@ -33,8 +33,12 @@ if (-not $SkipNative) {
         Copy-Item -LiteralPath "native/target/$target/release/libsonora_android.so" -Destination (Join-Path $destination 'libsonora_android.so')
         # Soloist on the phone (Soloist.java) needs glibc and two small libraries of its own beside the app's library.
         if ($architecture -eq 'arm64-v8a') {
-            $python = (Get-Command python -ErrorAction SilentlyContinue)
-            if (-not $python) { $python = (Get-Command py -ErrorAction SilentlyContinue) }
+            # Windows answers `python` with a stub that only opens the Store when no Python is installed under that name,
+            # and it is found before a real one: it is passed over, and the launcher `py` is asked next.
+            $pythons = @(Get-Command python -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\WindowsApps\*' }) + @(Get-Command py -ErrorAction SilentlyContinue)
+            # Ubuntu's packages are packed with zstd: of several Pythons, one that can read it is the one to use.
+            $python = $pythons | Where-Object { & $_.Source -c 'import sys, importlib.util as u; sys.exit(0 if sys.version_info >= (3, 14) or u.find_spec(sys.argv[1]) else 1)' zstandard 2>$null; $LASTEXITCODE -eq 0 } | Select-Object -First 1
+            if (-not $python) { $python = $pythons | Select-Object -First 1 }
             if ($python) { & $python.Source scripts/soloist-runtime.py --ndk $ndk.FullName --out $destination; if ($LASTEXITCODE -ne 0) { throw 'Soloist runtime build failed' } }
             else { Write-Warning 'Python not found: this build cannot run Soloist on the phone.' }
         }

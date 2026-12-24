@@ -88,12 +88,20 @@ final class Soloist {
     static long age(){return android.os.SystemClock.elapsedRealtime()-startedAt;}
     /** What Soloist's control API says of its sign-in, which is surer than the wording of its log. */
     static void signedIn(boolean in){
+        if(in)keepSignIn(true);
         State next=in?State.RUNNING:State.WAITING_LOGIN;
         synchronized(LOCK){if(process==null||!process.isAlive()||state==next||state==State.STOPPED)return;state=next;}
         note(in?"api: Soloist is signed in":"api: Soloist is not signed in");
         changed();
     }
     static State state(){return state;}
+    /** Whether this phone's Soloist was signed in when it last said. It keeps its sign-in, so it is again once it is
+     *  started: Spotify songs already on the phone can then be played with no sign-in of Sonora's own. */
+    static boolean keptSignIn(Context c){return archive(c).getBoolean("signed_in",false);}
+    private static void keepSignIn(boolean in){
+        Context c=context;if(c==null||keptSignIn(c)==in)return;
+        archive(c).edit().putBoolean("signed_in",in).apply();changed();
+    }
     static int exitCode(){return exitCode;}
     static boolean expired(){return exitCode==EXPIRED;}
     static boolean keyRefused(){return keyRefused;}
@@ -391,6 +399,8 @@ final class Soloist {
                 // Soloist's own wording, as its 2.0 build logs it.
                 if(line.contains("waiting for login")||line.contains("pairing mode")||line.endsWith("logged out"))next=State.WAITING_LOGIN;
                 else if(line.contains("logged in as ")||line.contains("Session restored from store"))next=State.RUNNING;
+                // Only what says so for sure ends the sign-in kept: Soloist waits for a moment each time it starts.
+                if(next==State.RUNNING)keepSignIn(true);else if(line.endsWith("logged out")||line.contains("No session to restore")||line.contains("login failed"))keepSignIn(false);
                 if(line.contains("login failed")){keyRefused=true;changed();}
                 // Spotify apps sign Soloist in through this endpoint, once they have found it on the network.
                 Matcher api=API.matcher(line);
