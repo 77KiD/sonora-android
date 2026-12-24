@@ -61,7 +61,8 @@ private const val RowType = "song table row"
 fun playingKey(): String? {
     val playback = LocalContainer.current.playback
     val keys = remember(playback) { playback.state.map { it.track?.key() }.distinctUntilChanged() }
-    val key by keys.collectAsStateWithLifecycle(playback.state.value.track?.key())
+    val first = remember(playback) { playback.state.value.track?.key() }
+    val key by keys.collectAsStateWithLifecycle(first)
     return key
 }
 
