@@ -1,0 +1,30 @@
+{
+ "key": "detail",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/detail/DetailFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/detail/DetailPage.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/detail/DetailViewModel.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "b75d5f116c692eee3b1d3c993ea89b22f8d27497",
+ "spec_differences": [
+  "Architecture 5.10's refresh table says a pull reloads 'a playlist's or album's songs'. The Java (refreshPage: `if(shownList!=null)`) reloads only playlists, because shownList is null for an album. I built the Java: a pull on an album page, or on any page that is not a playlist, reads nothing.",
+  "The card says the page follows LibraryRepository.edits and reloads whenever PlaylistsRepository.edited emits the shown playlist. The Java patched `results` and reloaded only on the page on screen (`page.equals(\"detail\")`, `shownList==open`). A detail page under another one kept its old songs. I built the Java: edits and reloads act only while the page is on screen (DisposableEffect -> vm.shown(true/false)). Loading answers still reach a page below the current one, but they do not write to the status line.",
+  "Old answers for a page that is no longer current are kept by that page's own ViewModel instead of being thrown away (the Java dropped them with its request token). A page you go back to can therefore show songs that arrived while it was under another page. The Java showed its old (empty) list.",
+  "A reload in place resets the page to its opened state (no songs; status line R.string.loading for a remote playlist, cleared for a local one) and scrolls to the top, as openDetail did with detailReplace."
+ ],
+ "contract_problems": [
+  "PlaylistsRepository.edited does not say which change happened. The data layer emits it for add() as well as remove(). In the Java only 'Remove from this playlist' reloaded the page; 'Add to playlist' did not. Here, adding a song from the menu to the playlist on screen also reloads that playlist in place.",
+  "DetailUiState is not a contract type. I added fields the brief does not list (metaSource, table, order, reloads). They exist because the source label is a resource that the page resolves (R7), and because the sorted and filtered table is built in the ViewModel (R14).",
+  "LibraryRepository.sortOf reads the stored order synchronously, and sorted() is a suspend function. As a result, the page's state is null (nothing is drawn) until the first sort when the stored detail order is not the default."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or in a test. Only the compile command passed: no errors, and no warnings in the detail files.",
+  "When a reload finds the playlist's service signed out, a Channel tells the page to open Destination.Accounts. I did not check whether NavViewModel sets accountsReturn to the page under the detail page in this case, as the Java's accounts() did; that is app-shell's rule.",
+  "The scroll to the top after a change of sort order follows Prefs.DetailSort while the page is composed (drop(1)). If another detail page changes the order, the page under it keeps its scroll position when you go back to it, as the Java restored the saved Y. I did not verify this against the saved state that PageHost restores.",
+  "The album strip cards have no long-press action. The Java card() in albumStrip had none, so none was added.",
+  "In the album strip, CoverCard's picture frame uses its own 8dp corner and muted background. I did not compare it pixel by pixel with the old placeholder(\"queue\") card."
+ ]
+}

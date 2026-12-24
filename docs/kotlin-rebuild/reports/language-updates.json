@@ -1,0 +1,34 @@
+{
+ "key": "language-updates",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/language/LanguageFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/language/LanguageDialogs.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/language/UpdateDialogs.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/language/LanguageViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/language/UpdateViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/language/LanguagesRepository.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/language/UpdatesRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "721ad451ebd079fe19d6aaef82b155c640ac0134",
+ "spec_differences": [
+  "installLanguage and removeLanguage read the configuration of the window, as the Java does (Languages.wanted(this, getResources().getConfiguration())). The spec does not say which configuration. Built: LanguagesRepository.onScreen() uses c.platform.withActivity { it.resources.configuration } and falls back to the application's configuration when no window is attached.",
+  "The Java writes updates/checked on the main thread and drops the whole answer when !alive. Built: checked is written after the IO call returns, inside the ViewModel's coroutine. A cancelled coroutine (the activity finished for good) therefore writes nothing.",
+  "Old dialogs belonged to one activity instance and disappeared when it was recreated. Here the dialog state (language picker steps, update offer, download progress) lives in ViewModels in the activity's store and in the repository. A dialog that is open, or a result that arrives during a recreation, shows again in the new window instead of being lost.",
+  "Whenever the activity was alive, the Java download dialog could be shown or dismissed. Here the download runs on scopes.app and its dialog follows UpdatesRepository.download, so it shows in whichever window exists. As before, the download goes on and installs if the window goes away. The failure toast is dropped by Messages when no window collects."
+ ],
+ "contract_problems": [
+  "Overlay.LanguagePicker and Overlay.UpdateCheck lead to dialogs that come after an async step (the published pack list, the update check result). An overlay entry cannot easily outlive that step without catching the back key while it draws nothing. Solved inside the package: both overlays are pure actions. They call LanguageViewModel.open() or UpdateViewModel.check(true) on ViewModels obtained with appViewModel under fixed keys ('language-updates:language', 'language-updates:update'), then dismiss. LanguageFeature.Background() reaches the same instances and draws every dialog. This uses appViewModel, which section 5.9 limits to state the old file kept in activity fields; languagesAsked and updateAsking were such fields.",
+  "Feature.Background() has no signal for 'activity created', and it is recomposed after a pack change under key(strings.revision). Built: the automatic check is guarded by System.identityHashCode(LocalContext.current), so it runs once per activity instance.",
+  "Section 10.3 item 3 asks for a grep for getSharedPreferences. UpdatesRepository uses c.app.getSharedPreferences(\"updates\", 0). It is under data/ and section 7 makes this package the owner of that file, so R1 allows it."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or in a test. Only the compile command passed, with no errors and no warnings in these files.",
+  "The look of the download bar is an approximation of the platform's progressBarStyleHorizontal: a Material3 LinearProgressIndicator 4dp high, centred in a 16dp box, colour PRIMARY, no gap and no stop indicator. The track is MUTED at 30% alpha; the old track colour was the theme default (colorControlNormal at disabledAlpha), not given by the spec.",
+  "When the Cancel key is pressed just after the last read, Updates.download can still return normally. The APK is then handed to the installer, as in the Java. I did not change this.",
+  "Clearing the status line after the pack list arrives (notice(null)) also clears a notice another page may have set meanwhile. The Java did the same with notice(\"\").",
+  "MainActivityTest's 'Home is not built yet' assertion does not concern this package and was not touched."
+ ]
+}

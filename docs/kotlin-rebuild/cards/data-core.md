@@ -1,7 +1,7 @@
 # Work package `data-core`: Data layer core: settings, texts, theme, pictures, messages, avatar, pins, platform bridge
 
 Kind: foundation.
-Working copy: `/home/user/kt-work/f-data` (branch `kt/f-data`).
+Working copy: `/home/user/kt-work/f-ui` (branch `kt/f-ui`).
 
 Built before you and present in the working copy: contracts.
 

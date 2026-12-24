@@ -1,0 +1,16 @@
+{
+ "group": "scrobble",
+ "classes_read_in_full": [
+  "Http",
+  "LyricCache",
+  "NativeBridge",
+  "ScrobbleLoginActivity",
+  "Scrobbler",
+  "SyncDiagnostics",
+  "Tuning",
+  "UpdateReceiver",
+  "Updates"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": []
+}

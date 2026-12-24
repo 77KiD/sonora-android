@@ -1,0 +1,32 @@
+{
+ "key": "downloads-radio",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/downloads/DownloadsFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/downloads/DownloadsPage.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/downloads/RadioPage.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/downloads/DownloadsViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/downloads/RadioViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/downloads/RadioRepository.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/downloads/KeptSongs.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "6b2aa628d4ec92181dc594ba69d68aa54eed0402",
+ "spec_differences": [
+  "Downloads header placeholder: main-2 §1.13 says the placeholder cover is up_music. The Java (0.15, line 1485) passes the glyph \"download\", and so does the card. Built: placeholder = \"download\".",
+  "Pull on the radio page: architecture 5.10 lists Radio as onRefresh = the server's stations. The Java refreshPage only sets radioAsked=false and redraws. Its spinner watcher never waits for the stations. Built: onRefresh calls vm.again(), which starts the request on the app scope and returns at once, so the spinner turns for its 700 ms minimum, as in the Java.",
+  "Remove all: the Java removes the list it read when the dialog opened (MainActivity-0.15.java 1504-1507). The contract has only DownloadsRepository.clear(), which removes whatever is kept at confirm time. Built: the Java behaviour, through the helper Container.removeKept(tracks) in data/downloads/KeptSongs.kt. It calls DownloadsRepository.remove for each counted song on IO, inside scopes.app.async, so the work continues if the page is gone. The list is the page's last DownloadsState.tracks when the pill was pressed, not a fresh Offline.list read.",
+  "Server stations: the Java asked whenever the radio page was drawn while radioAsked was false and the server was ready. Built: RadioViewModel (one per opening) asks on its first stations emission and on every later emission while not yet asked, which stands in for 'redrawn'. The answer is stored in the process-wide RadioRepository even after the page is left (the old activity field), and only when it is not empty. A failure is logged as \"radio stations \" + why(e)."
+ ],
+ "contract_problems": [
+  "DownloadsRepository has only clear(), not clear(tracks). integration-todo.md asks for clear(tracks) with the list counted when the dialog opened. Solved inside my own files with data/downloads/KeptSongs.kt (Container.removeKept), which calls DownloadsRepository.remove per song. Once clear(tracks) exists, DownloadsViewModel.clear can call it instead.",
+  "There is no shared way to keep a Compose form out of autofill. Compose 1.8.2 has no ContentType that opts out, and BasicTextField is autofillable through its onAutofillText action. Built: inside the Add a station dialog's content, LocalView (the dialog window's own compose view) gets IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS while the dialog is shown."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Not checked on a device: whether setting importantForAutofill on the dialog's compose view actually stops a password manager from offering to save the station. Compose's AndroidAutofillManager sends virtual-view events itself, and I could not confirm that the platform honours the host view's flag for them.",
+  "MediaServer.ready and Radio.own (preferences reads) run on the main thread, as in the Java: Radio.own on first access to the repository, MediaServer.ready on each stations emission while the page has not asked yet.",
+  "RemoveStation uses a small RemoveStationViewModel in the overlay's owner. The radio page updates through RadioRepository.stations. I did not check the song menu's flow end to end; it shows Overlay.RemoveStation(track), as I read in SongMenuViewModel.",
+  "Only :app:compilePreviewKotlin was run, with the BUILDER command; it printed no error and no warning for these files. No unit tests were written, and nothing was run on a phone or emulator."
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "key": "language-updates",
+ "members_checked": 13,
+ "members_not_checked": [],
+ "repaired": [
+  "installUpdate (MainActivity-0.15.java 2160-2183; main-3 §1.18, EASY TO MISS 19): the Java's progress reports did nothing once the dialog had been dismissed (`!shown.isShowing()`). In UpdatesRepository the report (download thread) tested `current === cancelled` and then wrote `downloading`, while Cancel (main thread) cleared both. A report that passed its test just before Cancel could write progress after Cancel, so the dialog came back. Back and outside touches cannot close that dialog, and the end of the download no longer cleared it because `current` had changed. The report, cancel() and a new private finished() now test and write `current` and `downloading` under one lock, and `current` is cleared when the download ends. File: data/language/UpdatesRepository.kt."
+ ],
+ "left_open": [
+  "Dialogs now survive a recreation. The picker steps, the update offer and the download dialog are kept in ViewModels in the activity's store or in the repository, so they show again in the new window. The Java lost them with the old activity. A pack install or pack list that finishes during a recreation is applied or shown in the new window, where the Java dropped it (isDestroyed). This is allowed by architecture F3/R4 and the builder reported it, so I did not change it.",
+  "The download bar is approximated with a Material3 LinearProgressIndicator: 4dp line in a 16dp box, track MUTED at 30% alpha. The indeterminate animation differs from the platform's progressBarStyleHorizontal. The spec gives no track colour or animation, so I left it as built.",
+  "If Cancel is pressed after the last read, Updates.download can still return normally and the APK goes to the installer. The Java does the same, so I kept it.",
+  "notice(null) after the pack list arrives clears any notice another page set meanwhile. The Java's notice(\"\") does the same, so I kept it."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "0db83c4"
+}

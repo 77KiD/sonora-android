@@ -1,0 +1,19 @@
+{
+ "key": "settings-playback",
+ "members_checked": 13,
+ "members_not_checked": [],
+ "repaired": [
+  "The 0.15 Java ran showRows() after a quality pick (line 3305), a format pick (3297), a cache size pick (1518), a sleep pick (3354, 200 ms later) and when the equalizer closed (3347). Each redraw read YouTubeAudio.cached and MediaServer.ready again and worked out the sleep minutes again. The Kotlin read the cache size and the servers only when the tab entered the composition, so after those choices a cache that had grown kept its old size. PlaybackSettingsViewModel now calls shown() from sleep, setQuality, setFormat, setCacheLimit and closeEqualizer. shown() reads the cache size and the signed-in servers again and adds one to a new PlaybackSettingsState.redraws counter. The sleep row in PlaybackSettings.kt now keys its minutes calculation on that counter, so it is worked out again at each redraw."
+ ],
+ "left_open": [
+  "The cache size row starts empty until the first YouTubeAudio.cached read on IO finishes. The Java read it on the main thread while drawing. This was left as built because of R4 (a disk listing belongs on IO), and the builder disclosed it.",
+  "The equalizer dialog is drawn in the app palette with AppDialog, ToggleSwitch, a custom preset button and a Canvas slider. The Java (lines 3312-3347) used platform Switch, Button and SeekBar widgets in the dialog theme's colours. The behaviour matches: 48 steps, user moves only, one Tuning.set per step or preset, decibels shown as '%+.1f dB', the 34dp, 62dp and 40dp sizes, the note at 12sp and alpha 0.7. The look is close but not exact. This was not restyled, because no compose equivalent of the platform widgets exists in the components.",
+  "Open choosers (rememberSaveable) and the equalizer (ViewModel state) stay open when the activity is recreated, for example after a dark mode change. The Java lost its AlertDialogs then (main-4 §2.4). This was left alone because it does no harm and other packages keep dialogs the same way.",
+  "Tuning.set still runs synchronously on the main thread for every slider step. The Java did the same, and spec main-4 §3 says it runs on main.",
+  "The sleep row does not count down by itself while it is on screen. The same is true of the Java."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "b72102c"
+}

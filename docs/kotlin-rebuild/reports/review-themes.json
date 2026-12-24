@@ -1,0 +1,27 @@
+{
+ "key": "themes",
+ "members_checked": 16,
+ "members_not_checked": [
+  "rebuild() (section 1.9.6) was only read: under N15 nothing rebuilds it, and the shell owns the window repaint"
+ ],
+ "repaired": [
+  "exploreThemes (MainActivity-0.15.java 3149, main-4 §1.10): the Java dialog used Theme_DeviceDefault_Light_NoActionBar on a light theme and Theme_DeviceDefault_NoActionBar otherwise. The Kotlin WebView was made in the Compose dialog's context, which inherits the always-dark AppTheme (Theme.Material), so the site's prefers-color-scheme could not follow a light theme. ThemeBrowser.kt now creates the WebView in a ContextThemeWrapper that picks between those two platform themes using palette.light.",
+  "exploreThemes / themeBrowser lifecycle (Java 3147-3171; main-4 §2.4): the old Dialog was owned by the activity window. A dark-mode or language change recreated the activity (recreate() at 2245/2255/2263), the dialog was lost, and themeBrowser was null in the new activity. In Kotlin the activity-scoped open flag survived and the browser reopened over the new window. ThemeBrowser.kt now has a DisposableEffect that calls browserClosed() when the browser's composition goes away with the window.",
+  "themeStrip scroll (Java 3106; main-4 §1.9.3): the Java strip was rebuilt and scrolled the selected card 40dp from the left after every chooseTheme, including choosing another variant of the same family. The Kotlin LaunchedEffect only ran again when the selected index changed. Its keys now include state.current."
+ ],
+ "left_open": [
+  "chooseVariant (Java 3108-3113; main-4 'Things that could not be fully worked out'): the Java anchors the menu to the last card whose content description starts with preferred(family).title. The Kotlin menu is anchored to the family's own card. Only the popup's position can differ, and only when two cards' labels share a prefix. I did not copy the Java quirk.",
+  "chooseTheme (Java 3056-3060): the Java closed an open full-screen player before repainting. The Kotlin leaves it open, which is architecture N15 and open question 9 (default: stays open).",
+  "themeStrip: before the first catalog read, which now runs on IO, the strip is empty and the '+' card is hidden. The Java built the strip in one go on the main thread. This is a timing difference only.",
+  "exploreThemes loading bar: a Material3 LinearProgressIndicator (primary colour, track at alpha 0.3, 3dp) stands in for the platform's tinted indeterminate horizontal ProgressBar. Compose has no exact equivalent.",
+  "deleteTheme: removing a theme that is not in use calls ThemeRepository.refresh() and bumps the repository revision where the Java called showRows(). The visible result is the same.",
+  "Name under a multi-variant card: a long press on the name of a removable multi-variant family might reach the card's long-click in Compose. In the Java the clickable name TextView swallowed it. This was not checked on a device.",
+  "Browser window: setLayout MATCH_PARENT, the inset padding and the bar colours inside a Compose Dialog with decorFitsSystemWindows=false were read in the compose-ui 1.8.2 bytecode but not checked on a device."
+ ],
+ "outside_package": [
+  "s-a (settings package) app/src/main/kotlin/org/sonora/personal/ui/settings/AppearanceSettings.kt:36: the 'Explore community themes' row calls actions.openUrl(THEMES_URL), so it opens the external browser. In the Java (appearanceSettings, main-4 §1.9.2) that row calls exploreThemes(), the in-app themes browser. No contract lets settings open the browser. Suggested fix: add `data object ThemeBrowser : Overlay` to state/Navigation.kt; ThemesFeature lists it in overlays and on OverlayContent calls ThemesViewModel.explore() and dismisses the entry, or draws the browser itself; settings calls navigator.show(Overlay.ThemeBrowser)."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "05c24fb"
+}

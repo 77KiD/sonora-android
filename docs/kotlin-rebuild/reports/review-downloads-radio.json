@@ -1,0 +1,17 @@
+{
+ "key": "downloads-radio",
+ "members_checked": 8,
+ "members_not_checked": [],
+ "repaired": [
+  "radioPage (MainActivity-0.15.java line 1532): the Java checks each server station against the whole list built so far, so it drops a server station that matches the listener's or one the server already listed. EngineRadioRepository.merged checked only the listener's stations, so a station the server listed twice showed twice. merged in data/downloads/RadioRepository.kt now checks against the whole list built so far."
+ ],
+ "left_open": [
+  "radioPage asked the server whenever the page was redrawn while radioAsked was false (MainActivity-0.15.java 1536). Any showRows counted, a sign-in finishing included. RadioViewModel asks only on a stations emission and on a pull. So if Subsonic becomes ready while the radio page is on screen, the Kotlin page does not ask until it is opened or pulled again. I left this as it is: a sign-in happens on the Accounts page, and coming back opens a new radio entry, which asks. I found no way to reach the difference.",
+  "addStation autofill (Java 1547-1548): the Kotlin page sets importantForAutofill = NO_EXCLUDE_DESCENDANTS on the dialog's compose view. I could not check whether Compose's own autofill events honour that flag. It was not checked on a device, and I made no change.",
+  "radioPage re-read Radio.own on every draw. EngineRadioRepository re-reads it only when the repository is made, after add and after remove. In app/src/main nothing else writes the 'radio' preferences, so I see no visible difference, and I left it."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "6192060c5eb157098e8799c1731f9b10582e04b2"
+}

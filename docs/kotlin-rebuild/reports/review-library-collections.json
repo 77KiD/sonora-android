@@ -1,0 +1,21 @@
+{
+ "key": "library-collections",
+ "members_checked": 12,
+ "members_not_checked": [],
+ "repaired": [
+  "A pull on the Artists page did not check whether the kept new releases had gone stale. In the Java (MainActivity-0.15.java 328, 884, 919-920), refreshPage calls showRows, and artistsPage calls newReleases on that redraw. newReleases reads the releases again once the kept reading is older than 12 h. In the Kotlin, ReleasesRepository.show ran only when the page's inputs changed, so with the page left open a pull never read the releases again. Fix in state/collections/CollectionsViewModel.kt: ArtistsViewModel keeps the release ids it last showed, and reread() calls releases.show with them before it asks for the follow lists again."
+ ],
+ "left_open": [
+  "A stale reading of the new releases is still not reread while the page stays open with nothing changing and no pull. The Java ran newReleases only when the page was redrawn: on opening, on a pull, when the library, filter or follow lists changed, or when other showRows triggers fired. onResume did not redraw. Those triggers are now covered except a few redraws from unrelated parts of the app, so I left this alone.",
+  "The empty Playlists page with YouTube signed in shows R.string.youtube_empty_playlists when the stored sync_status is blank. The Java showed a stored empty string as empty (line 992). The card asks for this behaviour. The Java writes sync_status only as a join of the sync outcomes (line 3462), which is never empty, so the two cannot differ on a real phone.",
+  "The follow lists (FollowedArtistsRepository) and the new-releases fields (ReleasesRepository) now last as long as the process. The old activity fields were reset when the activity was recreated, for example after a language or dark-mode change. The visible result is the same because each opening of the page asks again. The youtube_releases store keeps its format.",
+  "The Albums and Artists pages show only their title until LibraryState.loaded is true. The old library read was synchronous, so the Java had no such state. I kept this because it avoids a brief empty box on first open.",
+  "On a pull, the Artists page waits only for the YouTube Music follow list, not the Deezer one. This matches the Java watcher, which waited only on `subscribing` (line 338)."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/accounts/SignInRepository.kt about line 283 (switchDeezer, after forgetLibrary / c.home.forget): the Java profile switch (MainActivity-0.15.java 2790) also set deezerFollowed = null and deezerFollowedAsked = false. Here nothing drops the Deezer follow list held by library-collections' FollowedArtistsRepository. After a profile switch, the Artists page shows the old profile's followed Deezer artists until the next answer arrives. Suggested fix: add a shared way to forget a service's followed artists, for example a `forgetFollowed(source)` on a shared repository or an event that FollowedArtistsRepository listens to, and call it there. library-collections would then clear `deezer` to null in its state. This cannot be done inside this package without reading the accounts package's prefs (`deezer`/`profile`)."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "e0c0c33"
+}

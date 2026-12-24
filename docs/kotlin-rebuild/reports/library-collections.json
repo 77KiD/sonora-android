@@ -1,0 +1,36 @@
+{
+ "key": "library-collections",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/collections/CollectionsFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/collections/AlbumsPage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/collections/ArtistsPage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/collections/PlaylistsPage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/collections/PinMenu.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/collections/CollectionsViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/collections/FollowedArtistsRepository.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/collections/ReleasesRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "e9740b2",
+ "spec_differences": [
+  "Pull on the Artists page: the architecture says the followed artists of YouTube Music and Deezer are asked again. The Java's spinner waited only on `subscribing`, which is the YouTube Music flag. Built: onRefresh (vm.reread) asks both lists again but returns only when the YouTube Music answer is in. The Deezer request runs without being waited for.",
+  "Empty Playlists page with YouTube signed in: the Java showed sync_status with getString's default, so a stored empty string was shown as empty. Built as the card says: SyncRepository.status(\"youtube\"), or R.string.youtube_empty_playlists when that is blank. status() returns \"\" for 'none', so the two cases cannot be told apart.",
+  "The Albums and Artists pages show only their title while LibraryState.loaded is false. The old library read was synchronous, so there was never such a state. This avoids a brief 'empty' box on first open.",
+  "The release-row fields of the old activity (releases, releasesWho, releasesReading, releasesMissed, releasesIds) now live in a process-wide repository. The old ones were reset when the activity was recreated (a language or dark-mode change). The youtube_releases store keeps its format."
+ ],
+ "contract_problems": [
+  "The Deezer profile switch (accounts package, SignInRepository.switchDeezer) cannot tell FollowedArtistsRepository to drop its Deezer list. The old code did `deezerFollowed=null; deezerFollowedAsked=false; showRows()`. R9 forbids the accounts package from calling this package. Effect: if the Artists page is open while the profile is switched, it keeps the old profile's followed Deezer artists until the page is opened again or pulled down. Every new opening asks again, as before.",
+  "No contract has the old `subscribing` flag in the shared spinner's busy set (AppActions.refresh). Solved inside the package: the Artists page's onRefresh suspends until the YouTube Music follow list has been read."
+ ],
+ "not_done": [
+  "No unit tests were written (they are optional)."
+ ],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Only the compile command was run; it printed no error and no warning for these files.",
+  "The Java called newReleases() (the staleness check and maybe a new reading) on every redraw of the Artists page. Here ReleasesRepository.show() is called each time the page's inputs change (library, filter, sign-ins, follow lists) and once when the page opens. It is not called when the releases state itself changes, which avoids a loop. So a reading that goes stale (12 h) while the page stays open, with nothing else changing, is not read again until the next change or opening.",
+  "The pin menu's step uses rememberSaveable. Because of a fixed callback order in PopupList and the dialogs (onDismiss is called before the item's own action), the item's action overwrites the Closed step before the next recomposition. This relies on that order, which foundation-notes documents.",
+  "Grid row keys for playlists include the index (\"playlist:<index>:<source:id>\"), so duplicate stored cards cannot crash the lazy list. Album and artist keys are their group keys. Artist names are unique only case-insensitively; the keys use the spelling shown."
+ ],
+ "spec_differences_note": "unused"
+}

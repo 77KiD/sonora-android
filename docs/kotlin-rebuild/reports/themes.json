@@ -1,0 +1,39 @@
+{
+ "key": "themes",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/themes/ThemesFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/themes/ThemeStrip.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/themes/ThemeMini.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/themes/ThemeBrowser.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/themes/ThemeOfferDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/themes/ThemesViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/themes/ThemeStripViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/themes/ThemeOfferViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/themes/ThemesRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "86e6f1b",
+ "spec_differences": [
+  "chooseVariant: the Java looks for the anchor card by matching the start of each card's content description against preferred(family).title and keeps the last match, so it can anchor to the wrong card (main-4 section 5). The menu here is anchored to the family's own card. Only where the popup appears differs.",
+  "chooseTheme: the old code closed an open full-screen player before it repainted. Here the player stays open (architecture open question 9 and N15).",
+  "Theme cards and the '+' card have no ripple, as in the old plain clickable layouts. The '+' card shows only after the first catalog read, because the families are now read on IO instead of on the main thread.",
+  "offerTheme: the link is read on IO and the dialog appears when the read is done. The install also runs on IO. Order kept from the Java: install, close the browser, choose the theme, short toast theme_installed; on failure, a log line and a long toast theme_install_failed. The engine's Offer is not kept: the repository reads the link again at install time.",
+  "deleteTheme: removing a theme that is not in use calls ThemeRepository.refresh() where the Java called showRows(). Removing the theme in use chooses system, as in the Java.",
+  "exploreThemes: the browser's open flag lives in an activity-wide ViewModel and the browser is drawn from ThemesFeature.Background(). The architecture table lists no Background for themes. Unlike the Java dialog, the browser comes back after the activity is recreated (dark mode or language change) if it was open.",
+  "The browser's loading bar is Material3 LinearProgressIndicator: colour primary, track primary at alpha 0.3, butt caps, 3dp high. This approximates the platform's tinted indeterminate horizontal ProgressBar."
+ ],
+ "contract_problems": [
+  "No Overlay or Slot lets the settings package open the community themes browser (exploreThemes). The settings package (s-a, AppearanceSettings.kt) draws its own 'Explore community themes' row, which calls actions.openUrl(THEMES_URL) and opens the phone's browser. In the Java this row opened the in-app browser, which is reachable now only from the strip's '+' card. Fix: add an overlay such as Overlay.ExploreThemes for themes to handle (ThemesViewModel.explore() is ready), or let Slot.ThemeStrip include the row and have settings drop its own. I did not draw the row, to avoid showing it twice.",
+  "Slot.ThemeStrip and Overlay.ThemeOffer cannot reach the browser's state. It is shared through an appViewModel (ThemesViewModel) used by the slot, the overlay and Background(); the Feature table does not list Background for themes."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Only the compile was checked; no unit tests were written.",
+  "The Compose Dialog window for the browser: I did not check on a device that it fills the screen (setLayout MATCH_PARENT, decorFitsSystemWindows=false) and that the system-bar and cut-out insets pad the content as the Java listener did. I also did not check whether statusBarColor/navigationBarColor still have an effect on recent API levels.",
+  "The strip scrolls to put the selected card 40dp from the left using the arithmetic index * (132dp + 12dp) - 40dp, not measured positions. The scroll is redone when the selected card, the loaded state or the card count changes.",
+  "The families are read again when the window's night bit changes (LocalConfiguration uiMode), after each install or removal (ThemesRepository.revision), and once per strip ViewModel. A dark-mode change while the theme is fixed to dark or light depends on the composable reporting the new night bit.",
+  "ThemesRepository reads palettes with the attached activity as context when there is one (c.platform.withActivity), otherwise the application context, as EngineThemeRepository does. The activity reference is used on the IO dispatcher.",
+  "The settings package's working copy (s-a) was read only, to avoid drawing the Explore row twice. Nothing there was edited."
+ ]
+}

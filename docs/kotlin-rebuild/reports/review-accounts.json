@@ -1,0 +1,22 @@
+{
+ "key": "accounts",
+ "members_checked": 15,
+ "members_not_checked": [
+  "avatarPicked past its start: the crop, the 256x256 JPEG and the avatar.part rename belong to data-core (FileAvatarRepository.set). I did not compare them with the Java.",
+  "menuRow, menuRule and choose: only checked as far as this package calls them. They are built in components-dialogs (MenuRow, MenuRule, ChoiceDialog) and I did not review them line by line."
+ ],
+ "repaired": [],
+ "left_open": [
+  "The sync status lines show only the start and end of a sync, not the step in between. In the Java (syncProvider, main-4 §1.14.2) the accounts page was redrawn after each part ('Playlists: N synced / Liked songs: loading...'). AccountsViewModel reads SyncRepository.status() again only when accounts.services or sync.busy changes. A finished part writes sync_status and calls accounts.refresh(), but refresh emits nothing when the services did not change. No shared flow says when sync_status changes, so this cannot be fixed inside the package without polling. See outside_package.",
+  "Switching the Deezer profile does not reset the followed-artists cache. The Java (MainActivity-0.15.java line 2790, main-3 §1.11, EASY TO MISS 27) sets deezerFollowed=null and deezerFollowedAsked=false. That cache belongs to library-collections (architecture section 8, line 1706), which is not in this working copy, and no shared contract can reach it. R9 does not let this package call it. See outside_package.",
+  "Reading the YouTube Music accounts and the Deezer profiles runs in viewModelScope, so leaving the Accounts page cancels it and no list appears. The Java showed the dialog over whatever page was showing. The builder chose this and reported it. I left it because each list belongs to the page and a dialog showing up over another page is not needed.",
+  "The Spotify Connect and Client-ID-set conditions of spotifyActions are read with the page's details, not when the card is tapped as the Java did (lines 2283-2286). Every way they change that I followed (sign-in, sign-out, useClient through stage() and changed()) also changes accounts.services, so they are read again. I left it as is."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/services/EngineSyncRepository.kt line 243 (writing sync_status) and data/Repositories.kt SyncRepository: no flow says that a status text changed. Fix: add a counter to SyncRepository, for example `val statusChanged: StateFlow<Long>`, and bump it right after each putString(\"sync_status\"). AccountsViewModel (state/accounts/AccountsViewModel.kt line 89) would then add it to the combine that drives `extra`. Another fix: let EngineAccountsRepository.refresh() (line 56) always emit, for example with a revision field.",
+  "Deezer followed-artists cache (owner library-collections): main-3 §1.11 and MainActivity-0.15.java line 2790 reset deezerFollowed and deezerFollowedAsked after a profile switch. No contract lets accounts ask for that. Fix in library-collections: when its Deezer followed artists are next shown after a Deezer sync ends (SyncRepository.busy loses \"deezer\") or after HomeRepository.forget(\"deezer\"), clear and ask again. Another fix: add a shared signal such as `AccountsRepository.profileSwitched: SharedFlow<String>` that SignInRepository.switchDeezer emits."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

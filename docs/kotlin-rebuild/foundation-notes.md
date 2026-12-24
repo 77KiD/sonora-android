@@ -99,3 +99,25 @@ flag), and `AppActions.playAll` uses it. The app-actions lines about shuffle bel
 - PlaybackRepository cannot set the phone's shuffle flag: it has only toggleShuffle(), which steers the computer while following and is dropped when no player service runs. playAll needs `PlaybackService.shuffle = shuffled` before the queue. Suggested fix in data-playback: `fun play(tracks, index, shuffle: Boolean)` or `fun setShuffle(on: Boolean)`; playAll then becomes two lines and the emulation in DefaultAppActions.playAll (fields shuffleLater, SHUFFLE_WAIT_MS) can go. I could not follow R1 (own data file) because my card owns only a state file and PlaybackService may only be named under data/playback/.
 - No contract gives 'alive' (activity not destroyed). Coroutines on scopes.app still navigate and run playlistJob's `after` when the activity is gone; toasts are dropped by Messages as designed.
 - LibraryRepository has ownAlbum(track) and ownArtist(name) but nothing for an album pin's key, and ownArtist returns nothing for an empty name where the Java's openPin did not check. openPin therefore filters LibraryRepository.all itself with albumKey / firstArtist and AccountsRepository.signedIn.
+
+## app-shell (built, reviewed; on claude/kotlin-rebuild at 0586d19 and later)
+
+Read before building a screen package:
+
+- **FeatureSlot**: `@Composable fun FeatureSlot(slot: Slot, modifier: Modifier = Modifier)` is declared in
+  `ui/app/FeatureCatalog.kt` (package `org.sonora.personal.ui.app`), next to FeaturePage and FeatureOverlay. A page
+  that places ThemeStrip, PlaybackSettings or Lyrics imports it from there. The cards' word "FeatureSlot" means this.
+- **Feature.Background()** runs inside its own ViewModel store (key `background:<class>`) that lives as long as the
+  window, so `pageViewModel` works inside it.
+- **Slot.NowPlaying** is placed by the shell (PlayerHost). It has its own ViewModel store and saved state (key
+  `player`), made when NavState.playerOpen turns true and cleared when it turns false.
+- **Z-order**: frame, then PlayerHost, then OverlayHost. Overlays (dialogs, menus) opened from the player draw above it.
+- **Navigator**: `NavViewModel.of(owner, container)` is the AppNavigator; SonoraApp finds the activity through
+  `LocalActivity`. Search entries are stored as a plain `Destination.Search()`.
+- **Window**: edge to edge; the bars are transparent with BG painted under them. Pages get insets from the shell's
+  frame; do not add system-bar padding yourself unless the card says so.
+- **Back**: the root BackHandler is registered first, so a BackHandler in a drawer, the player or a page takes
+  precedence by composition order.
+- A string-pack change restarts everything under `key(strings.revision)`, including rememberSaveable state.
+- `MainActivityTest` (Robolectric) starts the real window and finds the text "Home is not built yet": a screen
+  package that replaces that placeholder must update that assertion in the same commit.

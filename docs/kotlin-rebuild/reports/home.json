@@ -1,0 +1,34 @@
+{
+ "key": "home",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/home/HomeFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/home/HomePage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/home/ProviderHome.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/home/Deck.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/home/HomeViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/test/kotlin/org/sonora/personal/MainActivityTest.kt (one assertion changed: the Home placeholder line must no longer exist, as foundation-notes asks of the package that replaces it)"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "c8c447a",
+ "spec_differences": [
+  "Empty-state test: the spec says the playlists must be empty; the Java checks the whole stored playlists array (`playlists.length()==0`), not only the shown source's cards. Built as the Java does: PlaylistsRepository.all must be empty.",
+  "The Java seeds the hour shuffle with java.util.Random and uses Collections.shuffle. Built the same way, so the order matches the old build for the same hour.",
+  "Songs deck tap: built as the Java does, `playback.play(sorted, sorted.indexOf(track))`. Track has identity equality, so this finds the same song the Java did.",
+  "Deck animations: Java's first slide-out and spring-back use the platform's default AccelerateDecelerate interpolator, and the slide-in uses Decelerate. Because ViewPropertyAnimator keeps an interpolator once set, later turns before a redraw used Decelerate throughout. Built: AccelerateDecelerate for the 130 ms slide-out and the 150 ms spring-back, Decelerate for the 190 ms slide-in, on every turn."
+ ],
+ "contract_problems": [
+  "HomeFeed/FeedSection come from data-core's sectionOf, which drops a section with no showable items. Java's mixable() still counted such a section (non-empty title, empty items) toward the 6 of MIXED. Here it does not, so a feed whose early shelves are empty can show a later shelf the old page left out. This cannot be fixed outside data-core.",
+  "AppActions / HomeRepository give no 'is any home feed loading' flag. The page combines the four feed(provider) flows (youtube, spotify, applemusic, deezer). The old homeLoading only ever held these four.",
+  "There is no shared 'anyone signed in' value. The ViewModel ORs AccountsRepository.services[...].signedIn for spotify, youtube and the six MediaServer.KINDS, which are listed in state/home because MediaServer may not be named outside data."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Before the library's first read ends (LibraryState.loaded = false), the library home draws nothing. The old code read the library synchronously and never had this state. A service's own page is drawn regardless.",
+  "HomeRepository.touch is called for each service the page shows whenever the filter, the sign-ins, the library or the playlists change, and at a pull. The old page called homeFeed on every redraw. Touch is not repeated when the window comes back to the front.",
+  "The pull waits until none of the four feeds is loading. It assumes again() and touch() run at once on the main thread, as EngineHomeRepository does on Main.immediate.",
+  "The swipe gesture watches touches in PointerEventPass.Initial and claims the finger by consuming once dragging. The aim is that neither the LazyColumn nor pull-to-refresh takes a sideways drag, and that a list already scrolling keeps the finger. This was never tried on a device.",
+  "On a service's own page, a long press on a quick-pick row opens the song menu with an empty list, because the old `visible` was empty there. On the library page the menu gets the Songs deck's sorted list (architecture decision 11).",
+  "MainActivityTest belongs to app-shell. I changed only its placeholder assertion, to assertDoesNotExist, because foundation-notes says the package replacing the Home placeholder must. The test name still says 'WithoutAnyScreenPackage'. The test passed under Robolectric (1 test, 0 failures); nothing else was run, and nothing on a phone."
+ ]
+}

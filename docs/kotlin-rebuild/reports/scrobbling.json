@@ -1,0 +1,30 @@
+{
+ "key": "scrobbling",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/scrobbling/ScrobblingFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/scrobbling/ScrobblingPage.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/scrobbling/ScrobbleConnectDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/scrobbling/ScrobblingViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/scrobbling/ScrobblingRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "b9ba86b43fbcfeba733cf8313cf426330d284e8e",
+ "spec_differences": [
+  "None found between main-3 §1.4/§1.5 and MainActivity-0.15.java for scrobblingPage, scrobbleConnect and scrobbleApproved. Built as the Java does.",
+  "Built differently on purpose: the Java read Scrobbler on the main thread each time it drew the page. Here the repository reads on IO every time the page opens, so the crumb and title show before the rows, for one frame or so. The rows appear once state.loaded is true.",
+  "Built differently on purpose: the list of streaming sources comes from AccountsRepository.signedIn(source) in the order youtube, spotify, then MediaServer.KINDS. That gives the same answers as youtube.ready, account.ready and MediaServer.ready."
+ ],
+ "contract_problems": [
+  "No shared contract can start ScrobbleLoginActivity, because R1 lets only data/ name an engine class. ScrobblingRepository.approve(service, step) therefore builds the intent itself and calls c.platform.forResult. The ViewModel holds the service and the typed values (the old scrobbleFor and scrobbleTyped) while it waits for that call."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator, and no unit tests were written. Only the compile passed.",
+  "Warnings: the first compile showed no errors, and the second was up to date, so it printed no warnings for these files. I did not force a full rebuild to list warnings.",
+  "Failure toasts: when the token trade (Scrobbler.finish) fails, the repository shows the toast itself on the application scope, as the Java did whatever page was open. When Connect fails, the ViewModel shows the toast, because the form has to turn its key back on.",
+  "If the form is closed while Connect is still running, the work goes on, and for Last.fm or Libre.fm the approval page still opens. The old Java did the same. If the page's ViewModel is cleared while the approval page is open, nothing in the app trades the token. That should not happen, because the approval activity covers the window.",
+  "The form keeps the old inputs: plain fields turn autocorrect off, password fields use FormField(password = true), and address fields use the Uri keyboard. Whether turning autocorrect off fully matches the old TYPE_TEXT_FLAG_NO_SUGGESTIONS was not checked on a device.",
+  "The note under the form uses a line height of 1.45em, the same value the shared SettingRows and the radio form use for the old 1.2x line spacing."
+ ]
+}

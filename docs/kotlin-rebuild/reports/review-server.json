@@ -1,0 +1,8 @@
+{
+ "group": "server",
+ "classes_read_in_full": [
+  "MediaServer"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": []
+}

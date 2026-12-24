@@ -1,0 +1,33 @@
+{
+ "key": "song-menu",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/songmenu/SongMenuFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/songmenu/TrackMenu.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/songmenu/SongInfoDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/songmenu/CommentsDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/songmenu/SongMenuViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/songmenu/SongMenuRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "66d5703",
+ "spec_differences": [
+  "The spec and the 0.15 Java agree on every member of this package. There is no difference to report.",
+  "Item 4 (remove from this playlist): the Java's `after` (detailReplace + loadPlaylist, run only if the page still shows that playlist) is not built. The card says the detail page reloads by itself through PlaylistsRepository.edited, so playlistJob is called with after = null.",
+  "Item 1 and the download items: showRows() and updatePlayer() are not called. The pages follow the flows (N7)."
+ ],
+ "contract_problems": [
+  "None blocking. Overlay.TrackMenu.playlist stands for 'page is detail && shownList != null'. The menu offers 'Remove from this playlist' when playlist != null and its source equals the song's source, so a caller must pass a playlist only from an open detail page of a playlist, as the KDoc says.",
+  "SongMenuRepository.catalogHas calls Catalog.has directly, as the card asks. CatalogRepository.has does the same call, so there are now two ways to the same engine call."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or in a test. Only the compile passed. Looks (row heights, paddings, the 1.45em line height used for the old x1.2 line spacing, as Page.kt does) were not compared with the old build.",
+  "The menu dialog is AppDialog with its own rows: min 48dp high, 24dp sides, 6dp vertical, 16sp, with an 8dp top and bottom padding on the list. These copy ChoiceDialog's private rows. The 8dp bottom padding for a list dialog with no buttons is my estimate of the platform's look.",
+  "Menu items are worked out once in the ViewModel's constructor, on the main thread during composition, as the Java did. These calls include Playlists.editable, Catalog.has, Offline.has/waiting/can, MediaServer.ready, Casting.can/connected and Radio.mine, and some of them may read SecureStore. Their cost is not measured.",
+  "Share for Subsonic runs on scopes.app in the repository, so it still finishes after the menu has closed, as the Java's alive-only guard allowed. The chooser title comes from StringsRepository.string(R.string.share). If no window is attached, PlatformBridge.start returns false and the open_link_failed toast is raised, but Messages drops it when nobody collects.",
+  "Comments and song info answers are dropped when the dialog closes, because the ViewModel lives with the overlay entry and viewModelScope is cancelled. The blocking engine call on IO still runs to its end.",
+  "Song info builds its sheet with c.strings.string from IO. That reads the attached activity's resources (data-core's choice), so a language pack applies, as getString did.",
+  "'Remove', 'Edit tags', 'Play on', 'Cast to', 'Cast controls' and 'Remove the station' open the overlays of other packages: local-music, casting and downloads-radio. Casting and downloads-radio are not in this working copy, so those items show the shell's placeholder until those packages are merged."
+ ]
+}

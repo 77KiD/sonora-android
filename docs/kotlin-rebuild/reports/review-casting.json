@@ -1,0 +1,21 @@
+{
+ "key": "casting",
+ "members_checked": 6,
+ "members_not_checked": [],
+ "repaired": [
+  "pickPlayer (MainActivity-0.15.java line 1348, 'if(!alive)return;notice(\"\");'): when the players came back, the Kotlin cleared the status line only if it still read R.string.loading. The builder's report says it was cleared 'as before', but the code did not do that. Changed PickPlayerViewModel so the answer clears the line every time. Only a cancelled request keeps the 'only if it still shows loading' check.",
+  "remotePanel (line 1405, the tick runs refresh[0] and then main.postDelayed(tick, 5000); main-2 section 1.11 and EASY TO MISS 13 say every 5000 ms): the Kotlin loop waited for each MediaServer.players answer before it waited again, so a slow or timing-out server stretched the gap past 5 s. Each refresh now runs as a child launch of the loop, so one starts every 5000 ms. closeRemote still cancels the loop and any refresh in flight."
+ ],
+ "left_open": [
+  "Steps that show no dialog (PickPlayer Loading/Sending, CastTo Waiting) still have an overlay entry, and AppNavigator.back() dismisses the top overlay first. So pressing Back while the players are read, while a song is sent to a Jellyfin player, or while a cast connects or sends closes that invisible entry. The players list, the remote or the Cast controls then never open, and that Back press does not go back a page. The Java (alive-only answers) would still have shown the dialog, and its Back would have gone back a page. The sends themselves still finish on scopes.app with their toasts. Fixing this needs a host that does not live in an overlay entry (for example Feature.Background, or a navigator that skips invisible entries). That is a redesign of the overlay flow, not a local repair, so I left it and flag it here.",
+  "Overlays are kept in NavViewModel, so after the activity is recreated (language or dark-mode change) the open casting dialogs and their timers carry on. In the Java, alive=false ended them. This is the shell's design, not this package's to change.",
+  "The Spotify device buttons, the 14sp muted texts and the Material3 Slider only approximate the platform Button, TextView and SeekBar. I did not change them: nothing to compare against exactly and no running app to check on.",
+  "The Cast picker status line spacing (1.45em for the Java's setLineSpacing(0, 1.2f)) is an approximation that I did not check."
+ ],
+ "outside_package": [
+  "ui/app/Hosts.kt and state/app/NavViewModel.kt (back(), about line 95): an overlay entry that draws nothing (an action still running) is dismissed by Back like a visible dialog. The fix I would make is a way for an overlay to say it is invisible: a flag on OverlayEntry, or an AppNavigator.hide(id)/unhide. back() would then skip such entries, so Back goes to the page and the work can still open its dialog later. This affects casting (PickPlayer, CastTo) and any other pure-action overlay that waits."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "08b8aa6f783dbda52439fcd70abe89b8136d902a"
+}

@@ -1,0 +1,21 @@
+{
+ "key": "search",
+ "members_checked": 20,
+ "members_not_checked": [],
+ "repaired": [
+  "Answers to a search that arrived after the page was left: in the Java, open() runs request++ at once (MainActivity-0.15.java line 1031, and the token check at line 301). The Kotlin dropped them only from SearchVisit.onCleared. That runs in SonoraApp's LaunchedEffect(nav) a frame after NavViewModel.open has cleared the status line, so a late answer could write 'Searching…' or a failure notice onto the next page and leave it there. Fixed: SearchViewModel.search(onPage) and refresh(started, onPage) take a check, and the collection runs through takeWhile { onPage() }. SearchPage passes { navigator.state.value.current.destination === destination }, so answers stop the moment another entry is current. A Search-to-Search open counts as leaving too, as request++ did."
+ ],
+ "left_open": [
+  "Browse source tiles (main-1 §1.14, EASY TO MISS 22): the Java set source and page directly, with no last_page save, no notice clear and no scroll reset. The Kotlin calls selectSource and then navigator.open(Destination.Songs), which saves last_page = songs and clears the status line. AppNavigator has no way to change page without open(), so this cannot be fixed inside the package.",
+  "Moods and genres after a failure: the Java shows no note and retries back to back (main-2 §5.6). The Kotlin shows R.string.network_error and reads once per opening or pull, as architecture N18 and the card decide. Kept as built.",
+  "Pull-to-refresh spinner on the search page: the Java watcher's busy flags never included the search or the genres read, so its spinner stopped at 700 ms. The Kotlin passes the search (or the genres read) as pageWork, and AppActions.refresh keeps the spinner turning until that ends, up to 20 s. This follows the architecture's 5.10 table and AppActions KDoc, so it was not changed.",
+  "open(\"search\") emptied results only when the page before it was not search (Java line 1031). The new page cannot see the page before it, so a box holding only spaces, with the Search row pressed again while already on search, clears the results where the Java kept them. Minor; the builder reported it.",
+  "Genre page: data/core sectionOf (Engine.kt line 88) drops a section whose items are all unreadable songs. The Java shelf() still drew that section's title over an empty strip. This is shared code, it only happens on malformed data, and it is not visible otherwise."
+ ],
+ "outside_package": [
+  "state/Navigation.kt AppNavigator (line 126): no way to change the page without open(). The browse tiles therefore save last_page and clear the notice, which the Java did not do (main-1 EASY TO MISS 22). Possible fix: an AppNavigator.switchTo(destination) that does not write Prefs.LastPage or clear the notice, implemented in state/app/NavViewModel.kt. This would change the contract, so it was not done."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "204790e00667d37b3db4f9e893cf01dbfe84221b"
+}

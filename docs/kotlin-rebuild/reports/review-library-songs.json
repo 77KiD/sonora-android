@@ -1,0 +1,21 @@
+{
+ "key": "library-songs",
+ "members_checked": 8,
+ "members_not_checked": [],
+ "repaired": [
+  "Sort order change (Java sortButton lines 454-456, main-1 §1.8, EASY TO MISS 14): the Java wrote the pref, drew the page again in the new order and then scrolled to the top. The Kotlin scrolled to item 0 as soon as the pref changed, so the old order stood at the top until the re-sort ended. SongsUiState now carries `stored` (the pref value the songs were sorted for). LibraryList scrolls to item 0 when a non-null state with a new stored value arrives (it drops the first one, so a page you go back to keeps its place). Files: state/songs/SongsViewModel.kt, ui/songs/SongsPages.kt."
+ ],
+ "left_open": [
+  "Picking the order that is already ticked: the Java still ran showRows() and scroll.scrollTo(0,0) (line 456). Here SortButton writes the same value, the settings StateFlow does not emit, and the page stays where it is. The page cannot see such a pick, so the fix belongs in SortButton (see outside_package).",
+  "Favorites: a song un-hearted in its row leaves the list at once. The Java kept the row until the next redraw (main-1 §1.10 item 4, EASY TO MISS 13). Architecture §11 item 12 accepts this.",
+  "The History, Songs and Favorites lists follow LibraryRepository.shown live. For example, a song that starts joins the History page at once. The Java changed the page only on its next showRows(). This follows rule R11, so it was not repaired.",
+  "Until the library has first been read (and, for an order other than 'default', until the first sort ends), Songs and Favorites draw nothing and History draws only its title. The Java read on the main thread and drew everything at once. Rule R4 makes the read async, so this was not repaired.",
+  "The VM uses SharingStarted.Eagerly, so it sorts again when the library changes while the page is in the back stack. The Java sorted only when it drew the page. For the added_* orders this means library.addedTimes can record first-seen times a little earlier. Nothing on screen changes, so this was left as is."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/ui/components/SortButton.kt, line 76 (the PopupItem action `settings.set(list, order.stored)`). Picking the order that is already ticked does not scroll the page to the top as the Java did (MainActivity-0.15.java line 456). Suggested fix: add an optional `onPicked: () -> Unit = {}` parameter that the item calls after settings.set, whether or not the value changed. Songs, Favorites and Detail would then pass `{ scope.launch { listState.scrollToItem(0) } }`, and the scroll would wait for the re-sorted list when the value changed."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "415f32e5ed0edf34975e58ee649ce11deb349e6a"
+}

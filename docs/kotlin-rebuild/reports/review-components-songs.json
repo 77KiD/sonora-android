@@ -1,0 +1,23 @@
+{
+ "key": "components-songs",
+ "members_checked": 13,
+ "members_not_checked": [],
+ "repaired": [
+  "SongRow heart (tableRow, MainActivity-0.15.java ~571: drawHeart used library.favorite(track) and redrew after its own tap): the Kotlin heart read only LibraryState.favoriteKeys, which is empty until the library has been read, so every heart showed empty on a first draw. RowHeart now uses LibraryRepository.isFavorite(track), which falls back to the store before loading. It is remembered against the library state and a tap counter, so the heart is drawn again after its own tap (SongTable.kt).",
+  "CollectionHeader Shuffle and Download all keys (collectionHeader, MainActivity-0.15.java 487-494: mix.setBackground(ring) and keep.setBackground(around) replaced icon()'s selectable ripple): the Kotlin Glyphs showed a ripple on press. Both are now clickable through the ringed modifier with indication = null. Glyph gets onClick = null, and Shuffle keeps enabled = live and its alpha 0.4 (CollectionHeader.kt).",
+  "The package's own unit test SongsTest: the library stand-in now answers isFavorite from its key set, so the test fits the repaired RowHeart. The full :app:testDebugUnitTest suite passes."
+ ],
+ "left_open": [
+  "QueueList's 'Up next (shuffled)' label reads PlaybackState.shuffle. While a computer is followed that is the computer's flag, but the Java used PlaybackService.shuffle, the phone's own flag (drawQueue line 4202). PlaybackState has no field for the phone's flag, so this cannot be fixed inside the package (see outside_package).",
+  "SortButton: in the Java, picking the order already in use still ran showRows() and scroll.scrollTo(0,0). In Kotlin, settings.set with the same value emits no change, so a page that scrolls to the top when the pref changes does not scroll. SortButton cannot reach the page's LazyListState (this is already in foundation-notes).",
+  "AI marks (markAi): the Java asked again on every showRows, so ids forgotten after a failure or a Deezer-not-ready were asked again on the next draw. Kotlin asks again only when the track list or aiMarks change, or when the table head comes back into composition. I left this as is because redraw-on-every-event is N7 and the difference is minor.",
+  "Playing look: SongRow compares against PlaybackState.track (the computer's song while following), as N5 of architecture section 9 says. The Java tableRow used PlaybackService.current when a row was created, and markPlaying used nowTrack(). I followed the architecture.",
+  "Checked against the Java with no difference found: count line, number, cover, second line with its marks, radio host, duration, playing look (keyed rows), SortButton look and popup (no 'added' orders on detail), metaLine, header layout and sizes in both orientations, placeholder glyphs, QueueList sections, the 50 and 80 limits, alpha 0.55, labels, row look, empty line, resting scroll, and the tap going through playQueued. The section 10.3 greps found nothing. Nothing was run on a phone."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/PlaybackState.kt line ~26 (PlaybackState): add `val phoneShuffle: Boolean = false` (PlaybackService.shuffle whatever is shown), filled by data/playback/EnginePlaybackRepository. QueueList would then read state.phoneShuffle for the queue_shuffled / up_next label, as drawQueue did with PlaybackService.shuffle."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "7bb85bb8a3fdb33ff3a8a5548fb89f3b8457f0c4"
+}

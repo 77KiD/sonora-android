@@ -1,0 +1,38 @@
+{
+ "key": "lyrics",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/lyrics/LyricsRepository.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/lyrics/LyricsViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/lyrics/LyricsFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/lyrics/LyricsView.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/lyrics/Karaoke.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/lyrics/LyricServicesDialog.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/lyrics/BreakDots.kt"
+ ],
+ "build_ok": true,
+ "commit": "457e5cf",
+ "spec_differences": [
+  "LyricsFeature has a Background(), although the table in architecture section 5.8 lists none for lyrics. While NavState.playerOpen is true, Background makes the shared LyricsViewModel follow the song. The old updateWide called loadLyrics in all three player views, and now-playing composes Slot.Lyrics only in lyrics mode. Without the Background, lyrics would be looked up only when the lyrics view is shown.",
+  "The lyrics held in memory (the LRU of 8) live in the repository for the life of the process. The old lyricHeld lasted as long as the activity. Each held entry records whether Traditional conversion was applied. If the window's locale now gives a different traditionalLyrics() answer, the entry counts as a miss and is read again, as a recreated activity would have done.",
+  "The old lyricsChanged() was called by the settings code. Here the repository watches Prefs.KaraokeLyrics, LyricServices, RomanizedLyrics, RomanizedScripts and TraditionalLyrics, and drops what it holds whenever one of them changes. This is needed because settings only writes the prefs. The ViewModel then reads the shown song's lyrics again; the old code waited for the next song or the next opening of the player.",
+  "Timing follows the card: the sung line, the karaoke fill and the break dots are worked out on every frame while PlaybackProgress.running is true, and every 250 ms otherwise. The old code used 250/33/16 ms ticks. Rolling of untimed lyrics still moves one step every 33 ms, so it keeps the old speed. The clock is PlaybackProgress.now() with the 3000 ms run-on cap kept; now() also caps at the duration, which the Java did not.",
+  "A line in the answer that is not a JSON object is skipped. The Java would have thrown a NullPointerException in showLyricLines. If the word lengths are longer than the shown text, sweep returns before it reads the text, where the Java could index out of range. Any unexpected exception during the lookup is logged as 'lyrics failed: ...' and shown as 'Cannot load lyrics'; in the Java it would have crashed the io thread.",
+  "The smooth scroll (smoothScrollTo) is animateScrollTo with tween(250, FastOutSlowInEasing), not ScrollView's viscous-fluid Scroller.",
+  "Line spacing: the font's natural height is measured once with TextMeasurer and the line height is set to 1.15 times it. LineHeightStyle uses Alignment.Top with LastLineBottom trimmed, to copy StaticLayout's setLineSpacing(0, 1.15f) with no extra space after the last line. The romanization paragraph gets its own line height of 0.7 x 1.15 x natural.",
+  "The saved place of untimed lyrics (lyricLeftKey / lyricLeft) is saved whenever the lyrics view leaves composition. That includes switching to the cover or queue view, where the old ScrollView simply stayed alive with its scroll."
+ ],
+ "contract_problems": [
+  "No contract lets the settings package tell lyrics that a lyric setting changed (the old lyricsChanged() call). Solved inside data/lyrics by watching the five prefs.",
+  "traditionalLyrics() depends on the window's locale, which the data layer does not have. LyricsViewModel.watch(locale) receives LocalConfiguration.current.locales[0] from the composables and passes it to the repository.",
+  "Slot.Lyrics is composed only in lyrics mode, and no contract tells lyrics whether the full screen player is open. Solved with Feature.Background() reading LocalNavigator.state.playerOpen."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or in a test. Only the compile command was run, and it passed with no error and no warning in these files. The following are unchecked: how it looks, the centring, the settle re-placement during the first 900 ms, rolling, the karaoke fill, the break-dot animation, and tap-to-seek.",
+  "Line height and the spacing between the text and its romanization line are an approximation of Android's StaticLayout. Compose may trim per paragraph in a different way, so this could be a few pixels off.",
+  "Row positions are taken from onPlaced/positionInParent inside the scrolling Column, which has Spacers above and below standing in for the old box padding. I assumed positionInParent is relative to the content column, top spacer included, so the centring maths depends on that.",
+  "Instant scrolls (settle, rolling, restore) use ScrollState.dispatchRawDelta so they do not fight a user's drag through the scroll mutex. Smooth scrolls are launched as separate jobs that a drag cancels. Not tested with real touch input.",
+  "When a lyric setting changes while a lookup for the same song is still running, the reload waits for that older lookup and shows its answer, which used the old settings. The Java did the same through lyricAsked.",
+  "Two watchers are counted (Background and the slot view), and the last locale passed wins. If they ever passed different locales, which they should not, the last one would be used."
+ ]
+}

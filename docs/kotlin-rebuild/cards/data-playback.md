@@ -1,7 +1,7 @@
 # Work package `data-playback`: Data layer: the one playback repository, follow mode, the Spotify app retry
 
 Kind: foundation.
-Working copy: `/home/user/kt-work/f-data` (branch `kt/f-data`).
+Working copy: `/home/user/kt-work/f-ui` (branch `kt/f-ui`).
 
 Built before you and present in the working copy: contracts, data-core, data-library.
 

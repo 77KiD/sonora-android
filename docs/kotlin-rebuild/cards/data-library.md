@@ -1,7 +1,7 @@
 # Work package `data-library`: Data layer: library, source filter, sorting, playlists, downloads
 
 Kind: foundation.
-Working copy: `/home/user/kt-work/f-data` (branch `kt/f-data`).
+Working copy: `/home/user/kt-work/f-ui` (branch `kt/f-ui`).
 
 Built before you and present in the working copy: contracts, data-core.
 

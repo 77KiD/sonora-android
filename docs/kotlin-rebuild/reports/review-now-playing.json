@@ -1,0 +1,25 @@
+{
+ "key": "now-playing",
+ "members_checked": 45,
+ "members_not_checked": [
+  "openNowPlaying / onConfigurationChanged / systemBars: read only for what the player does (they belong to app-shell, not compared line by line against the shell's code)",
+  "Lyrics view inside the player (Slot.Lyrics, lyricTick, followLyrics on drawWideMode): belongs to the lyrics package and was not checked",
+  "QueueList internals (drawQueue/drawWideQueue rows): checked only that the player passes the accent and 0/6/0/12 (upright) or 0/6/0/56dp (sideways) padding"
+ ],
+ "repaired": [
+  "setWideIdle hide (MainActivity-0.15.java 4131-4149, View.INVISIBLE): fadeAway's Invisible modifier only left the content unplaced inside the same node. Compose 1.8.2 (NodeCoordinator.hitTest and draw, checked in the bytecode) still hit-tests and draws an unplaced inner coordinator where it last stood. So a tap on the hidden device key or on the 'Leave full screen' key pressed it instead of bringing the controls back, and screen readers still found the hidden keys. Fixed in ui/nowplaying/PlayerControls.kt: while put away, the content is placed far off-screen and its semantics are cleared, and its room is kept.",
+  "buildPlayer (4025) makes a new WaveView with setLive(waveLive()) on every rebuild, the window turning included. The Kotlin kept one AndroidView across a turn, so a live wave whose visualizer had failed never tried again. Fixed in ui/nowplaying/NowPlayingScreen.kt: the Wave is wrapped in key(landscape), so the turned window gets a new wave."
+ ],
+ "left_open": [
+  "Seek bar colour before paintWide answers: the Java set the progress tint only in paintWide (4176), so until the cover answered, and for a song without a cover, the bar drew the window theme's colorAccent: the platform Material accent in the portrait Dialog, @color/up_primary sideways. The Kotlin draws it white (the 'accent' white of spec main-5 2.1). Not repaired: the spec field table says white, and matching the Dialog's platform accent would need a colour that is not in the palette.",
+  "Accent and backdrop on reopen or rotation: the Java reset the accent to white in buildPlayer and recomputed it. The Kotlin keeps the last song's look (repository cache, ViewModel survives the turn). The builder reported this. The difference is a white flash the Java showed. Left as built.",
+  "MarqueeText fades both ends whenever the text overflows. TextView faded the left edge only once the text had scrolled. Basic marquee timing also differs from TextView's. Not repaired: Compose has no equivalent hook.",
+  "The touch-down that restarts the 5 s timer counts any finger (PointerEventType.Press). The Java counted ACTION_DOWN only (the first finger). Minor, left.",
+  "Keyboard focus: a put-away control may still take focus from a hardware keyboard (no focusProperties). Not verified, left.",
+  "Root tap detection: it depends on the cover/wave AndroidViews not consuming the down (PointerInteropFilter consumes only when the View handles ACTION_DOWN). This is believed correct but was not run on a device."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "eac61f5ddcad41a5f204e747422d6d15bca08f87"
+}

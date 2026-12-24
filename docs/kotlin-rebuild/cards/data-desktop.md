@@ -1,7 +1,7 @@
 # Work package `data-desktop`: Data layer: the paired computer (pairing, library sync, moving the song)
 
 Kind: foundation.
-Working copy: `/home/user/kt-work/f-data` (branch `kt/f-data`).
+Working copy: `/home/user/kt-work/f-ui` (branch `kt/f-ui`).
 
 Built before you and present in the working copy: contracts, data-core, data-library, data-playback.
 

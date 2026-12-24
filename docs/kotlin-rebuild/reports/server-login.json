@@ -1,0 +1,38 @@
+{
+ "key": "server-login",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/servers/ServersFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/servers/ServerLoginDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/servers/PlexLoginDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/servers/TidalLoginDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/servers/ChooseLibrariesDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/servers/ServerLoginViewModels.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/servers/ServerLoginRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "f739bad505485365b0f848ed7cb2223ed8ac8cbe",
+ "spec_differences": [
+  "main-4 §1.2 says MediaServer.choose runs on the main thread. It runs on IO here because it writes the SecureStore (rule R4). The toast and the sync that follow it are unchanged.",
+  "main-4 §1.2 and the Java clear the status line whenever the libraries answer arrives. That is kept. If the overlay is closed before the answer comes, the work is cancelled and the line is cleared only if it still says \"Loading…\". In the old code the dialog still appeared later because the activity was alive.",
+  "The specs give the Plex and Tidal waits threads of their own. They are now coroutines on Dispatchers.IO, started from the dialog's ViewModel (architecture N2). Cancelling the coroutine sets the AtomicBoolean that the engine polls, as the old dismiss listener did.",
+  "Server form: in the Java, Connect keeps going after the form is cancelled, and on success it still runs showRows() and syncServer(kind). This is kept: connect runs on scopes.app, toasts its own failure, and on success calls accounts.refresh() and sync.sync(kind) even when the form is gone.",
+  "Tidal: if the dialog is put away at the moment the approval arrives, the Java still went on to the sync. Here, after a cancelled wait, the repository checks MediaServer.ready(\"tidal\"). If the session was kept, it refreshes the accounts and starts the sync.",
+  "Plex: the same edge case is not handled for Plex. If the dialog is put away just as plexFinish returns, the found servers are dropped and no session is stored. In the Java, plexUse would still have run."
+ ],
+ "contract_problems": [
+  "No shared repository offers MediaServer sign-in, library choice or plexUse. Under rule R1 they are in this package's own ServerLoginRepository, reached through Container.single as Container.serverLogin.",
+  "The Plex servers that plexFinish returns are JSONObjects. To keep JSON out of state and ui (R2), they become the data class PlexServer(name, token, uris, client), and the JSON is rebuilt in data for MediaServer.plexUse. PlexServer.toString leaves the token out. The Plex pin and the Tidal device JSON never leave the repository, because begin and finish run in one suspend function that passes the link or code back through a callback."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator, and no unit tests were written. The only check is that :app:compilePreviewKotlin passes offline with no errors and no warnings from these files.",
+  "While the library list is loading, the ChooseLibraries overlay draws nothing. A back press in that time closes the invisible overlay instead of going back a page as the old code did.",
+  "Note line spacing ×1.2 is written as lineHeight 1.45.em on 12sp, matching the other packages (scrobbling, radio, settings rows). The rendered height was not measured.",
+  "Tidal code letter spacing 0.12 is written as 0.12.em, which is what TextView.setLetterSpacing means. Not checked visually.",
+  "The password field uses remember, not rememberSaveable, so the password is never put in saved state. A configuration change that recreates the activity (language, dark mode) clears the typed password. The address and user name survive it.",
+  "The server form for Plex keeps its ViewModel in the overlay's scope after \"Plex account\" switches to the browser sign-in. A Connect already under way still finishes on the app scope, as in the Java.",
+  "I did not check that the accounts package actually opens Overlay.ServerSignIn and Overlay.ChooseLibraries with the kinds listed. It is not in this working copy."
+ ],
+ "spec_differences_note": "See spec_differences."
+}

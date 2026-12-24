@@ -1,0 +1,36 @@
+{
+ "key": "casting",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/casting/CastingFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/casting/CastDialogs.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/casting/JellyfinRemote.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/casting/SpotifyDevicesDialog.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/casting/CastingViewModels.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/casting/CastRepository.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/casting/RemotePlayersRepository.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/casting/SpotifyDevicesRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "cb1d063",
+ "spec_differences": [
+  "Cast picker: the old code went on to castSend when the connection succeeded even after the picker had been cancelled (the ready callback checks only alive). That is kept: putting the picker away while it connects moves the overlay to an invisible Waiting step; ready leads to the send and the controls, a failure then just closes. The spec text reads as if cancelling ended everything.",
+  "castSend's pause: PlaybackRepository.pausePhone() already checks playing || loading, so the repository calls it without its own check; the toast cast_sent is short (long = false), all other toasts long, as in the Java.",
+  "The old pickPlayer, playOn and castSend kept going after their dialog was gone (alive only). Here the sends (MediaServer.remotePlay, MediaServer.remote, Casting.load with the address resolution) run on scopes.app inside the repositories and post their own toasts, so they finish even if the overlay is gone. But opening the remote panel / Cast controls afterwards is UI, so it happens only if the overlay entry still exists.",
+  "The status line R.string.loading of pickPlayer is cleared when the answer arrives (as before) and also when the request is cancelled, but only if the line still shows that text.",
+  "Spotify devices: the platform Button is redrawn by hand (full width, 4/6dp insets, 36dp visible minimum height, 2dp corners, palette.mutedBackground fill, 14sp semibold text, muted at half alpha when restricted); the soloist_missing text and the volume label are 14sp muted (the platform TextView's small text appearance); the SeekBar is a Material3 Slider 0..100, 40dp high, sending only in onValueChangeFinished.",
+  "Cast picker status text: the Java's setLineSpacing(0, 1.2f) is approximated as lineHeight = 1.45em (Inter's own line height is about 1.21em)."
+ ],
+ "contract_problems": [
+  "Overlay.CastTo / Overlay.PickPlayer cannot say 'open the panel for player X' as a separate overlay, so the Jellyfin remote panel lives inside the PickPlayer overlay entry, and after a successful Cast send the CastTo overlay dismisses itself and shows Overlay.CastControls.",
+  "An overlay that is still working but shows no dialog (players loading, a song being sent, a Cast connection under way after the picker was cancelled) is still the topmost overlay: a back press then pops it (navigator.back) instead of acting on the page as in the old app, and the panel that would have opened afterwards does not. No contract lets an overlay pass the back key through; not solvable in my files."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator; only the compile command passed (no errors, no warnings in the casting files). No unit tests were written.",
+  "The look of the Spotify device buttons and the volume Slider is an approximation of the platform widgets, not checked against the old app.",
+  "The Cast route list is compared by route ids, as in the Java; CastRepository keeps the RouteInfo objects of the last devices() call and connect() fails (false -> cast_failed in the picker) if the tapped device is no longer among them.",
+  "Casting.connect's listener is never removed if the overlay is cancelled before the session answers; the engine removes it itself when it answers, as in the old code.",
+  "SpotifyDevices.queued reads PlaybackState.phoneTrack (the phone's own song) in place of PlaybackService.current; this assumes data-playback keeps phoneTrack equal to PlaybackService.current."
+ ]
+}

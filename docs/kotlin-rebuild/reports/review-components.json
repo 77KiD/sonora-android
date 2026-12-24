@@ -1,0 +1,24 @@
+{
+ "key": "components",
+ "members_checked": 14,
+ "members_not_checked": [
+  "SlideDrawer.onInterceptTouchEvent and onTouchEvent compared by reading the code only; the Compose gesture code was not exercised, so hit-testing and how a scrolling child keeps the finger are unverified at run time"
+ ],
+ "repaired": [
+  "Glyph (Java 4558-4580 with icon() 4552): the old view's ripple was its background (selectable()), painted under the filled PRIMARY circle, the icon and the dot that onDraw draws. The Kotlin drew the ripple on top of them. The drawing is now a drawWithContent before the clickable, so the ripple is under the circle and the icon.",
+  "Glyph.onDraw (Java 4578): the dot under an active shuffle or repeat had a radius of dp(2), an int rounded to whole pixels. The Kotlin used an unrounded 2.dp.toPx(). It now uses 2.dp.roundToPx().",
+  "SlideDrawer (Java 3517-3565; main-5 §2.5, the drawer dialog is not dismissed or rebuilt on rotation): DrawerMotion was remembered keyed on the pixel width. Turning the phone changes the width that PortraitSidebar and QueueDrawer pass, so the motion was made again off screen and the open drawer slid in a second time. The motion is now keyed on the side only. A SideEffect calls the new resize(), which keeps the panel at the same fraction of its width and lets a slide still coming in go on to the new place."
+ ],
+ "left_open": [
+  "Click sounds: every old View with an OnClickListener played the system click in performClick (Glyph taps, pills, the tap on the drawer's dimmed page). Compose clickable plays none (foundation 1.8.2 has no playSoundEffect). This affects every clickable in the rebuild, so it needs a decision in the architecture. Changing only this package would make it differ from the rest.",
+  "SeekBar inside AndroidView: AndroidViewHolder delays the child's pressed state, so the platform bar moves its thumb when the finger lifts after a tap, not when it touches down as before. The seek still happens on release, as in the Java. The fix would need the hidden isInScrollingContainer and cannot be made inside the file.",
+  "SeekBar: when the bar is moved with a key or by accessibility (fromUser without a drag), the Java wrote the elapsed label until the next updatePlayer. The Kotlin calls no onDrag for that step, so the label does not change for up to half a second. This was judged too small to repair.",
+  "SlideDrawer in right-to-left layouts: the builder made the slide, the swipe and the tap test follow the edge the panel stands at. The Java always translated by the unmirrored side, which drew the closed panel over the page. The builder's fix was kept on purpose and documented.",
+  "TrackArtwork(null) inside NightTheme tints the note NightMuted. The Java's wideCover and headCover with no song used the theme's MUTED. It is only visible when the player is open with no song. The builder already noted this.",
+  "TrackArtwork(null, \"music\") draws 24dp (as artwork(null)). The no-cover, no-address placeholder(\"music\") of collectionHeader is 28dp. CollectionHeader already calls ArtPlaceholder for that case, so nothing is wrong today."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "90b6ecf904ced696214e30da815f11556b379f63"
+}

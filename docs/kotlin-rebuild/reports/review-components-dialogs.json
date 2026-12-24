@@ -1,0 +1,16 @@
+{
+ "key": "components-dialogs",
+ "members_checked": 20,
+ "members_not_checked": [],
+ "repaired": [],
+ "left_open": [
+  "FormField leaves the keyboard's action key to the caller. Compose turns ImeAction.Default on a one-line field into Done. The Java EditText (field, line 2853) showed Next when another text box followed it and moved the focus there, and showed Done only on the last box. FormField cannot know whether another field follows it, so it was not changed. Form callers (server sign-in, pairing, Spotify Client ID and the like) should pass KeyboardOptions(imeAction = ImeAction.Next) on every field except the last. No caller exists on kt/f-ui yet.",
+  "ToggleSwitch follows its `on` argument. The platform Switch of toggleSwitch (line 3390) kept the state it was tapped into until the page was drawn again. The one place this can be seen is the audio capture switch (setWaveLive, line 3363). While the microphone permission is being asked, the old switch stayed on; the new one goes back to off and turns on only if the permission is granted. Copying the Java would need a signal for the page redraw that Compose does not have. The builder chose this on purpose and wrote it in the KDoc.",
+  "PopupList draws no shadow. The platform PopupMenu it replaces (lines 455, 984, 3110, 3624, made with themed()) had the Material popup background and an elevation, probably floating_window_z = 16dp. I could not check the exact value, and Compose's Popup window only allows about 8dp of shadow, so nothing was added. DropMenu also has no shadow, and that one is right. menuWindow's elevation of 10dp falls on a transparent ColorDrawable background, whose outline has alpha 0, so the old menu cast no shadow either. The builder had already reported this.",
+  "AppDialog and PopupList take their colours from the app palette. The old ones were platform DeviceDefault light or dark AlertDialogs and PopupMenus, with the system's dialog background and accent. This follows architecture §5.12 / §6.1 item 5 and is not a review defect. The platform metrics the builder used (28dp corners, 18dp title top, 24dp sides, 48dp rows, 196dp minimum popup width) come from memory and I could not check them here. The same goes for the platform's DialogTitle, which shrinks a two-line title to 18sp; AppDialog keeps 20sp on two lines."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

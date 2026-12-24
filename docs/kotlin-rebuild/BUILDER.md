@@ -66,7 +66,7 @@ what they rebuild and where you work.
 
   <two to five sentences: what the files do and any decision worth knowing>
 
-  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   Claude-Session: https://claude.ai/code/session_01XVtVXdvTaQgRpjsFi5ToTh
   ```
   `git status --short` must be empty afterwards.

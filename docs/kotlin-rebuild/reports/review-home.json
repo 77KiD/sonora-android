@@ -1,0 +1,18 @@
+{
+ "key": "home",
+ "members_checked": 12,
+ "members_not_checked": [],
+ "repaired": [],
+ "left_open": [
+  "Deck animation curves (deck, MainActivity-0.15.java about lines 790-796). Java's ViewPropertyAnimator keeps the DecelerateInterpolator once the first slide-in sets it, so until the next showRows() every later 130 ms slide-out and 150 ms spring-back also decelerate. Deck.kt always uses AccelerateDecelerate for those two and Decelerate for the 190 ms slide-in. Not repaired: copying this would mean imitating a side effect of the old view system, and Compose has nothing equal to 'until the next redraw' to tie it to. The difference is a few frames of easing.",
+  "Before the library's first read ends (LibraryState.loaded = false), HomeViewModel returns HomeState.Waiting and the library home draws nothing. homePage() read library.all() on the main thread and never had this state. Not repaired: the loaded flag and the reading on IO come from data-library's contract, and a service's own page is still drawn while it waits.",
+  "HomeRepository.touch is called when the filter, the sign-ins, the library or the playlists change, at a pull, and when the page is opened again. The old page called homeFeed on every showRows(). The one redraw this misses is the one after a feed's answer arrives: on the 'all' page, Java then also asked again for the other service, for example once its 60 s failure hold had run out. Not repaired: there is no exact Java trigger to copy, and the next change of any input or reopening Home does the same work.",
+  "Quick-pick row long press on a service's own page opens Overlay.TrackMenu with an empty list. This matches Java: drawRows() cleared `visible` and providerHome() never fills it. Recorded only because the song menu then has no list to pass to Play on / Cast to."
+ ],
+ "outside_package": [
+  "app/src/test/kotlin/org/sonora/personal/MainActivityTest.kt:21 (app-shell): the test is still named theWindowComposesWithoutAnyScreenPackage, but since this package its assertion (line 26) checks that the Home placeholder is gone. Fix I would make: rename it to theWindowComposesAndHomeReplacesThePlaceholder. The assertion itself is right, and the test passes under Robolectric (run again in this review)."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}
