@@ -1,4 +1,7 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
 // The version is `versionBase` as it stood at commit number `versionSince`, and its last figure goes up by one
 // for every ten commits after that. To name a version by hand, set `versionBase` to it and `versionSince` to the
 // number of commits it starts at (`git rev-list --count HEAD`, plus one for the commit that changes this).
@@ -28,7 +31,14 @@ android {
     // Only the languages the app is written in: the libraries bring their own words in some ninety more.
     androidResources { localeFilters += ['en', 'zh-rTW', 'zh-rCN', 'ja', 'ko', 'es'] }
     // What needs no phone is tested on the computer that builds: ./gradlew :app:testDebugUnitTest
-    testOptions { unitTests.returnDefaultValues = true }
+    testOptions {
+        unitTests.returnDefaultValues = true
+        unitTests.includeAndroidResources = true
+        // Robolectric fetches its Android jar from Maven Central while the tests run, and Maven Central answers
+        // shared build machines with 429. Google's mirror of Maven Central serves the same files.
+        unitTests.all { systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2' }
+    }
+    buildFeatures { compose true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     // build.ps1 -Release: unused code and resources are dropped and the app is not debuggable. It signs the result itself.
     buildTypes {
@@ -49,9 +59,28 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
     // Google's Cast library, to play on a Chromecast or a speaker with Cast built in.
     implementation 'com.google.android.gms:play-services-cast-framework:22.1.0'
-    // The page pulled down to read it again.
+    // Nothing of Sonora's own pulls a page down any more, but the Cast library still brings this one in (through
+    // recyclerview and legacy-support-core-ui); naming it keeps the newer version the app has always shipped.
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    // The app's own screens are written with Compose, and what waits is a coroutine.
+    implementation platform('androidx.compose:compose-bom:2025.06.00')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     // Only for those tests.
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2'
+    // Screens are drawn on the computer that builds, with no phone.
+    testImplementation 'org.robolectric:robolectric:4.15.1'
+    testImplementation 'androidx.test:core:1.6.1'
+    testImplementation 'androidx.test.ext:junit:1.2.1'
+    testImplementation platform('androidx.compose:compose-bom:2025.06.00')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation platform('androidx.compose:compose-bom:2025.06.00')
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }

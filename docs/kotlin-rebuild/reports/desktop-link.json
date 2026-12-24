@@ -1,0 +1,34 @@
+{
+ "key": "desktop-link",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/desktop/DesktopFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/desktop/DesktopDialogs.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/desktop/DeviceMenu.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/desktop/DesktopViewModels.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/desktop/DeviceMenuRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "a053b75",
+ "spec_differences": [
+  "deviceMenu with no computer paired: main-3 §1.14 (and the card's brief) say it opens the pairing dialog. MainActivity-0.15.java / main-6 part A say it shows a 272dp menu: the heading, the phone row (ticked while the phone sounds; a tap only closes the menu), a rule, the cast row when Casting.can, and an up_monitor MUTED row 'desktop_link · desktop_pair' that opens pairing. I built the 0.15 version. The pair row opens Overlay.DesktopActions, which shows the pairing dialog when no computer is paired.",
+  "Cast to in the device menu sends Overlay.CastTo(song, list = playback.state.value.queue.tracks), as architecture decision 11.10 says. The old code passed the page's visible list.",
+  "The result toasts of pairing (desktop_paired or the failure) and of the favorites/history sync are launched on c.scopes.app from the ViewModel, not on viewModelScope. That way they still show after the dialog is dismissed, as the Java's io threads toasted as long as the activity lived. Messages drops them when no window collects.",
+  "offerDesktop runs each time the feature's Background enters composition (LaunchedEffect). That covers every activity creation, and also the shell's restart on a language-pack change, where the old code also recreated the activity. A second look is skipped while a look runs or an offer is already up.",
+  "switchFollowing only writes the switch through DesktopRepository.setFollow and toasts. The Java's startFollowing/stopFollowing, follow=null and computerPlayed=false belong to DesktopFollow (data-playback), which collects the pref. unpair() likewise leaves leaveDesktop and the bar key to the link flow."
+ ],
+ "contract_problems": [
+  "DesktopRepository.syncLibrary() cannot answer 'nothing' for a call made while a sync runs. The Java returned silently in that case. Solved by checking link.value.syncing before the desktop_syncing toast, and by not toasting a Failed whose message equals text(R.string.desktop_syncing).",
+  "No Overlay exists for the pairing dialog alone. The device menu's pair row and the offer's Link must open it. The pair row uses Overlay.DesktopActions, which decides paired / not paired once when it opens. The offer holds its own pairing dialog in the Background, so a pairing made elsewhere in between does not turn it into the link actions.",
+  "The Background's ViewModel store lives as long as the window, so the pairing ViewModel opened from the offer outlives the dialog. Solved inside DesktopPairViewModel with start() (once per opening) and closed() (resets the fields, cancels the look, and bumps an opening counter so a late answer of an earlier opening is not written into the next one; its toast still shows).",
+  "R4 says work that outlives a screen is launched inside a repository on scopes.app. The two result toasts are launched on c.scopes.app from state/desktop instead: the card allows DeviceMenuRepository only Casting.can and SpotifyWeb.ready, and DesktopRepository leaves the result toast to the caller."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator, and no unit tests were written. Only compilePreviewKotlin passed (no errors, no warnings in these files).",
+  "The pairing note's line spacing x1.25 is rendered as lineHeight = 1.51em: Inter's own line of about 1.21em times 1.25, following the 1.45em the other packages use for x1.2. This was not measured against the old view.",
+  "The device row puts contentDescription = label on the clickable row (semantics after clickable). How TalkBack reads the merged name and detail compared with the old row was not checked.",
+  "The device menu reads phoneTrack and sounding from PlaybackRepository.state.value when it opens, not from the PlaybackService statics as the Java did. If the state flow lags behind the service, the snapshot could be one broadcast old.",
+  "The overlay's paired/not-paired decision and the follow label are held with remember (not rememberSaveable). After a window recreation they are read again; the Java lost the dialog there anyway."
+ ]
+}

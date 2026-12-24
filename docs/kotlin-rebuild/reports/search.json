@@ -1,0 +1,37 @@
+{
+ "key": "search",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/search/SearchFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/search/SearchPage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/search/GenrePage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/search/SearchViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/search/GenreViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/search/SearchRepository.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/search/ExploreRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "24f894b",
+ "spec_differences": [
+  "Mood and genre tiles after a failed read: the Java shows no note while it fails, and it starts the request again at once, back to back, for as long as the page is open (main-2 §5.6). Built as architecture N18 and the card say: one read per opening of the page, and on failure the PageNote R.string.network_error. The tiles are read again on the next opening or on a pull. While an earlier failure stands, a new read keeps showing the network note, not 'Loading…'. This follows the Java's !genresFailed test.",
+  "Browse source tiles: the Java set `source` and `page` directly (main-1 §1.14, EASY TO MISS 22), with no last_page save, no notice clear and no scroll reset. Built as actions.selectSource(id) and then navigator.open(Destination.Songs). The navigator saves last_page = songs, clears the status line and starts a new entry at the top. The contract offers no way to change page without open().",
+  "open(\"search\") emptied `results` only when the page before it was not search and the trimmed box was empty. The new page cannot see the page before it, so results are emptied on every opening with a blank box. The only case that differs is a box holding just spaces when the Search row is pressed again while already on the search page.",
+  "In the Java, `results` was shared with the detail page, so a search page reopened with a non-empty box could show a detail page's songs. Here the search results are the search page's own and stay until the next search, an emptied box or an opening with a blank box.",
+  "Leaving the page drops the answers still on their way, as request++ did. This happens when the page's NavEntry leaves the back stack (SearchVisit.onCleared), which can be up to one recomposition after the navigator has already cleared the status line.",
+  "Genre page: every section is mapped through sectionOf(), and a section with no usable item is dropped. 'No results' is shown only when the answer held no section at all, which keeps the Java's genreShelves.length()==0 test. A 'sections' key missing from the answer counts as a failure (network note), as genreFailed = (got == null) did."
+ ],
+ "contract_problems": [
+  "PageScaffold's header does not scroll, so the page title R.string.search and the box both sit in the header and stay above the list. In the Java the title and the box scrolled with the rows.",
+  "Genre has only title and json, so the tile's stripe colour is carried in a model of my own in data/search (ExploreTile(genre, color), ExploreSection(title: UiText, tiles)). The genres list lives in the app-scoped SearchViewModel, as section 5.9 says.",
+  "sourceLabel() is in ui/theme, which data may not import. SearchRepository builds the 'search failed' notice with its own private copy of the source to string-id mapping (labelOf)."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or in a test. Only the compile (compilePreviewKotlin, offline) was checked, with no errors and no warnings in these files.",
+  "The box text is a mutableStateOf in the app ViewModel. SearchVisit writes it during composition when a link comes from outside. This is permitted by Compose but was not observed at run time.",
+  "Focus and keyboard for Destination.Search(focus = true) use FocusRequester.requestFocus() plus keyboard.show() in a LaunchedEffect, once per entry (rememberSaveable). Whether the keyboard opens reliably on every device was not checked.",
+  "KeyboardOptions(autoCorrectEnabled = false) stands in for TYPE_CLASS_TEXT without flags. Some keyboards may still offer suggestions.",
+  "The browse and genre tiles and the crumb use clickable with indication = null, matching the old views, which had no ripple. The genre tile's semantics are cleared and set to its title, with the click kept, as Cards.kt's shortcut tiles do. This was not checked with TalkBack.",
+  "The cursor colour of the box (palette.primary) is not given by any spec."
+ ]
+}

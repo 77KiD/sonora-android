@@ -62,7 +62,7 @@ These screenshots show the English interface; the [Traditional Chinese README](R
 
 ## Technology
 
-The interface and playback are written in Java. YouTube Music's account, library and search use the original project's Rust library `ytmusic-rs`, built as a native library and called through JNI. Spotify goes through its public Web API, and songs play in the official Spotify app.
+The whole app is written in Kotlin, with its interface in Jetpack Compose. YouTube Music's account, library and search use the original project's Rust library `ytmusic-rs`, built as a native library and called through JNI. Spotify goes through its public Web API, and songs play in the official Spotify app.
 
 The version number comes from `app/build.gradle`: it starts at `versionBase`, and the last digit goes up by one every 10 commits.
 
@@ -181,7 +181,7 @@ You need Java 17, Android SDK 36, the NDK, Rust stable with the ARM64 Android ta
 .\build.ps1 -Release
 ```
 
-When only Java or the interface changed, the native library already built can be reused:
+When only Kotlin code or resources changed, the native library already built can be reused:
 
 ```powershell
 .\build.ps1 -SkipNative -Release

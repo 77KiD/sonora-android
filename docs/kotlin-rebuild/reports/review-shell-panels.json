@@ -1,0 +1,15 @@
+{
+ "key": "shell-panels",
+ "members_checked": 19,
+ "members_not_checked": [],
+ "repaired": [],
+ "left_open": [
+  "The upright sidebar drawer draws no scrollbar. The Java drawer's ScrollView (navigation(), MainActivity-0.15.java line 3505) kept the platform's fading scrollbar. The sideways sideScroll and both queue scrolls turned theirs off. Compose foundation 1.8 has no scrollbar modifier, so matching it would mean a hand-drawn fading scrollbar. That is a new look, not a repair, so I left it.",
+  "The drawer widths in Sidebar.kt and QueuePanel.kt use LocalConfiguration.screenWidthDp: min(300dp, 82%) and min(380dp, 88%). The Java used displayMetrics.widthPixels (lines 3503 and 3668). Upright, where both drawers live, the two give the same number. They differ only where a side system bar is left out of screenWidthDp. Reading the display width needs the Context resources, which section 4 keeps out of composables, so I kept it.",
+  "In the folded-queue case the video picture's size is measured from the panel's real inner width less 8dp. The Java used pageWidth() - 32dp (line 4492), counted from the display width minus the sidebar. The two differ only by window insets and rounding. Upright the Java used display width - 32dp, and here it is the measured inner width; they are the same unless the root has side insets. This is accepted as in the builder's report."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

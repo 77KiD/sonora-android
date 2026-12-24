@@ -1,0 +1,42 @@
+{
+ "key": "now-playing",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/nowplaying/NowPlayingFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/nowplaying/NowPlayingScreen.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/nowplaying/PlayerLayouts.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/nowplaying/PlayerControls.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/nowplaying/Backdrop.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/nowplaying/Wave.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/nowplaying/NowPlayingViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/nowplaying/PlayerLookRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "dd70f4f",
+ "spec_differences": [
+  "The card says the player closes itself when there is no song. The Java does not: updateWide shows R.string.nothing_playing, hides the heart, drops the title row's 36dp and keeps the last cover, backdrop and accent. Built as the Java does. The player closes only where the Java would not reopen it: when it is first composed without a song, and when the window turns while there is no song (onConfigurationChanged -> openNowPlaying returns without a track).",
+  "Title row top padding: buildPlayer sets 12dp, but every updateWide resets it to (has ? 36 : 0, 10, 0, 0). Built with 10dp, which is what was on screen.",
+  "wideDevice is always drawn (main 0.15.0, main-6 part A). Spec main-5 section 1.4 still says it exists only while paired.",
+  "The covers keep the theme's MUTED for the placeholder note, as artwork() tinted it, not NIGHT_MUTED. The big cover sits on 0x22FFFFFF with 14dp corners, the head cover on the theme's MUTED_BG with 6dp. Both always read 'Now playing' (clearAndSetSemantics), as the old ImageViews did.",
+  "Backdrop pref: the Java read view/backdrop only when paintWide answered. Here the blurred picture is kept and shown or hidden by following Prefs.Backdrop. While the player is open nothing in the app can change that pref, so it looks the same.",
+  "Accent and idle state are not reset on rotation, because the ViewModel survives the turn (the player is not rebuilt, N7/N15). The Java's buildPlayer set the accent back to white and recomputed it. The repository also keeps the last song's look, so reopening the player for the same song shows its colours at once and does not flash white first. drawWideMode's setWideIdle(false) still runs on every turn (LaunchedEffect(mode, landscape)).",
+  "Sideways, the 16dp left margin of wideRight is drawn as a 16dp Spacer followed by a weight-1 area. That way the two halves split (width - 16dp) as LinearLayout's weights did.",
+  "The marquee's 14dp fading edges are drawn on both ends whenever the text is wider than its room. TextView faded the left edge only once the text had started scrolling.",
+  "waveFailedShown is per process (in the repository), not per activity. It is armed again on every change of Prefs.WaveLive. The Java re-armed it only in setWaveLive (the settings switch), not after the permission answer."
+ ],
+ "contract_problems": [
+  "PlaybackRepository has no playerAway, so the player's seenVideo() is only videoSeen(false) when it opens. VideoPanel (shell-panels) already reports false while NavState.playerOpen and reports again when the player closes. The playerAway(!foreground) half of seenVideo cannot be sent from here; shell-panels reported the same gap.",
+  "TrackArtwork has no ground-colour or tint parameter. The player's cover colours are given by providing a copied LocalPalette around it (muted = the theme's muted, mutedBackground = 0x22FFFFFF). To have the theme's muted, NowPlayingFeature reads SonoraTheme.palette before entering NightTheme and passes it down.",
+  "Glyph always draws the default ripple. The old wideDevice and the active view-switch key had their ripple replaced by their background. Here the ripple is kept and clipped to the 12dp and 9dp shapes.",
+  "state may not import android.view, so the WaveView (a View) is made and steered by the UI file Wave.kt through PlayerLookRepository (data/nowplaying), not through the ViewModel."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Only compilation was checked (compilePreviewKotlin --offline, no errors, and no warnings in these files after touching them). No unit tests were written.",
+  "Root tap detection (detectTapGestures on the player's Box) relies on child clickables and the SeekBar AndroidView consuming the down. It also relies on a non-clickable AndroidView (the cover ImageView, the wave) NOT consuming it, so that a tap on the picture toggles the controls. I believe the interop filter works this way but did not verify it on a device.",
+  "The cover group's move to the middle reads its untransformed window position from onGloballyPositioned placed before graphicsLayer in the modifier chain, and recomputes the target if the layout moves while hidden. The Java computed the shift once, at hide time.",
+  "Hidden controls are kept in place but not placed (INVISIBLE). I assume unplaced nodes are also left out of the accessibility tree.",
+  "Keep-awake sets keepScreenOn on LocalView (the activity's AndroidComposeView) and clears it when the player closes. If another package also sets that flag on the same view, the two would interfere.",
+  "Fades and the group's move use an AccelerateDecelerate-shaped easing, taken as ViewPropertyAnimator's default. The Java did not set an interpolator."
+ ]
+}

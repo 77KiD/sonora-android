@@ -1,0 +1,56 @@
+{
+ "key": "components-songs",
+ "files_written": [
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/SongTable.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/SortButton.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/CollectionHeader.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/QueueList.kt",
+  "/home/user/kt-work/f-ui/app/src/test/kotlin/org/sonora/personal/ui/components/SongsTest.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "f7ae09cadd5eb493584b87c6e7e447ce90740dde",
+ "spec_differences": [
+  "Playing row of the song table: the Java decided 'current' from PlaybackService.current when a row was built and from nowTrack() in markPlaying. Built as architecture N5 and the card say: playingKey() is PlaybackState.track?.key() (the computer's song while following). playingKey() emits only when that key changes.",
+  "Song table virtualisation (tableWindow, uniform row height from the first three rows measured at display width) is not rebuilt (N5/N9). Rows are lazy items with their natural height (56dp at font scale 1).",
+  "markAi: the Java asked for up to 400 Deezer ids on every redraw and redrew after an answer that marked something. Built: the table's head item calls CatalogRepository.askAiMarks(tracks) when it enters composition, when the list changes and whenever aiMarks changes, which gives the same chain (next 400 after a non-empty answer, stop after an empty one). Not asked at all when the list has no Deezer song.",
+  "The heart of a row follows LibraryRepository.all.favoriteKeys (track.key() in the set) instead of being redrawn only after its own tap; the download mark follows DownloadsRepository.state and the AI mark CatalogRepository.aiMarks, each read inside the row.",
+  "Row accessibility: the row carries the description title + U+FF0C + artist and its number, cover, texts and length are cleared from semantics so they are not read after it; the heart is a separate button. The Java row was a plain clickable view with a content description.",
+  "The playing row (song table) and the filled playing row (queue) show no ripple, as the Java replaced the ripple background by round(ROW_ACTIVE,6). Other rows use Compose's ripple instead of selectableItemBackground.",
+  "Queue list: the Java was a ScrollView with every row built; here it is a LazyColumn with the Java's tags as keys (the highlight colour is not part of the 'now' key, recomposition recolours the row). The drawn-signature (size|at|key|shuffle|highlight|past.size) is kept only as the key of the resting-scroll check, not as a redraw guard (N6).",
+  "Resting scroll of the queue: the Java compared ScrollView.scrollY with the stored value (< 6dp). A LazyColumn has no absolute scrollY, so the list counts what the listener scrolled since it last rested (NestedScrollConnection.onPostScroll, drags and flings) and follows when that net distance is under 6dp, when no row was reused (fresh), when it never rested, or after a tap for which playQueued returned true. It rests with scrollToItem(last history row) with the top content padding as offset, so the row's top is at the very top of the list as pin.getTop() gave; with no history row it scrolls to 0. The list is also created at that position so the first frame is already at rest.",
+  "Queue 'at' is the first queue index whose key equals PlaybackState.phoneTrack (the Java's PlaybackService.current), not QueueState.index. History indexes below 0 are skipped as well as those past the end (the Java would have thrown on a negative one).",
+  "History rows: alpha 0.55 through graphicsLayer with CompositingStrategy.ModulateAlpha, the counterpart of hasOverlappingRendering() = false.",
+  "Collection header Play key: built in the file as a 38dp primary pill with the 16dp up_play icon and 6dp gap, because the shared Pill has no icon slot. No ripple, as the Java pill. Shuffle and Download all are Glyphs (38dp) clipped to the 19dp ring; Glyph always ripples, the Java ring background had replaced the ripple.",
+  "Sort control: PopupList (palette-drawn, ticked row) replaces the platform PopupMenu; the control itself shows no press feedback, as the Java TextView with a shape background.",
+  "main-1 §1.10 says every table has the count line and the rule. The contract's countLine defaults to false: with false neither the count line nor the rule under it is drawn. With an empty list and countLine = true the line reads '0 songs' with the rule, as the Java."
+ ],
+ "contract_problems": [
+  "songTable(countLine: Boolean = false): every old table drew the count line and the rule (search, History, Songs, Favorites, Detail, Downloads, Radio). Callers must pass countLine = true to keep the old look; the default leaves both out.",
+  "songTable has no `total` parameter (table(tracks, total)); the count line shows tracks.size. No call in the old Java passed a different total.",
+  "songTable always adds one item before its rows (key keyPrefix + ':head'), also when countLine is false: it is where the AI marks are asked. Row keys are keyPrefix:index:track.key(). A page that computes list indexes must count that item; two tables in one list need different prefixes.",
+  "SortButton(list, modifier) cannot do the second half of the old choice ('showRows(); scroll.scrollTo(0,0)'): it has no access to the page's LazyListState. The page that collects the pref must scroll its list to the top when the order changes (main-1 §5 item 14).",
+  "SortButton sets no height of its own (the Java button got 38dp from the header's layout params). CollectionHeader's extra slot forces 38dp on whatever it is given; used anywhere else SortButton is as tall as its text.",
+  "CollectionHeader's extra slot: the Java made a TextView extra single-line with an end ellipsis. SortButton does that itself; the shared Pill (the Downloads page's clear button) has no line limit, so a long label there wraps inside the 38dp instead of being cut.",
+  "QueueList(modifier, highlight) has no way to give the padding that scrolls with the rows, which the three old lists had (side panel 4/0/4/16dp, drawer 8/0/8/16dp, full screen player 0/6/0/12dp upright and 0/6/0/56dp sideways). I added an overload beside the exact one: QueueList(contentPadding: PaddingValues, modifier: Modifier = Modifier, highlight: Color = Color.Unspecified). shell-panels and now-playing should call it; padding put on `modifier` stays outside the scrolling area.",
+  "PlaybackState has no field for the phone's own shuffle flag. The queue label 'Up next (shuffled)' used PlaybackService.shuffle; QueueList reads PlaybackState.shuffle, which is the computer's flag while following.",
+  "LibraryState.favoriteKeys has no stated key format. The row's heart assumes it holds Track.key() values (source:id, the key the engine's favorites store uses).",
+  "CatalogRepository.aiMarks has no stated content. The row assumes it holds Deezer track ids (the old aiSongs) and shows 'AI · ' when source is deezer and track.id is in the set.",
+  "DownloadsRepository.has / waiting are plain calls with no per-song flow: each visible row calls them again whenever DownloadsState changes (remember keyed on the state object), so it relies on `state` emitting a new value on every Offline.changed, a song starting to wait included.",
+  "CollectionHeader's 'Download all' key asks DownloadsRepository.can for the songs until one says yes, keyed on the track list and on AccountsRepository.services, so it relies on `services` changing when a service signs in or out."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Compile: the BUILDER.md command (:app:compilePreviewKotlin -q --offline) printed no error; no warning lines in the four files.",
+  "I added an optional unit test file (SongsTest.kt, 11 Robolectric tests) and ran it with `:app:testDebugUnitTest --offline --tests org.sonora.personal.ui.components.*`: 11 of 11 passed, and the existing PagesTest 14 of 14. They use fake repositories; they cover row texts and marks, tap / long press / heart, the sort popup and stored value, metaLine, the header's keys, the queue's sections and limits (50 / 80) and the resting rule (rests, rests again after a song ends, stays after a swipe, rests again after a pick). The duration text of a row and all looks (sizes of text, colours, ripple) are not covered.",
+  "The data layer is not in this working copy, so nothing was checked against real repositories: the assumptions listed under contract_problems (favoriteKeys format, aiMarks content, DownloadsState and services emitting) are unverified.",
+  "Resting rule timing: the check runs in a LaunchedEffect keyed on the old drawn-signature and the highlight, after composition. If the listener is dragging the list at that very moment, scrollToItem loses to the drag (lower mutation priority) and the list does not rest that time; the Java would have scrolled.",
+  "When the list is not resting and the queue changes, LazyColumn keeps its place by the first visible row's key; the Java kept the pixel offset. The two can differ by the height of rows added or removed above.",
+  "scrollToItem(index, topPadding) is taken to put the row's top at the list's very top when there is content padding; checked in a test with 6dp top padding (row top at 0dp in the root), not on a device.",
+  "graphicsLayer with ModulateAlpha over a row that holds an AndroidView (the cover ImageView): expected to fade the picture too, not checked visually.",
+  "The header's extra slot forces exactly 38dp height through propagateMinConstraints; a composable that ignores min constraints would be shorter. Tested with a plain Box only.",
+  "The empty first item of a table without the count line has zero height. LazyColumn handles zero-height items, but this was not exercised inside PageScaffold with pull to refresh.",
+  "A row number of five digits or more wraps in the 30dp column, as the Java TextView (no single-line) did; not checked how it looks.",
+  "The radio row's host is Uri.parse(track.id).host.toString(), which reads 'null' without a host, as String.valueOf did. Tested only with a normal https address."
+ ]
+}

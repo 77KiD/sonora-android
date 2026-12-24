@@ -1,0 +1,35 @@
+{
+ "key": "app-actions",
+ "files_written": [
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/state/app/DefaultAppActions.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "c1295d0078068046648a06a95dbae9e86387b20f",
+ "spec_differences": [
+  "playAll: the Java (and main-1 §1.9) writes PlaybackService.shuffle = shuffled directly before play(). PlaybackRepository has no setter, so I built an emulation with toggleShuffle() (see contract_problems). The result is the same as the Java when the phone's flag already has the wanted value, or when the phone has a song and its own song is the one shown (the key is pressed before the queue). Otherwise (no song on the phone, e.g. Shuffle as the first action after a cold start, or the computer's song is shown) the queue is handed over first and the key is pressed once the phone sounds, within 10 s.",
+  "playAll, the late-key case with shuffled = true: the picked song is handed over at the top of the list (index 0) instead of at its random index, so that the later key mixes all the other songs after it with no history above. The queue matches the Java's; the player's 'picked order' does not, so switching shuffle off afterwards lists all the other songs in page order instead of only those after the picked one.",
+  "playAll when the first song's service is signed out (toast R.string.login, nothing played): the Java had already set the flag. Built: the flag is changed only in the case where the key is pressed before the queue; in the late-key case it stays as it was.",
+  "refresh: the Java polls every 250 ms, so its spinner ends at 750 ms at the earliest; built with delay(700) and no polling. The spinner also waits for the phone scan of a 'local' pull, which the Java's watcher did not count (the card says 'while any of it runs'). Both log lines of refreshPage are kept (Log.i, tag Sonora).",
+  "scanPhone on failure: the Java put the search notice back (drawActions); built as the card says, the status line is cleared.",
+  "requestNotificationPermission: while one question is still open a second call launches nothing (one Job is kept). The Java called requestPermissions again, which Android ignores while a request is pending. No once-only flag.",
+  "openPin for album and artist pins waits for LibraryRepository.all to be loaded before it looks, so a tap before the library was read does not toast pin_missing; the Java read the library synchronously. The filter runs on scopes.default.",
+  "goArtist, libraryAlbum and openPin (album / artist) open their page from a coroutine on scopes.app because ownAlbum / ownArtist are suspend; the Java opened it in the same call.",
+  "openPlaylist keeps the Java's rule that a source that is neither local, spotify nor a server kind is checked as YouTube. The six server kinds are a private set in my file, because state may not name MediaServer.KINDS."
+ ],
+ "contract_problems": [
+  "PlaybackRepository cannot set the phone's shuffle flag: it has only toggleShuffle(), which steers the computer while following and is dropped when no player service runs. playAll needs `PlaybackService.shuffle = shuffled` before the queue. Suggested fix in data-playback: `fun play(tracks, index, shuffle: Boolean)` or `fun setShuffle(on: Boolean)`; playAll then becomes two lines and the emulation in DefaultAppActions.playAll (fields shuffleLater, SHUFFLE_WAIT_MS) can go. I could not follow R1 (own data file) because my card owns only a state file and PlaybackService may only be named under data/playback/.",
+  "No contract gives 'alive' (activity not destroyed). Coroutines on scopes.app still navigate and run playlistJob's `after` when the activity is gone; toasts are dropped by Messages as designed.",
+  "LibraryRepository has ownAlbum(track) and ownArtist(name) but nothing for an album pin's key, and ownArtist returns nothing for an empty name where the Java's openPin did not check. openPin therefore filters LibraryRepository.all itself with albumKey / firstArtist and AccountsRepository.signedIn."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run: no phone, no emulator, no unit test. Only the offline compile (:app:compilePreviewKotlin) passed, with no error and no warning printed for my file.",
+  "The playAll emulation rests on how data-playback will implement things that do not exist yet in any working copy: PlaybackState.following / phoneTrack / sounding / shuffle as section 5.3 describes them, and toggleShuffle() going straight to PlaybackService.command(\"shuffle\") when not following. I checked the service side (reorder, the queue and shuffle intents) in PlaybackService.kt only by reading.",
+  "playAll with a paired computer that has not answered yet since the window opened (control()'s 'ask the computer first' case): the shuffle key is then sent late by the repository and may land after the queue, or on the computer. Not handled.",
+  "refresh: an exception other than cancellation thrown by a page's pageWork is not caught and would reach the application scope's handler. I left it so, since repositories are not supposed to throw.",
+  "openPin waits without a time limit for LibraryState.loaded; if a repository never sets it, an album or artist pin does nothing.",
+  "requestNotificationPermission relies on PlatformBridge.permission returning when no activity is attached; if it suspended for good, the kept Job would stop every later question.",
+  "DetailRequest.Songs for a library album or artist is built with kind = text(R.string.album_label / artist_label), meta = first artist or \"\", cover = first song, artwork = \"\", as openDetail was called. I assumed the detail package reads `meta` as the Java's metaPrefix."
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "key": "settings-playback",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/playbacksettings/PlaybackSettingsFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/playbacksettings/PlaybackSettings.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/playbacksettings/EqualizerDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/playbacksettings/PlaybackChoosers.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/playbacksettings/PlaybackSettingsViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/playbacksettings/TuningRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "70db57c",
+ "spec_differences": [
+  "Card brief lists the storage group as Wi-Fi-only downloads, cache size and clear cache. The spec and the 0.15 Java (playbackSettings line 3289) also have the 'Downloaded' row (Offline.size(Offline.bytes) value; tap opens downloads), so I built it. It takes its bytes from DownloadsRepository.state, opens Destination.Downloads through the navigator and formats with DownloadsRepository.size.",
+  "The equalizer dialog used plain platform widgets in the dialog theme's colours (DeviceDefault light or dark). Here it is AppDialog in the app palette. The switch is ToggleSwitch with its label in a 48dp row; the preset key is a full-width mutedBackground button with 4dp corners and mixed-case text; each band is a custom Canvas slider (2dp track, 16dp side insets, 9dp thumb in palette.primary, 49 steps). None of these is the platform's exact look.",
+  "The cache size value starts empty until the first read on IO finishes, because YouTubeAudio.cached lists files. The Java read it on the main thread at draw time."
+ ],
+ "contract_problems": [
+  "No shared repository gives MediaServer.hiRes / YouTubeAudio.quality, MediaServer.format, MediaServer.ready for the format row, YouTubeAudio.LIMITS / limit / cached / clear, or Tuning. All of them are in my own TuningRepository (data/playbacksettings), obtained with Container.single. Whether the format row shows is read again when AccountsRepository.services emits and whenever the tab is composed."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Only compilePreviewKotlin was run. Nothing was run on a phone or in Robolectric, and no unit tests were written.",
+  "Tuning.set (a prefs write plus creating or updating the DynamicsProcessing effect) is called synchronously on the main thread for every slider step, as the Java did. It is not moved to IO.",
+  "The sleep row works out the minutes left when it recomposes. It only recomposes when PlaybackState.sleepAt or another row value changes, so, as in the Java, it does not count down by itself while it is on screen.",
+  "The settings package is not in this working copy, so I could not check how it places FeatureSlot(Slot.PlaybackSettings) or that pageViewModel there resolves to the Settings page's entry owner.",
+  "The band slider's tap and sideways-drag handling inside the dialog's vertical scroll is untested on a device."
+ ]
+}

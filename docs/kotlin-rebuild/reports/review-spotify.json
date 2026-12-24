@@ -1,0 +1,15 @@
+{
+ "group": "spotify",
+ "classes_read_in_full": [
+  "SecureStore",
+  "SpotifyAccount",
+  "SpotifyLibrary",
+  "SpotifyLoginActivity",
+  "SpotifyRemote",
+  "SpotifyWeb",
+  "WebAccount",
+  "WebLoginActivity"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": []
+}

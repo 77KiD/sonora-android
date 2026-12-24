@@ -1,0 +1,36 @@
+{
+ "key": "components-pages",
+ "files_written": [
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/Cards.kt",
+  "/home/user/kt-work/f-ui/app/src/main/kotlin/org/sonora/personal/ui/components/Page.kt",
+  "/home/user/kt-work/f-ui/app/src/test/kotlin/org/sonora/personal/ui/components/PagesTest.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "00bf51b41a239c3128dcc853649dc9f91e2d0334",
+ "spec_differences": [
+  "main-3 §1.3 says each service mark is 'brandMark(kind) at 16dp in a 17x17dp box'. In the Java the 16dp drawable sits in a 17dp ImageView with the default FIT_CENTER scale type, which stretches it to 17dp. ServiceMarks draws the marks at 17dp (7dp before each; arrow 14dp with 8dp before it).",
+  "main-2 §1.3 pageNote 'line spacing x1.2': built as lineHeight = 1.45em on the 13sp text (Inter's own line of about 1.21em times 1.2), the same value SettingRows.kt already uses for x1.2. Not compared on a screen.",
+  "main-1 §1.7 puts the search box inside the scrolling rows, under the page title. Architecture §5.12 makes it the PageScaffold header, which stays above the list. Built as the architecture says: the header gets the page's 16dp side paddings and 4dp top padding, and the list under a header starts with 0dp top padding (16/0/16/24 instead of 16/4/16/24).",
+  "card(): the old art view lost its own background inside a card, so CoverCard passes corner = 0dp to the picture and the 8dp (or round) frame alone clips it. The card's semantics are cleared down to its title (clearAndSetSemantics), as the old box's content description hid the two text lines and the picture's own description.",
+  "shortcuts(): the picture of a song tile has 6dp corners (artwork(track)), that of a playlist or album tile 8dp (placeholder('queue')), as in the Java; the spec gives no corner for them.",
+  "The eager and the lazy grid of the Java are one gridItems (rows as items of the page's lazy column, architecture N9). A row is keyed by key(index of its first cell), so the row keys change when the column count changes.",
+  "The Java strip gave every card a 12dp right margin, the last one included. CardStrip is a LazyRow with 12dp between items and 12dp end content padding, which gives the same room after the last card."
+ ],
+ "contract_problems": [
+  "CardStrip(modifier, content: LazyListScope.() -> Unit) does not say who gives a card its width. Solved inside Cards.kt: the strip wraps the scope it hands to `content`, so every item()/items() entry is laid out in a box Dimens.CardWidth wide with that width as its minimum; a caller needs no Modifier.width (passing width(Dimens.CardWidth) as well does no harm). A stickyHeader in a strip is not wrapped.",
+  "PageScaffold does not say what paddings the header gets. Decided in Page.kt and written in its KDoc: start 16dp, top 4dp, end 16dp from the scaffold; the header is outside the pull-to-refresh box; the search package must not add the page's side paddings again.",
+  "AppActions.refresh does not say whether `refreshing` turns true before refresh() returns. Material 3 1.3.2 (read in the bytecode of PullToRefreshModifierNode.onRelease) leaves the indicator at the threshold after onRefresh until isRefreshing changes. PageScaffold therefore sends the indicator back (animateToHidden) when `refreshing.value` is still false right after refresh() returned; if DefaultAppActions turns the flag on later, the indicator goes back and then comes down again."
+ ],
+ "not_done": [],
+ "doubts": [
+  "git status at the start was not empty: it showed Cards.kt and Page.kt of this same package, untracked, left by an interrupted earlier builder (files dated 08:44 UTC). As BUILDER.md says for that case, I read both against the specs, the Java and the real contract files, kept them (they compiled and matched), added one comment in ServiceMarks, wrote the tests and committed. Most of the code in the commit is therefore the earlier builder's, checked by me, not typed by me.",
+  "Nothing was run on a phone or emulator. What was run: the BUILDER.md compile command (no error, no warning line) and `:app:testDebugUnitTest --tests org.sonora.personal.ui.components.PagesTest --offline` (Robolectric sdk 35, 360x640dp mdpi): 14 tests, 0 failures. They check columnsFor, grid cell places and sizes inside the page paddings, strip card width and gap, CoverCard click and long-press bounds, PlaylistCard's openPlaylist and Overlay.PinMenu, FeedShelf heading/cards/radio/openPlaylist, the service mark of the mixed page, the 8-tile limit and tile sizes of shortcuts, ServiceMarks' size, that a swipe down calls AppActions.refresh(sync = true, ...) and that refresh = false calls nothing, header placement, SectionTitle's more key, EmptyBox's layout.",
+  "The tests use stand-ins (java.lang.reflect.Proxy) for Container, AppActions, AppNavigator and AccountsRepository and a do-nothing ArtworkLoader: no picture loading, no real DefaultAppActions (not built yet), no real refreshing flow turning true. The spinner's look and its 700 ms / 20 s life were not exercised.",
+  "Colours, ripple, text ellipsis, the round card, the faded (alpha 0.45) marks and the look of the pull indicator (palette.primary on palette.card) were not checked by any test; they are read from the code only.",
+  "The tests run with the debug variant because ui-test-manifest is a debugImplementation dependency; the BUILDER.md compile command covers the preview variant. I did not run the other test classes of the working copy.",
+  "ServiceMarks reads LocalContainer.current.accounts.services and takes 'on' as services[kind]?.signedIn == true ('local' always on). It relies on data-services filling that map for youtube, spotify and the six MediaServer kinds as the contract's comment says ('one entry per source of Sources.FILTERS except all').",
+  "PlaylistCard's long press hands Overlay.PinMenu the card's bounds as position-in-window plus size, the same coordinates Menus.kt's Anchor uses. Under Robolectric the width was right; the position on a real window was not checked.",
+  "A FeedShelf on the mixed page treats any provider other than 'spotify' as YouTube Music (mark and description), as the Java does."
+ ]
+}

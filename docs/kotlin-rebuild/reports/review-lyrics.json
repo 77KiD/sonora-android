@@ -1,0 +1,17 @@
+{
+ "key": "lyrics",
+ "members_checked": 40,
+ "members_not_checked": [],
+ "repaired": [
+  "Stale lyrics on a new lyrics view (MainActivity-0.15.java 4002-4004 clearPlayer, 3711-3716 loadLyrics, 4155 updateWide; main-5 section 1.7). The Java built every player with an empty lyricBox and called loadLyrics for the song it was showing at once, so lyrics belonging to another song never appeared. The Kotlin LyricsViewModel is an appViewModel and keeps its last state. If the player closed, the song changed, and the player opened again, the lyrics view drew the previous song's lines or note for at least one frame before watch() ran, and composing those stale Lines also used up takeLeft. Fix: LyricsState.Message now carries the song key. LyricsView collects PlaybackState.track and shows a Note or Lines only when the state's key matches the playing song, or when nothing is playing. Its clearPlayer-style save on dispose keeps the untimed place only when the lines on screen belong to that song. Files: state/lyrics/LyricsViewModel.kt, ui/lyrics/LyricsView.kt."
+ ],
+ "left_open": [
+  "When timed or untimed lyrics are drawn for a new song while the view stays open, the Java kept the ScrollView's old scrollY (lyricBox.removeAllViews only, MainActivity-0.15.java 3757). If the time is still before the first line, nothing scrolls until the first line lights, so song B's lyrics could open at the place where song A was scrolled. The Kotlin Lines starts every new result at scroll 0. I did not copy this: it looks like an accident of reusing the view rather than intended behaviour, and copying it would mean lifting the ScrollState above the per-result key.",
+  "Accepted, not changed: the builder's documented differences. These are the reload on a lyric-pref change while the player is open (Java waited for the next song or player), the LRU kept for the life of the process with a check for Traditional conversion, per-frame ticking instead of 250/33/16 ms (architecture 6.5 asks for withFrameNanos), the clock capped at duration through PlaybackProgress, animateScrollTo(tween 250) in place of smoothScrollTo, and the untimed place being saved when switching to cover or queue. Each matches the spec or a rule, or makes no difference that can be seen.",
+  "Not verified: whether line height and spacing match StaticLayout's setLineSpacing(0, 1.15f) and whether its last-line rule is the same as Compose's LineHeightStyle trimming. This needs a device to compare."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "b3b9b35"
+}

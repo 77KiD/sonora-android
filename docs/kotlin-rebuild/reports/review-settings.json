@@ -1,0 +1,27 @@
+{
+ "key": "settings",
+ "members_checked": 23,
+ "members_not_checked": [],
+ "repaired": [
+  "Traditional characters switch (Java lyricSettings 3225 with traditionalLyrics() 3236-3240; main-4 §1.12, EASY TO MISS 26). The value was held in remember(stored, locale), and the pref is a StateFlow whose default is false. Take a listener whose window is zh-Hant/TW/HK/MO and who never touched the key: the switch shows on, and the first tap to off stores false. The flow already held false, so it emitted nothing and the switch stayed on although false was stored. The switch now also counts its own writes and reads traditionalLyrics(locale) again after each one (LyricSettings.kt).",
+  "Scrobbling row of General (Java generalSettings 2961-2962; main-4 §1.8). The Java read Scrobbler.linked before it drew the row. The Kotlin started with an empty list and read on io, so a linked Last.fm etc. showed 'Not connected' until that read finished, every time the page opened. GeneralFacts.scrobblers is now null until the first read, and the row then shows an empty value instead of a wrong one (SettingsViewModel.kt, GeneralSettings.kt).",
+  "Default view choice (Java appearanceSettings 3210, wideMode() 3992; architecture section 8 gives WIDE_MODES/wideMode to the contracts). The package declared its own public WIDE_MODES copy in state.settings. It now uses the contract's PlayerMode.of(mode).ordinal and PlayerMode.entries[pick].stored, and the copy is removed. Nothing else referred to it, and the behaviour is unchanged."
+ ],
+ "left_open": [
+  "Explore community themes row (Java appearanceSettings 3202 -> exploreThemes 3147, the in-app WebView browser). No Overlay reaches the themes package's browser, so the builder's fallback stays: the row opens THEMES_URL in the external browser through LocalActions.openUrl. The in-app browser, its 'only one open' guard and its sonorahq.org routing are missing for this row. This cannot be fixed inside the package (R9).",
+  "lyricsChanged() after the karaoke, romanized, scripts-Save and Traditional changes (Java 3219, 3223, 3251, 3225; EASY TO MISS 24) is not called. No contract offers it. The settings package only writes the prefs, so the lyrics package must follow those flows.",
+  "waveFailedShown=false and applyWaveLive() in setWaveLive / the MICROPHONE answer (Java 3365, 4463-4467) are not done here; the builder relies on now-playing following Prefs.WaveLive. Writing the same value again emits nothing, so the failure toast is not re-armed where the Java re-armed it on every call.",
+  "MICROPHONE answer when no window takes the question: PlatformBridge.permission returns false for 'no answer' as well. setWaveLive then stores false and toasts wave_live_denied, where the Java got no onRequestPermissionsResult and stored nothing. The contract cannot tell the two cases apart.",
+  "integration-todo.md asks settings to collect SyncRepository.statusRevision. The General tab shows no sync status, and statusRevision is not in this working copy's contracts, so nothing was done.",
+  "AboutRepository gives \"\" for a null versionName, where the Java would have printed 'Sonora null'. This is cosmetic, needs a release built without a versionName to show, and was not changed."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/state/Navigation.kt ~line 94 (Overlay list): add `data object ThemeBrowser : Overlay // themes: exploreThemes()`, drawn by ThemesFeature. Then AppearanceSettings.kt's 'a:explore' row should call navigator.show(Overlay.ThemeBrowser) instead of actions.openUrl(THEMES_URL).",
+  "lyrics package (not in this working copy): collect Prefs.KaraokeLyrics, RomanizedLyrics, RomanizedScripts, TraditionalLyrics and LyricServices, and drop the lyrics it holds plus its lyricKey when any of them changes (the old lyricsChanged()). No contract carries this.",
+  "now-playing package (PlayerLookRepository, not in this working copy): re-arm waveFailedShown and re-apply waveLive() on every setWaveLive call, not only when Prefs.WaveLive changes value. One way is a counter or event in a shared repository that settings can bump. No contract exists for it today.",
+  "data/core/ActivityBridge.kt line 60: permission() turns a null from permissions.ask ('no window / nobody answered') into false, the same as a refusal. A tri-state answer (Boolean?) would let setWaveLive store nothing in that case, as the Java did."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "e204bcc"
+}

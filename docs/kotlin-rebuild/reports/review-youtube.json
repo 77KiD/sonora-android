@@ -1,0 +1,17 @@
+{
+ "group": "youtube",
+ "classes_read_in_full": [
+  "DeezerAudio",
+  "PlayerWebView",
+  "SponsorBlock",
+  "StreamPlayer",
+  "YouTubeAccount",
+  "YouTubeAds",
+  "YouTubeAudio",
+  "YouTubeLoginActivity",
+  "YouTubePlayer",
+  "YouTubeSearch"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": []
+}

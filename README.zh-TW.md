@@ -60,7 +60,7 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 ## 技術
 
-畫面與播放以 Java 撰寫。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，編成原生庫經 JNI 呼叫。Spotify 走公開的 Web API，歌曲由官方 Spotify App 播放。
+整個 App 以 Kotlin 撰寫，畫面使用 Jetpack Compose。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，編成原生庫經 JNI 呼叫。Spotify 走公開的 Web API，歌曲由官方 Spotify App 播放。
 
 版本號由 `app/build.gradle` 決定：以 `versionBase` 為起點，每 10 次提交末位加一。
 
@@ -179,7 +179,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run
 .\build.ps1 -Release
 ```
 
-只改 Java 或畫面時可沿用已編譯的原生庫：
+只改 Kotlin 程式或資源時可沿用已編譯的原生庫：
 
 ```powershell
 .\build.ps1 -SkipNative -Release

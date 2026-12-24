@@ -1,0 +1,35 @@
+{
+ "key": "local-music",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/local/LocalMusicFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/local/LocalDialogs.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/local/EditTagsDialog.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/local/LocalMusicViewModel.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/data/local/LocalMusicRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "9b4fa03",
+ "spec_differences": [
+  "importMusic: the Java has no try/catch, so a phone with no document chooser crashes there. Built: when PlatformBridge.forResult returns null, a LONG toast R.string.import_failed, the same as importFolder does.",
+  "R.string.import_failed in the IMPORT branch: the Java calls getString(import_failed, count) with an argument the string does not use. Built: text(R.string.import_failed) with no argument. The words are the same unless a language pack puts a format specifier in that string.",
+  "Old `if (alive)`: the follow-ups (toasts, afterImport, opening Playlists or the duplicates page, the tags_broken dialog) run in the viewModelScope of an activity-store ViewModel. They are dropped when the activity finishes and kept across a recreation. The library writes themselves run on c.scopes.app (a 'lasting' helper), so they finish even after the window is gone, as the Java's io work did.",
+  "The dialogs that open after a closed dialog's work (local_ask, permission_needed, tags_broken) are drawn by LocalMusicFeature.Background from the activity-store ViewModel. Unlike the old AlertDialogs, they survive an activity recreation.",
+  "askLocalMusic: library.read() runs on IO, so the 700 ms wait starts after that read rather than at onResume. Before showing, it checks UiLifecycle.foreground.value, which stands for the old `alive && foreground`.",
+  "duplicates() and deleted() run their library reads and writes on IO; the Java ran them on main. The resolver.delete calls of deleteFile (Android 10 and below) also run on IO. deleted() emits no LibraryEdit, so an open detail page keeps the row, as the spec says.",
+  "importM3u: PlaylistsRepository.reload() (the old loadPlaylists) runs inside the repository after the playlist is created, even if the window is gone. The toast m3u_imported and opening Playlists are still the ViewModel's job.",
+  "The Local music chooser waits for an off-main read of library.read() before it shows; the Java read it on the main thread. It shows nothing for that first moment."
+ ],
+ "contract_problems": [
+  "PlatformBridge.consent(sender) returns false both for a refusal and when the consent screen cannot be started, so the two cannot be told apart. Retag: when startIntentSenderForResult threw, the Java fell back to applyTags(track, changes, false). Built: a consent that cannot start counts as a refusal and nothing is saved. The fallback still applies when MediaStore.createWriteRequest itself throws. Delete: the Java toasted delete_file_failed when starting the consent threw. Built: nothing happens.",
+  "PlatformBridge.permission() returns false when no window is attached. rationale() then also returns false, so the permission_needed dialog would show. The Java could not get into that state."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or in a test. Only the compile was checked: compilePreviewKotlin passes, and a forced recompile shows no warnings in these files.",
+  "appViewModel is used for LocalMusicViewModel because its work has to outlive the overlay that starts it: ChoiceDialog and AppDialog call onDismiss before the action. The old activity kept these as fields (deleting, retagging, exporting). I judged that this fits the appViewModel rule in architecture 5.9, but I did not confirm it with anyone.",
+  "Two-step overlays (the remove-all confirmation, the second delete confirmation) keep a local step state. They rely on the dialog component calling onDismiss before onPick or onClick in the same click, as foundation-notes describes. A closing step then dismisses the overlay from a LaunchedEffect.",
+  "Writing tags is only allowed for a MediaStore file from API 30 (systemAsks = authority 'media' && SDK >= 30). On API 29 and below such files go straight to writeTags, as in the Java. I did not check how LocalMusic.retag behaves there.",
+  "Song menu items 5 and 8 (Remove, Edit tags) and the playlist popup's M3U export only work if song-menu and library-collections open Overlay.RemoveLocalSong, Overlay.EditTags and Overlay.ExportM3u. The Local music card and the settings row must open Overlay.LocalActions. I did not check those packages."
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "key": "settings",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/settings/SettingsFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/settings/SettingsPage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/settings/GeneralSettings.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/settings/AppearanceSettings.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/settings/LyricSettings.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/settings/SettingsViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/settings/AboutRepository.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/settings/GeneralFactsRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "2cc3f157638ebe269756eddabd3d72879b6bb279",
+ "spec_differences": [
+  "Explore community themes row (Appearance): the Java calls exploreThemes(), the in-app WebView browser that the themes package owns. No Overlay reaches that browser, so the row opens THEMES_URL through LocalActions.openUrl in the external browser. The site's install buttons are sonora://theme links, which the manifest sends back to the app's install dialog. The '+' card of the ThemeStrip slot still opens the in-app browser.",
+  "lyricsChanged() after the karaoke, romanized, scripts and Traditional changes: settings cannot call it (it belongs to lyrics and no contract offers it). Settings only writes the prefs. The lyrics package has to follow those pref flows and drop the lyrics it holds.",
+  "applyWaveLive() and waveFailedShown=false in setWaveLive: they are not called here. now-playing's PlayerLookRepository follows Prefs.WaveLive and re-arms the failure toast when that pref changes. Writing the same value again emits nothing, so there the toast is not re-armed, where the Java reset waveFailedShown on every call.",
+  "The microphone request runs on c.scopes.app inside GeneralFactsRepository, so the answer is stored in wave_live (and the toast R.string.wave_live_denied shown on a refusal) even if the page was left meanwhile. While Android asks, the switch shows on, as the platform Switch did after the tap; it then follows the stored value AND the permission.",
+  "settingsTab lives in an appViewModel, so it survives an activity recreation (language change below API 33), where the old field was reset to general. Within one activity it behaves the same: not stored, kept across page visits.",
+  "The page re-reads the linked scrobbling services, the language name and the microphone permission each time it resumes (LifecycleResumeEffect) and when StringsRepository.revision changes, instead of on every showRows(). The local song count follows LibraryRepository.all."
+ ],
+ "contract_problems": [
+  "No Overlay for the themes package's community browser (exploreThemes), so the Appearance row 'Explore community themes' cannot open it. Worked around with LocalActions.openUrl(THEMES_URL). An Overlay.ExploreThemes offered by ThemesFeature would restore the old behaviour.",
+  "No shared way to call lyricsChanged() (drop held lyrics) after a lyric pref changes (karaoke, romanized, romanized_scripts, traditional). The lyrics package must observe those prefs itself; nothing in the contracts says it does."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Only compilePreviewKotlin passed (no errors, no warnings in these files). No unit tests were written.",
+  "The linked-scrobbler list is read on resume and on ViewModel creation, not after every change. If a scrobbling service is linked or unlinked while the settings page stays visible (not possible today without leaving the page), the row would be stale.",
+  "integration-todo.md asks accounts and settings to also collect SyncRepository.statusRevision. The settings page here shows no sync status line, and statusRevision is not in this working copy's contracts, so nothing was done for it.",
+  "For a few plain-text links (other contributors, AI notice) and the chosen tab, I removed the ripple to match the old plain TextViews. The team cells, the other tabs and the tappable rows keep the ripple.",
+  "The copyright's line height (1.57em) assumes Inter's natural line height is about 1.21em, so that setLineSpacing(0, 1.3f) scales correctly. SettingRows makes the same assumption for 1.2f. Not checked visually."
+ ]
+}

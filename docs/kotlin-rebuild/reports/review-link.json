@@ -1,0 +1,16 @@
+{
+ "group": "link",
+ "classes_read_in_full": [
+  "AutoService",
+  "CastSetup",
+  "Casting",
+  "DesktopLink",
+  "FavoriteLink",
+  "LinkChannel",
+  "MediaButtonReceiver",
+  "ShortcutActivity",
+  "SonoraWidget"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": []
+}

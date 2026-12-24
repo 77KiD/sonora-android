@@ -1,0 +1,21 @@
+{
+ "key": "detail",
+ "members_checked": 17,
+ "members_not_checked": [],
+ "repaired": [
+  "DetailViewModel.load (DetailViewModel.kt ~line 255): when a reading was cancelled for the next one (a pull, or an `edited` reload), its `finally` still ran `fields.update { loading = false }` after the new reading had set loading = true. That breaks R5 (a cancelled coroutine writes nothing). The `finally` now writes only `if (isActive)`. Nothing on screen reads `loading` today, so this fixes state only."
+ ],
+ "left_open": [
+  "Adding a song to the playlist on screen reloads the page. In the Java, addToPlaylist (MainActivity-0.15.java 1580-1581) calls playlistJob with after = null, and only 'Remove from this playlist' (line 1124) reloads the page in place. In Kotlin, EnginePlaylistsRepository.add also emits `edited`, and the card tells the page to reload on every `edited` for the shown playlist. So 'Add to playlist' -> the playlist on screen empties the page, shows R.string.loading and scrolls to the top, which the Java never did. `edited` carries only the Playlist, so the page cannot tell an add from a remove. This cannot be fixed inside the package (see outside_package).",
+  "A reading that is still running when another detail page is opened on top keeps going in this page's own ViewModel. When the user comes back, its songs appear. The Java dropped that answer by its request token, so the page stayed empty. The card and rule R5 allow this ('one ViewModel per entry'), so I left it. The status line is still written only while the page is on screen, as the Java's token check did.",
+  "A pull on a playlist page keeps the spinner turning until the playlist has loaded (at most 20 s), because pull() joins the reload. The Java's refreshPage watcher did not count the detail load as busy and stopped after 700 ms. This follows the AppActions.refresh contract (architecture 5.10, pageWork 'returns when that has ended'), so I left it.",
+  "A song removed from the shown playlist is now followed by the reload before the R.string.playlist_removed toast: `edited` is emitted inside EnginePlaylistsRepository.change, before playlistJob shows the toast. The Java showed the toast first and then reloaded in `after`. The two happen within one frame or so; left as it is.",
+  "A reload of a local playlist shows the page with no songs for a moment, because the songs now come through PlaylistsRepository.tracks on IO. The Java's openDetail read localList synchronously. R4 requires the IO read, so I left it."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/library/EnginePlaylistsRepository.kt line 84 (`add`): it passes `playlist` as `songsOf`, so `edited` fires after 'Add to playlist' and the open detail page reloads; the Java did not (MainActivity-0.15.java 1581). Suggested fix: `change(null) { Playlists.add(...) }`, so only `remove` (line 87) emits, and the KDoc of PlaylistsRepository.edited in data/Repositories.kt should say 'a playlist a song was removed from'. Another fix would be for song-menu to send the reload itself, but no contract allows that. The detail card's sentence 'reloads whenever PlaylistsRepository.edited emits the shown playlist' should be brought into line with whichever fix is chosen."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "bfff43b"
+}

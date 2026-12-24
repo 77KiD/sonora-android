@@ -1,0 +1,21 @@
+{
+ "key": "data-playback",
+ "members_checked": 50,
+ "members_not_checked": [],
+ "repaired": [
+  "Running time while the phone plays (lastPosition / lastPositionAt; Java followLyrics and rollLyrics, MainActivity-0.15.java 3822-3824 and 3874-3876, at = lastPosition + min(now - lastPositionAt, 3000)): if the service kept reporting the same place for a playing song, the Kotlin re-anchored the reading after 3 s, so the time ran 0 to 3 s and jumped back again, over and over. The Java ran on at most 3 s and then held. EnginePlaybackRepository.publish now re-anchors only on a new place, or when playing starts again. After 3 s without a new place it emits PlaybackProgress(lastPosition + 3000, capped at the duration, running = false), so the time holds there until the service reports another place.",
+  "videoMode (Java 3285: PlaybackService.videoMode(); showVideo(), which reads playerView() again at once): the Kotlin did not read anything again, so PlaybackState.video waited for the next broadcast. videoMode() now calls publish() right after PlaybackService.videoMode()."
+ ],
+ "left_open": [
+  "Starting to play again after a pause: the Kotlin restarts the clock from the paused place (the running && !lastRunning test). The Java kept the old lastPositionAt, so its lyric clock jumped ahead by up to 3 s on resume. I kept the builder's choice because copying that jump would put a visible glitch back.",
+  "seekTo on the phone: besides PlaybackService.seek (Java seekNow 2397), the Kotlin also emits progress at the new place right away. The Java did that only for a tap on a lyric line (3776: lastPosition = start). It is harmless and matches the lyric-tap case, so I left it.",
+  "The seek bars and time labels: in the Java they showed PlaybackService.position as each broadcast gave it. In the Kotlin they run on smoothly through progress.now(). That is what architecture 6.5 asks for, so it is not a defect of this package.",
+  "When the computer's favorites change, favoritesMoved checked alive in the Java (2472). The Kotlin calls c.library.invalidate() and publish without that check. Re-reading with no window does no harm, so I left it.",
+  "A toast for a service error that arrives while the window is stopped is dropped, because Messages only shows toasts while the activity is started (R6). The Java toasted while the activity was alive. This comes from the design, not from this package.",
+  "Unpairing stops the tick and closes the waiting connection but keeps the computer's song shown. This matches the Java and main-3 EASY TO MISS item 14, so it is not repaired."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "ec49de0"
+}

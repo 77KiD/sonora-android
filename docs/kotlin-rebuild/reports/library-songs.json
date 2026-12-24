@@ -1,0 +1,25 @@
+{
+ "key": "library-songs",
+ "files_written": [
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/songs/SongsFeature.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/ui/songs/SongsPages.kt",
+  "/home/user/kt-work/s-b/app/src/main/kotlin/org/sonora/personal/state/songs/SongsViewModel.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "b6eeac8",
+ "spec_differences": [
+  "Favorites page: a song un-hearted from a row leaves the list at once, because the list follows LibraryRepository.shown. In the Java it stayed until the next redraw (main-1 §1.10 item 4, EASY TO MISS 13). The card lists this as an accepted difference.",
+  "The Java read the library on the main thread, so each page was drawn whole at once. Here, until LibraryState.loaded is true (and, for a stored order other than 'default', until the first sort ends), Songs and Favorites draw nothing inside the PageScaffold, and History draws only its title. This avoids showing the empty note or '0 songs' for a moment.",
+  "When the sort order changes, the list scrolls to item 0 when the pref changes, not after the re-sorted list arrives. The old list can show at the top for a moment before the new order replaces it."
+ ],
+ "contract_problems": [],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator, and no unit tests were written for this package. Only the compile command was run, and it printed no error.",
+  "The compile command runs with -q and greps only error lines, so I did not see Kotlin warnings for my files.",
+  "A song on the History page is matched by index plus key (songTable's keys). The same song can appear twice in the history, and the keys stay unique only because the index is part of them. This relies on the songTable key format.",
+  "pageViewModel gets an explicit key ('songs:history', 'songs:Songs', 'songs:Favorites'). Each destination has its own NavEntry owner, so the key is only extra safety.",
+  "The ViewModel uses library.sortOf(pref) to validate the stored order when it sorts. It does not use the value the settings flow emitted. Both read the same 'view' file."
+ ]
+}

@@ -1,0 +1,1250 @@
+[
+ {
+  "groups": [
+   {
+    "name": "A. Sync status, Deezer profile switch and playlist edits (shared contracts)",
+    "files": [
+     "app/src/main/kotlin/org/sonora/personal/data/Repositories.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/services/EngineAccountsRepository.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/accounts/SignInRepository.kt",
+     "app/src/main/kotlin/org/sonora/personal/state/accounts/AccountsViewModel.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/collections/FollowedArtistsRepository.kt",
+     "app/src/main/kotlin/org/sonora/personal/state/collections/CollectionsViewModel.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/library/EnginePlaylistsRepository.kt",
+     "app/src/test/kotlin/org/sonora/personal/data/library/LibraryRepositoriesTest.kt"
+    ],
+    "items": [
+     {
+      "id": "A1",
+      "source": "integration-todo.md (accounts statusRevision); review accounts outside (sync_status flow); review-accounts left_open 0",
+      "problem": "The Streaming services page shows a sync's status lines only at its start and end. AccountsViewModel re-reads SyncRepository.status() only when accounts.services or sync.busy change. SyncRepository.statusRevision exists since 79e0942, but nothing collects it.",
+      "java_ref": "MainActivity-0.15.java 3462-3467 (sync_status written after each part, then drawActions/showRows with page accounts counted as stale); accountsPage 2056-2059",
+      "fix": "In AccountsViewModel, build `extra` from combine(c.accounts.services, c.sync.busy, c.sync.statusRevision) { _, busy, _ -> busy } so that each part of a sync reads status(spotify/youtube) and the details again. Change nothing else."
+     },
+     {
+      "id": "A2",
+      "source": "integration-todo.md (statusRevision); review-library-collections left_open 1 (context)",
+      "problem": "The empty Playlists page with YouTube signed in shows the stored sync_status. PlaylistsViewModel reads it again only when sync.busy changes, so the status after the first part of a sync appears only once the whole sync ends.",
+      "java_ref": "MainActivity-0.15.java 992 (empty note = youtube_library/sync_status); 3466-3467 (showRows after each part when playlists.length()==0)",
+      "fix": "Add c.sync.statusRevision to the inputs of PlaylistsViewModel.state. combine takes at most five typed flows, so nest a combine (for example combine(c.sync.busy, c.sync.statusRevision) { b, _ -> b }) or use the array form. Update the comment."
+     },
+     {
+      "id": "A3",
+      "source": "build accounts contract (deezerFollowed); review accounts outside (Deezer cache); build library-collections contract (profile switch); review library-collections outside (switchDeezer); review-accounts left_open 1",
+      "problem": "After a Deezer profile switch, FollowedArtistsRepository keeps the old profile's followed Deezer artists. An Artists page that stays open (or a later one that reuses the held list) shows them until the next answer. Rule R9 stops accounts from calling library-collections, and no shared signal exists.",
+      "java_ref": "MainActivity-0.15.java 2788-2790 (deezerFollowed=null; deezerFollowedAsked=false; showRows())",
+      "fix": "In data/Repositories.kt AccountsRepository, add a shared signal with no-op defaults so the test fakes still compile (the same pattern as SyncRepository.statusRevision): `val switched: SharedFlow<String>` (a service's account became another one, so what was read of the old one is dropped) and `fun switched(source: String) {}`. EngineAccountsRepository overrides both with a MutableSharedFlow(extraBufferCapacity = 4). EngineSignInRepository.switchDeezer calls c.accounts.switched(Sources.DEEZER) right after c.home.forget(Sources.DEEZER). FollowedArtistsRepository collects c.accounts.switched on c.scopes.app from its init. On \"deezer\" it sets deezer = null and deezerFailed = false and bumps a new FollowedState.deezerRound counter. ArtistsViewModel carries that counter in ArtistsBase. When the counter changes, the onEach sets askedDeezer = false, so the page asks again at once, as showRows did."
+     },
+     {
+      "id": "A4",
+      "source": "review song-menu outside (EnginePlaylistsRepository.add); build detail contract (edited); review detail outside; review-detail left_open 0",
+      "problem": "'Add to playlist' emits PlaylistsRepository.edited. If the target playlist is the one open on a detail page, that page reloads in place: it empties, shows loading and scrolls to the top. The Java never reloaded on an add.",
+      "java_ref": "MainActivity-0.15.java 1580-1581 (addToPlaylist -> playlistJob with after = null); 1124 (only 'Remove from this playlist' reloads)",
+      "fix": "In EnginePlaylistsRepository.add, use change(null) { Playlists.add(...) } so that only remove() emits. Change the KDoc of PlaylistsRepository.edited in data/Repositories.kt to 'a playlist a song was removed from through this repository'. In LibraryRepositoriesTest.aPlaylistOfThePhonesOwnSongsIsMadeChangedAndRead, expect `heard` to stay empty after add and to be listOf(made) after remove."
+     }
+    ]
+   },
+   {
+    "name": "B. Platform bridge: tell 'not asked' and 'cancelled' apart from 'refused'",
+    "files": [
+     "app/src/main/kotlin/org/sonora/personal/data/PlatformBridge.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/core/ActivityBridge.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/local/LocalMusicRepository.kt",
+     "app/src/main/kotlin/org/sonora/personal/state/local/LocalMusicViewModel.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/settings/GeneralFactsRepository.kt"
+    ],
+    "items": [
+     {
+      "id": "B1",
+      "source": "build local-music contract (consent); review local-music outside (consent Boolean); review-local-music left_open 0",
+      "problem": "consent() returns false both for a refusal and when the consent screen could not be sent. Under the Activity Result API, a failed IntentSender comes back as RESULT_CANCELED with StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION. When the retag write request cannot be started, Kotlin saves nothing and shows no toast.",
+      "java_ref": "MainActivity-0.15.java 4321-4322 (catch -> applyTags(track, changes, false), toast tags_saved_app)",
+      "fix": "In PlatformBridge, add `suspend fun consentAnswer(sender: IntentSender): Boolean? = consent(sender)` (a default keeps TestContainer compiling). In ActivityBridge, implement it: null when consents.ask returns null (no window, or launch threw) or when the result's data carries ActivityResultContracts.StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION; otherwise resultCode == RESULT_OK. consent() becomes consentAnswer(sender) == true. LocalMusicRepository.askToWrite returns c.platform.consentAnswer(sender). LocalMusicViewModel already maps null to applyTags(track, changes, false)."
+     },
+     {
+      "id": "B2",
+      "source": "build local-music contract (delete consent); review local-music outside",
+      "problem": "When the delete consent cannot be started, Kotlin returns FileDeletion.Kept, which shows nothing. The Java toasted delete_file_failed.",
+      "java_ref": "MainActivity-0.15.java 4354, 4357, 4362-4363 (exception -> log + toast delete_file_failed)",
+      "fix": "In LocalMusicRepository.deleteFile, use c.platform.consentAnswer at both consent points: null -> FileDeletion.Failed (the ViewModel toasts delete_file_failed), false -> FileDeletion.Kept, true -> as now."
+     },
+     {
+      "id": "B3",
+      "source": "build local-music contract (permission/rationale); review local-music outside (permission Boolean?); review-local-music left_open 3",
+      "problem": "permission() returns false for 'no window / never answered' and for a cancelled request (empty grants), the same as a refusal. scan() then shows the permission_needed dialog when rationale() is false. The Java showed nothing when there was no answer, and toasted permission_denied when permissions.length == 0.",
+      "java_ref": "MainActivity-0.15.java 4446 (scan), 4454-4461 (onRequestPermissionsResult PERMISSION branch)",
+      "fix": "In PlatformBridge.kt, add `enum class PermissionAnswer { Granted, Refused, Cancelled, Unanswered }` and `suspend fun request(name: String): PermissionAnswer = if (permission(name)) Granted else Refused` (default). In ActivityBridge, replace RequestPermission in the permissions Kind with a small contract of its own: the same intent, and parseResult gives Cancelled when the grant array is empty or missing, otherwise Granted or Refused, with getSynchronousResult Granted when already held. Use unanswered = PermissionAnswer.Unanswered, and map a null from ask() to Unanswered. permission(name) = granted(name) || request(name) == Granted. In LocalMusicViewModel.scan: Granted -> actions.scanPhone(); Refused -> PermissionNeeded dialog if !rationale, else toast permission_denied; Cancelled -> toast permission_denied; Unanswered -> nothing."
+     },
+     {
+      "id": "B4",
+      "source": "review settings outside (ActivityBridge permission tri-state); review-settings left_open 3",
+      "problem": "setWaveLive stores false and toasts wave_live_denied when no window answered the microphone question. The Java got no onRequestPermissionsResult in that case and stored nothing.",
+      "java_ref": "MainActivity-0.15.java 3364, 4462-4467 (MICROPHONE: store granted, toast when not)",
+      "fix": "In GeneralFactsRepository.setWaveLive, call c.platform.request(RECORD_AUDIO). On Unanswered, store nothing and show no toast. On Granted, Refused or Cancelled, store answer == Granted and toast wave_live_denied when not granted, as now. The finally block stays."
+     }
+    ]
+   },
+   {
+    "name": "C. Sort pick, in-app theme browser, clearing downloads, shell test",
+    "files": [
+     "app/src/main/kotlin/org/sonora/personal/ui/components/SortButton.kt",
+     "app/src/main/kotlin/org/sonora/personal/ui/songs/SongsPages.kt",
+     "app/src/main/kotlin/org/sonora/personal/ui/detail/DetailPage.kt",
+     "app/src/main/kotlin/org/sonora/personal/state/Navigation.kt",
+     "app/src/main/kotlin/org/sonora/personal/ui/themes/ThemesFeature.kt",
+     "app/src/main/kotlin/org/sonora/personal/ui/settings/AppearanceSettings.kt",
+     "app/src/main/kotlin/org/sonora/personal/state/downloads/DownloadsViewModel.kt",
+     "app/src/main/kotlin/org/sonora/personal/data/downloads/KeptSongs.kt",
+     "app/src/test/kotlin/org/sonora/personal/MainActivityTest.kt"
+    ],
+    "items": [
+     {
+      "id": "C1",
+      "source": "review library-songs outside (SortButton); review-library-songs left_open 0",
+      "problem": "Picking the order that is already ticked writes the same pref value. The StateFlow does not emit, so Songs, Favorites and Detail stay where they are. The Java scrolled the page to the top on every pick.",
+      "java_ref": "MainActivity-0.15.java 456 (putString; showRows(); scroll.scrollTo(0,0))",
+      "fix": "Add `onSame: () -> Unit = {}` to SortButton. The popup item calls it after settings.set when order.stored equals the value already stored. A changed value keeps the existing flow-driven scroll, which waits for the re-sorted list. LibraryList in SongsPages.kt and DetailPage.kt build the sort lambda with remember(listState) and rememberCoroutineScope: `{ SortButton(pref, onSame = { scope.launch { listState.scrollToItem(0) } }) }`. The static SongsSort, FavoritesSort and SortKey vals become remembered lambdas."
+     },
+     {
+      "id": "C2",
+      "source": "build settings contract (Explore row); review settings outside (Overlay.ThemeBrowser); build themes contract (no Overlay); review themes outside; review-settings left_open 0",
+      "problem": "The Appearance tab's 'Explore community themes' row opens THEMES_URL in the phone's browser. The Java opened the in-app community browser (exploreThemes), with its single-instance guard and sonorahq.org routing.",
+      "java_ref": "MainActivity-0.15.java 3202 (settingRow ... this::exploreThemes) -> exploreThemes 3147",
+      "fix": "In state/Navigation.kt, add `data object ThemeBrowser : Overlay // themes: exploreThemes() (pure action)`. In ThemesFeature, list Overlay.ThemeBrowser::class in overlays. In OverlayContent, for ThemeBrowser: `val vm = appViewModel { ThemesViewModel(it) }; LaunchedEffect(Unit) { vm.explore(); dismiss() }`. Use the same key as Background(), so the browser that Background draws opens. In AppearanceSettings, the a:explore row calls LocalNavigator.current.show(Overlay.ThemeBrowser), keeps ValueIcon(R.drawable.up_external), and drops the workaround comment. Leave THEMES_URL in GeneralSettings.kt if something else still uses it."
+     },
+     {
+      "id": "C3",
+      "source": "integration-todo.md (DownloadsRepository.clear(tracks)); build downloads-radio contract (clear(tracks))",
+      "problem": "DownloadsViewModel.clear goes through the package's own KeptSongs.removeKept, which calls DownloadsRepository.remove once per song from IO (each call re-reads the state). The contract has had clear(tracks) since 79e0942 for exactly this.",
+      "java_ref": "MainActivity-0.15.java 1504-1507 (clearDownloads removes the list counted when the dialog opened)",
+      "fix": "DownloadsViewModel.clear(tracks) becomes `viewModelScope.launch { c.downloads.clear(tracks) }`. Delete data/downloads/KeptSongs.kt (git rm) and its import."
+     },
+     {
+      "id": "C4",
+      "source": "review home outside (MainActivityTest name); integration-todo.md (MainActivityTest)",
+      "problem": "The assertion was already updated (Home placeholder gone), but the test is still named theWindowComposesWithoutAnyScreenPackage.",
+      "java_ref": "n/a (app-shell test)",
+      "fix": "Rename the test to theWindowComposesAndHomeReplacesThePlaceholder. Leave the body unchanged."
+     }
+    ]
+   }
+  ],
+  "accepted": [
+   {
+    "id": "np-c2",
+    "source": "build now-playing contract (TrackArtwork colours)",
+    "why": "Solved inside the package with a copied LocalPalette, which matches the spec's colours. There is no user-visible difference."
+   },
+   {
+    "id": "np-c3",
+    "source": "build now-playing contract (Glyph ripple)",
+    "why": "Cosmetic. The ripple is clipped to the 12dp and 9dp shapes. Every Glyph uses the shared ripple, and changing it for two keys would make the player inconsistent."
+   },
+   {
+    "id": "np-c4",
+    "source": "build now-playing contract (WaveView via PlayerLookRepository)",
+    "why": "Required by architecture section 2 and R1: state may not import android.view. This is a design note, not a defect."
+   },
+   {
+    "id": "sm-c1",
+    "source": "build song-menu contract (TrackMenu.playlist)",
+    "why": "Not blocking. The KDoc already says that only a playlist's detail page passes a playlist, and the callers follow it."
+   },
+   {
+    "id": "sm-c2",
+    "source": "build song-menu contract (catalogHas duplicate)",
+    "why": "Two paths to the same engine call (Catalog.has). The behaviour is identical and harmless."
+   },
+   {
+    "id": "sm-r2",
+    "source": "review song-menu outside (reload before playlist_removed toast)",
+    "why": "The order differs by about a frame and cannot be seen. The reviewer also advised against changing it."
+   },
+   {
+    "id": "ac-c2",
+    "source": "build accounts contract (sticky searchNotice)",
+    "why": "Solved inside AccountsViewModel, and the drawActions timing is reproduced. Nothing is missing."
+   },
+   {
+    "id": "dt-c2",
+    "source": "build detail contract (DetailUiState extra fields)",
+    "why": "DetailUiState is the package's own type. The extra fields follow R7 and R14."
+   },
+   {
+    "id": "dt-c3",
+    "source": "build detail contract (null state until first sort)",
+    "why": "R4 makes the sort async. The page is blank for at most one IO sort, and only when the order is not the default."
+   },
+   {
+    "id": "hm-c1",
+    "source": "build home contract (sectionOf drops empty sections; Java mixable counted them)",
+    "why": "Reached only when a feed sends a titled section with no items or only unreadable songs. The engine's feeds do not send these in normal use. Fixing it would change the shared sectionOf, which the genre page also uses."
+   },
+   {
+    "id": "hm-c2",
+    "source": "build home contract (no home loading flag)",
+    "why": "Solved inside the package by combining the four feed flows, which are exactly what the old homeLoading held."
+   },
+   {
+    "id": "hm-c3",
+    "source": "build home contract (no 'anyone signed in')",
+    "why": "Solved inside the package by ORing AccountsRepository.services. The result is the same."
+   },
+   {
+    "id": "dr-c2",
+    "source": "build downloads-radio contract (autofill)",
+    "why": "The dialog's view gets IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS. Compose 1.8.2 offers nothing better, and nothing shared would improve on it."
+   },
+   {
+    "id": "lc-c2",
+    "source": "build library-collections contract (subscribing busy flag)",
+    "why": "Solved inside the package: the Artists page's onRefresh waits for the YouTube Music follow list, which is what the old spinner waited on."
+   },
+   {
+    "id": "lc-n1",
+    "source": "build library-collections NOT DONE (no unit tests)",
+    "why": "Unit tests are optional (architecture section 3)."
+   },
+   {
+    "id": "sc-c1",
+    "source": "build scrobbling contract (approve builds the intent)",
+    "why": "R1-conformant: data/scrobbling builds the ScrobbleLoginActivity intent and uses PlatformBridge.forResult. It works as intended."
+   },
+   {
+    "id": "dl-c1",
+    "source": "build desktop-link contract (syncLibrary 'nothing')",
+    "why": "Solved inside the package by checking link.syncing and the desktop_syncing text. The Java's silence is reproduced."
+   },
+   {
+    "id": "dl-c2",
+    "source": "build desktop-link contract (no pairing-only Overlay)",
+    "why": "Overlay.DesktopActions covers the pair row, and the offer keeps its own dialog. Pairing works from both entry points."
+   },
+   {
+    "id": "dl-c3",
+    "source": "build desktop-link contract (pairing VM outlives dialog)",
+    "why": "Handled by start() and closed() with an opening counter, so stale answers are dropped."
+   },
+   {
+    "id": "dl-c4",
+    "source": "build desktop-link contract (result toasts on scopes.app from state)",
+    "why": "A small R4 deviation with no behavioural effect: the toast still shows after the dialog has gone, as in the Java."
+   },
+   {
+    "id": "dl-r1",
+    "source": "review desktop-link outside (EngineDesktopRepository imports ui.theme.sourceLabel)",
+    "why": "sourceLabel is a pure function in the contracts-owned ui/theme, and data already imports from there (data/Repositories.kt imports AppPalette, EngineThemeRepository imports paletteOf). There is no cycle and no behavioural effect."
+   },
+   {
+    "id": "se-c1",
+    "source": "build search contract (header does not scroll)",
+    "why": "Design decision: architecture's PageScaffold has a header parameter made for the search box, which stays above the list. A text field inside a lazy item would lose focus when scrolled away."
+   },
+   {
+    "id": "se-c2",
+    "source": "build search contract (ExploreTile model)",
+    "why": "The package's own model, needed because Genre has no colour. This is R2-conformant."
+   },
+   {
+    "id": "se-c3",
+    "source": "build search contract (private labelOf copy)",
+    "why": "Duplicates the source-to-label mapping so that data does not depend on ui. Harmless."
+   },
+   {
+    "id": "se-r1",
+    "source": "review search outside (AppNavigator.switchTo for browse tiles)",
+    "why": "The only visible effects are that last_page becomes 'songs' (the next cold start opens Songs) and the status line clears. R9 routes every page change through open(), and adding a second way to change pages would be a contract change for a cosmetic side effect of the old code bypassing open()."
+   },
+   {
+    "id": "sp-c1",
+    "source": "build settings-playback contract (own TuningRepository)",
+    "why": "R1-conformant: a package-owned repository through Container.single. It works."
+   },
+   {
+    "id": "ca-c1",
+    "source": "build casting contract (remote panel inside PickPlayer)",
+    "why": "Solved inside the package. The flow and the dialogs match the Java."
+   },
+   {
+    "id": "ca-c2",
+    "source": "build casting contract (Back pops an invisible working overlay)",
+    "why": "Back during an invisible wait (players loading, a send, a Cast connecting) cancels that wait instead of going back a page. Sends still finish on scopes.app with their toasts. Treating Back as cancel is reasonable, and the fix would redesign the overlay and navigator contract (NavViewModel.back, OverlayEntry) across casting and server-login."
+   },
+   {
+    "id": "ca-r1",
+    "source": "review casting outside (invisible overlay flag)",
+    "why": "Same as ca-c2: a navigation redesign for a short window in which Back acts as cancel. Accepted."
+   },
+   {
+    "id": "lu-c1",
+    "source": "build language-updates contract (pure-action overlays + appViewModel)",
+    "why": "Solved inside the package. appViewModel keeps state the old activity kept in fields, which section 5.9 allows."
+   },
+   {
+    "id": "lu-c2",
+    "source": "build language-updates contract (auto check once per activity)",
+    "why": "Solved inside the package with the activity identity. It behaves like onCreate."
+   },
+   {
+    "id": "lu-c3",
+    "source": "build language-updates contract (getSharedPreferences in UpdatesRepository)",
+    "why": "It is under data/, and section 7 makes this package the owner of 'updates', so R1 allows it."
+   },
+   {
+    "id": "st-r3",
+    "source": "review settings outside (now-playing re-arm waveFailedShown on every setWaveLive)",
+    "why": "PlayerLookRepository re-arms when Prefs.WaveLive changes value, and the switch always flips the value. The only miss is a grant that writes the same 'true' after the permission was revoked in system settings. Even then, the next wave_live_failed toast may simply not repeat. The player ViewModel re-reads waveLive() each time it opens, so the wave itself is right."
+   },
+   {
+    "id": "th-c2",
+    "source": "build themes contract (ThemesViewModel shared via appViewModel)",
+    "why": "Works. The browser state must outlive pages, which section 5.9 allows for appViewModel."
+   },
+   {
+    "id": "ly-c2",
+    "source": "build lyrics contract (locale passed from the composable)",
+    "why": "Solved inside the package. The data layer has no window locale."
+   },
+   {
+    "id": "ly-c3",
+    "source": "build lyrics contract (playerOpen via Background)",
+    "why": "Solved inside the package by reading NavState.playerOpen."
+   },
+   {
+    "id": "sl-c1",
+    "source": "build server-login contract (own ServerLoginRepository)",
+    "why": "R1-conformant: a package-owned repository through Container.single."
+   },
+   {
+    "id": "sl-c2",
+    "source": "build server-login contract (PlexServer model)",
+    "why": "R2-conformant mapping. The token stays out of toString."
+   },
+   {
+    "id": "it-2b",
+    "source": "integration-todo.md (settings collects statusRevision)",
+    "why": "The settings page shows no sync status. generalSettings (Java 2954-3197) draws only the 'copy sync diagnostics' row, so there is nothing to redraw."
+   },
+   {
+    "id": "lo-np-0",
+    "source": "review-now-playing left_open 0",
+    "why": "Seek bar colour before the cover answers. The spec's table says white. Cosmetic."
+   },
+   {
+    "id": "lo-np-1",
+    "source": "review-now-playing left_open 1",
+    "why": "The look is kept across reopening, which skips the Java's white flash. Cosmetic."
+   },
+   {
+    "id": "lo-np-2",
+    "source": "review-now-playing left_open 2",
+    "why": "Marquee fading differs. Compose has no hook for it. Cosmetic."
+   },
+   {
+    "id": "lo-np-3",
+    "source": "review-now-playing left_open 3",
+    "why": "The idle timer restarts on any finger rather than only the first. Minor."
+   },
+   {
+    "id": "lo-np-4",
+    "source": "review-now-playing left_open 4",
+    "why": "Hardware-keyboard focus on hidden controls. Unverified and minor."
+   },
+   {
+    "id": "lo-np-5",
+    "source": "review-now-playing left_open 5",
+    "why": "Believed correct. Needs a device to check."
+   },
+   {
+    "id": "lo-ac-2",
+    "source": "review-accounts left_open 2",
+    "why": "YouTube account and Deezer profile lists belong to the page. Leaving the page cancels them, by design."
+   },
+   {
+    "id": "lo-ac-3",
+    "source": "review-accounts left_open 3",
+    "why": "The Spotify conditions are re-read on every change of accounts.services that the reviewer traced. No visible difference."
+   },
+   {
+    "id": "lo-hm-0",
+    "source": "review-home left_open 0",
+    "why": "A few frames of different easing in the deck animation."
+   },
+   {
+    "id": "lo-hm-1",
+    "source": "review-home left_open 1",
+    "why": "Waits for the async library read (R4). The home draws once it is read."
+   },
+   {
+    "id": "lo-hm-2",
+    "source": "review-home left_open 2",
+    "why": "There is no exact Java trigger to copy. Any input change or reopening of Home asks again."
+   },
+   {
+    "id": "lo-hm-3",
+    "source": "review-home left_open 3",
+    "why": "Matches the Java (an empty visible list)."
+   },
+   {
+    "id": "lo-lc-0",
+    "source": "review-library-collections left_open 0",
+    "why": "A stale new-releases read without any trigger. The reviewer judged that the triggers that remain are covered."
+   },
+   {
+    "id": "lo-lc-1",
+    "source": "review-library-collections left_open 1",
+    "why": "Cannot differ on a real phone: sync_status is never written empty."
+   },
+   {
+    "id": "lo-lc-2",
+    "source": "review-library-collections left_open 2",
+    "why": "The follow and release caches live for the process. Each opening asks again, so nothing visible changes."
+   },
+   {
+    "id": "lo-lc-3",
+    "source": "review-library-collections left_open 3",
+    "why": "Shows the title only until the async library read ends (R4)."
+   },
+   {
+    "id": "lo-lc-4",
+    "source": "review-library-collections left_open 4",
+    "why": "Matches the Java watcher, which waited only on `subscribing`."
+   },
+   {
+    "id": "lo-se-0",
+    "source": "review-search left_open 0",
+    "why": "Same as se-r1."
+   },
+   {
+    "id": "lo-se-1",
+    "source": "review-search left_open 1",
+    "why": "Architecture N18 and the card decided this."
+   },
+   {
+    "id": "lo-se-2",
+    "source": "review-search left_open 2",
+    "why": "Follows the AppActions.refresh contract (5.10)."
+   },
+   {
+    "id": "lo-se-3",
+    "source": "review-search left_open 3",
+    "why": "Only for a box that holds nothing but spaces, with Search pressed again. Minor."
+   },
+   {
+    "id": "lo-se-4",
+    "source": "review-search left_open 4",
+    "why": "Same as hm-c1. Only on malformed data."
+   },
+   {
+    "id": "lo-ca-0",
+    "source": "review-casting left_open 0",
+    "why": "Same as ca-c2."
+   },
+   {
+    "id": "lo-ca-1",
+    "source": "review-casting left_open 1",
+    "why": "The shell's design: overlays survive a recreation."
+   },
+   {
+    "id": "lo-ca-2",
+    "source": "review-casting left_open 2",
+    "why": "Widgets that approximate the platform's look. Cosmetic."
+   },
+   {
+    "id": "lo-ca-3",
+    "source": "review-casting left_open 3",
+    "why": "Line spacing approximation. Cosmetic."
+   },
+   {
+    "id": "lo-st-2",
+    "source": "review-settings left_open 2",
+    "why": "Same as st-r3."
+   },
+   {
+    "id": "lo-st-4",
+    "source": "review-settings left_open 4",
+    "why": "Same as it-2b."
+   },
+   {
+    "id": "lo-st-5",
+    "source": "review-settings left_open 5",
+    "why": "Only shows on a build without a versionName. Cosmetic."
+   },
+   {
+    "id": "lo-ly-0",
+    "source": "review-lyrics left_open 0",
+    "why": "The Java kept the scroll position by accident of reusing the view. Starting at 0 is better and was a deliberate choice."
+   },
+   {
+    "id": "lo-ly-1",
+    "source": "review-lyrics left_open 1",
+    "why": "Each item matches the spec or a rule (architecture 6.5)."
+   },
+   {
+    "id": "lo-ly-2",
+    "source": "review-lyrics left_open 2",
+    "why": "Line height needs a device to compare. Cosmetic."
+   },
+   {
+    "id": "lo-lm-1",
+    "source": "review-local-music left_open 1",
+    "why": "Dialogs survive a recreation (F3/R4). Harmless."
+   },
+   {
+    "id": "lo-lm-2",
+    "source": "review-local-music left_open 2",
+    "why": "A race of a few milliseconds at window finish. Very rare."
+   },
+   {
+    "id": "lo-lm-4",
+    "source": "review-local-music left_open 4",
+    "why": "Checked against the Java by the reviewer and accepted."
+   },
+   {
+    "id": "lo-sm-0",
+    "source": "review-song-menu left_open 0",
+    "why": "The shared 1.45em line-height convention. A few pixels at most."
+   },
+   {
+    "id": "lo-sm-1",
+    "source": "review-song-menu left_open 1",
+    "why": "Follows R6: Messages drops toasts while the activity is stopped."
+   },
+   {
+    "id": "lo-sm-2",
+    "source": "review-song-menu left_open 2",
+    "why": "No repair needed."
+   },
+   {
+    "id": "lo-dt-1",
+    "source": "review-detail left_open 1",
+    "why": "R5 allows it: one ViewModel per entry. The status line is still written only while the page is on screen."
+   },
+   {
+    "id": "lo-dt-2",
+    "source": "review-detail left_open 2",
+    "why": "Follows the AppActions.refresh pageWork contract (5.10)."
+   },
+   {
+    "id": "lo-dt-3",
+    "source": "review-detail left_open 3",
+    "why": "The order of toast and reload differs by about a frame. Invisible."
+   },
+   {
+    "id": "lo-dt-4",
+    "source": "review-detail left_open 4",
+    "why": "R4 requires the IO read."
+   },
+   {
+    "id": "lo-ls-1",
+    "source": "review-library-songs left_open 1",
+    "why": "Architecture section 11 item 12 accepts it."
+   },
+   {
+    "id": "lo-ls-2",
+    "source": "review-library-songs left_open 2",
+    "why": "R11: lists follow their flows live."
+   },
+   {
+    "id": "lo-ls-3",
+    "source": "review-library-songs left_open 3",
+    "why": "R4: the read is async."
+   },
+   {
+    "id": "lo-ls-4",
+    "source": "review-library-songs left_open 4",
+    "why": "Nothing on screen changes."
+   },
+   {
+    "id": "lo-dr-0",
+    "source": "review-downloads-radio left_open 0",
+    "why": "Not reachable: a sign-in happens on Accounts, and coming back opens a new radio entry, which asks."
+   },
+   {
+    "id": "lo-dr-1",
+    "source": "review-downloads-radio left_open 1",
+    "why": "Same as dr-c2."
+   },
+   {
+    "id": "lo-dr-2",
+    "source": "review-downloads-radio left_open 2",
+    "why": "Nothing else writes the 'radio' prefs. No visible difference."
+   },
+   {
+    "id": "lo-sc-0",
+    "source": "review-scrobbling left_open 0",
+    "why": "Only reached when the user puts the form away and then leaves the page while Connect runs, which is in effect a cancel. R4 cancels page work, as the card decided."
+   },
+   {
+    "id": "lo-sc-1",
+    "source": "review-scrobbling left_open 1",
+    "why": "Compose has no NO_SUGGESTIONS flag. Some keyboards may differ."
+   },
+   {
+    "id": "lo-sc-2",
+    "source": "review-scrobbling left_open 2",
+    "why": "One frame of the previous reading."
+   },
+   {
+    "id": "lo-sc-3",
+    "source": "review-scrobbling left_open 3",
+    "why": "The shared line-height convention."
+   },
+   {
+    "id": "lo-dl-0",
+    "source": "review-desktop-link left_open 0",
+    "why": "TalkBack role kept consistent with the shared menu rows."
+   },
+   {
+    "id": "lo-dl-1",
+    "source": "review-desktop-link left_open 1",
+    "why": "At most one broadcast behind. No contract exposes the statics outside data."
+   },
+   {
+    "id": "lo-dl-2",
+    "source": "review-desktop-link left_open 2",
+    "why": "A recreation edge case that neither the spec nor the Java covers. The outcome is close."
+   },
+   {
+    "id": "lo-dl-3",
+    "source": "review-desktop-link left_open 3",
+    "why": "A note on verification, not a defect."
+   },
+   {
+    "id": "lo-sp-0",
+    "source": "review-settings-playback left_open 0",
+    "why": "R4: the cache size is read on IO."
+   },
+   {
+    "id": "lo-sp-1",
+    "source": "review-settings-playback left_open 1",
+    "why": "Look approximated in the app palette. The behaviour matches."
+   },
+   {
+    "id": "lo-sp-2",
+    "source": "review-settings-playback left_open 2",
+    "why": "Dialogs survive a recreation. Harmless."
+   },
+   {
+    "id": "lo-sp-3",
+    "source": "review-settings-playback left_open 3",
+    "why": "Same as the Java and the spec."
+   },
+   {
+    "id": "lo-sp-4",
+    "source": "review-settings-playback left_open 4",
+    "why": "Same as the Java."
+   },
+   {
+    "id": "lo-lu-0",
+    "source": "review-language-updates left_open 0",
+    "why": "Allowed by F3/R4."
+   },
+   {
+    "id": "lo-lu-1",
+    "source": "review-language-updates left_open 1",
+    "why": "Progress bar approximation. Cosmetic."
+   },
+   {
+    "id": "lo-lu-2",
+    "source": "review-language-updates left_open 2",
+    "why": "Same as the Java."
+   },
+   {
+    "id": "lo-lu-3",
+    "source": "review-language-updates left_open 3",
+    "why": "Same as the Java."
+   },
+   {
+    "id": "lo-th-0",
+    "source": "review-themes left_open 0",
+    "why": "Only the popup's anchor differs, and only when two labels share a prefix."
+   },
+   {
+    "id": "lo-th-1",
+    "source": "review-themes left_open 1",
+    "why": "Architecture N15 and open question 9."
+   },
+   {
+    "id": "lo-th-2",
+    "source": "review-themes left_open 2",
+    "why": "Timing only (R4)."
+   },
+   {
+    "id": "lo-th-3",
+    "source": "review-themes left_open 3",
+    "why": "Progress bar approximation."
+   },
+   {
+    "id": "lo-th-4",
+    "source": "review-themes left_open 4",
+    "why": "Same visible result."
+   },
+   {
+    "id": "lo-th-5",
+    "source": "review-themes left_open 5",
+    "why": "Unverified on a device. Minor."
+   },
+   {
+    "id": "lo-th-6",
+    "source": "review-themes left_open 6",
+    "why": "Read in the bytecode. Unverified on a device."
+   },
+   {
+    "id": "lo-sl-0",
+    "source": "review-server-login left_open 0",
+    "why": "A one-request window after the dialog was put away. The pick list's overlay is already gone."
+   },
+   {
+    "id": "lo-sl-1",
+    "source": "review-server-login left_open 1",
+    "why": "Same as ca-c2: Back cancels an invisible wait."
+   },
+   {
+    "id": "lo-sl-2",
+    "source": "review-server-login left_open 2",
+    "why": "The Java lost the whole dialog on a recreation anyway."
+   },
+   {
+    "id": "lo-sl-3",
+    "source": "review-server-login left_open 3",
+    "why": "A note on verification, not a defect."
+   }
+  ],
+  "already_resolved": [
+   {
+    "id": "np-c1",
+    "how": "EnginePlaybackRepository.videoSeen (data/playback/EnginePlaybackRepository.kt 139-142) calls PlaybackService.playerAway(!watch.front) before playerSeen, so both halves of seenVideo() are sent whenever the player or VideoPanel reports."
+   },
+   {
+    "id": "ac-c3",
+    "how": "Server sign-in (ServerLoginRepository.signedIn, line 200) calls c.accounts.refresh() and then c.sync.sync(kind). That changes services and/or sync.busy, and AccountsViewModel re-reads details() on both, so the new server name shows."
+   },
+   {
+    "id": "st-c2",
+    "how": "data/lyrics/LyricsRepository.kt 131-135 watches KaraokeLyrics, LyricServices, RomanizedLyrics, RomanizedScripts and TraditionalLyrics and drops the held lyrics (lyricsChanged) when any of them changes."
+   },
+   {
+    "id": "st-r2",
+    "how": "Same as st-c2: the lyrics package observes the five prefs itself."
+   },
+   {
+    "id": "lo-st-1",
+    "how": "Same as st-c2."
+   },
+   {
+    "id": "ly-c1",
+    "how": "Same as st-c2: solved inside data/lyrics by watching the prefs."
+   },
+   {
+    "id": "it-3",
+    "how": "QueueList reads state.phoneShuffle for its label (ui/components/QueueList.kt 163-165). MiniPlayer, PlayerBar and PlayerControls read state.shuffle, which is nowShuffle() as in the Java 1784/2360. Nothing else reads shuffle."
+   },
+   {
+    "id": "it-4",
+    "how": "The only FeedItem.Collection reader in ui/state is Cards.kt feedCardLine, which uses item.albumLabel. Nothing builds FeedItem.Collection outside data/core."
+   },
+   {
+    "id": "it-5",
+    "how": "MainActivityTest already asserts that 'Home is not built yet' does not exist. Only the test name is stale (fix C4)."
+   },
+   {
+    "id": "dr-c1",
+    "how": "DownloadsRepository.clear(tracks) exists since 79e0942. Switching the ViewModel to it is fix C3."
+   }
+  ]
+ },
+ {
+  "group": "A. Sync status, Deezer profile switch and playlist edits (shared contracts)",
+  "items": [
+   {
+    "id": "A1",
+    "done": true,
+    "what": "AccountsViewModel.extra now combines accounts.services, sync.busy and sync.statusRevision, so each part of a sync reads status(spotify/youtube) and the details again. Nothing else changed."
+   },
+   {
+    "id": "A2",
+    "done": true,
+    "what": "PlaylistsViewModel.state takes combine(c.sync.busy, c.sync.statusRevision) { b, _ -> b } as its fifth input (a nested combine), so the empty note re-reads youtube sync_status after each part. The comment is updated."
+   },
+   {
+    "id": "A3",
+    "done": true,
+    "what": "Repositories.kt AccountsRepository gains `val switched: SharedFlow<String>` and `fun switched(source)`, both with no-op defaults (private NoSwitch flow). EngineAccountsRepository overrides them with MutableSharedFlow(extraBufferCapacity = 4). EngineSignInRepository.switchDeezer calls c.accounts.switched(Sources.DEEZER) right after c.home.forget. In its init, FollowedArtistsRepository collects switched on c.scopes.app; on deezer it sets deezer = null and bumps the new FollowedState.deezerRound. ArtistsBase carries deezerRound, and when it changes the onEach sets askedDeezer = false, so the page asks again at once. askDeezer also drops an answer it started before a switch (compares the round). New test: FollowedArtistsRepositoryTest."
+   },
+   {
+    "id": "A4",
+    "done": true,
+    "what": "EnginePlaylistsRepository.add uses change(null), so only remove() emits edited. The KDoc of PlaylistsRepository.edited and of change() is updated. In LibraryRepositoriesTest, heard now stays empty after add and is listOf(made) after remove."
+   }
+  ],
+  "build_ok": true,
+  "tests": "Full check passed (`:app:compilePreviewKotlin :app:testDebugUnitTest -q --offline`, then `git checkout gradlew`). 143 tests ran with 0 failures and 0 errors: the 142 that existed plus the new FollowedArtistsRepositoryTest. LibraryRepositoriesTest passes 9/9 with the changed expectations. No test covers A1, A2 or the ArtistsViewModel re-ask; nothing was run on a phone.",
+  "commit": "6adebc4",
+  "doubts": [
+   "A3 departs from the fix text on purpose: the switch does NOT reset deezerFailed. Java 2790 only sets deezerFollowed=null and deezerFollowedAsked=false and leaves deezerFollowedFailed as it was. So after an earlier failed reading the page shows artists_empty, not loading, until the new answer arrives, as the Java did. If the fix text was meant literally, add deezerFailed = false to the copy() in FollowedArtistsRepository's init.",
+   "A3 adds something the Java lacks: askDeezer remembers deezerRound when it starts and drops its answer if a switch happened meanwhile. Without this, an old-profile answer still in flight could land after the switch and bring back the old follows. In the normal case there is no visible difference.",
+   "One extra file was needed: the new test app/src/test/kotlin/org/sonora/personal/data/collections/FollowedArtistsRepositoryTest.kt. PlaylistsViewModel and ArtistsViewModel both live in the listed CollectionsViewModel.kt, so no other main-source file was touched.",
+   "The test only checks that the switched signal is wired: another service is ignored, and a Deezer switch drops the list and raises the round. It does not run a real Deezer reading, so the dropping of an in-flight answer is not tested, and neither is the ViewModel's re-ask."
+  ]
+ },
+ {
+  "group": "A. Sync status, Deezer profile switch and playlist edits (shared contracts)",
+  "verdicts": [
+   {
+    "id": "A1",
+    "correct": true,
+    "problem": "None found. AccountsViewModel.extra now combines accounts.services, sync.busy and sync.statusRevision, and mapLatest reads status(spotify/youtube) and the details again. EngineSyncRepository bumps statusWritten right after it writes sync_status with apply() (line 249), so each part redraws as the Java's stale/showRows on page accounts did (3462-3467). Nothing else in the file changed.",
+    "repaired": "nothing"
+   },
+   {
+    "id": "A2",
+    "correct": true,
+    "problem": "None found. The fifth input of PlaylistsViewModel.state is combine(c.sync.busy, c.sync.statusRevision) { busy, _ -> busy }. Both are StateFlows, so the first value comes at once. The block reads c.sync.status(YOUTUBE) again on each part, which matches Java 3466-3467 (playlists.length()==0 -> showRows) with the note from 992. The comment is updated.",
+    "repaired": "nothing"
+   },
+   {
+    "id": "A3",
+    "correct": true,
+    "problem": "No defect found. The switched signal sits on the shared AccountsRepository with no-op defaults, so the test fakes compile. EngineAccountsRepository uses MutableSharedFlow(extraBufferCapacity = 4) with tryEmit. switchDeezer sends it right after home.forget. FollowedArtistsRepository is a container single, so its init collector starts only once, and scopes.app is Main.immediate, so it subscribes at once. R9 holds because the only meeting point is a shared repository. Leaving out deezerFailed = false departs from the fix text, but it is right: Java 2790 sets only deezerFollowed=null and deezerFollowedAsked=false, and line 883 then shows artists_empty while the failed flag is still set, and the Java is the final word. The round guard in askDeezer goes beyond the Java but is harmless: an old answer that is dropped is replaced by the re-ask, or by the next opening's ask. One small difference I accept: if an Artists ViewModel is still alive on the back stack, it asks again at once instead of at the next drawing. That costs one extra network read and changes nothing on screen. ArtistsViewModel declares deezerRound before base, so the property is set up before the flow uses it.",
+    "repaired": "nothing"
+   },
+   {
+    "id": "A4",
+    "correct": true,
+    "problem": "None found. add now uses change(null), so only remove emits edited. This matches Java 1580-1581 (playlistJob with after=null) and 1124 (only 'Remove from this playlist' reloads). DetailViewModel is the only collector of edited, so no other package depended on an add emitting. The KDoc of edited and of change() is updated. LibraryRepositoriesTest now expects heard to stay empty after add and to be listOf(made) after remove.",
+    "repaired": "nothing"
+   }
+  ],
+  "build_ok": true,
+  "tests": "Full check passed (`:app:compilePreviewKotlin :app:testDebugUnitTest -q --offline`, exit 0, then `git checkout gradlew`). 143 tests ran across 20 suites with 0 failures and 0 errors. No test covers A1, A2 or the ArtistsViewModel re-ask; nothing was run on a phone.",
+  "commit": "6adebc4 (no repair commit needed; working tree clean)"
+ },
+ {
+  "group": "B. Platform bridge: tell 'not asked' and 'cancelled' apart from 'refused'",
+  "items": [
+   {
+    "id": "B1",
+    "done": true,
+    "what": "PlatformBridge gains `suspend fun consentAnswer(sender): Boolean? = consent(sender)` as a default. ActivityBridge.consentAnswer returns null when consents.ask returns null or when the result's data carries StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION. Otherwise it returns resultCode == RESULT_OK. consent() is now consentAnswer(sender) == true. LocalMusicRepository.askToWrite returns c.platform.consentAnswer(sender), so a write request that cannot be sent now leads to applyTags(track, changes, false) and the tags_saved_app toast. Tested in ActivityBridgeTest.aConsentScreenThatCannotBeShownIsNoRefusal (no window, OK, CANCELED, and Robolectric setThrowIntentSenderException)."
+   },
+   {
+    "id": "B2",
+    "done": true,
+    "what": "LocalMusicRepository.deleteFile uses consentAnswer at both consent points (Android 11+ delete request, and the Android 10 RecoverableSecurityException path) through a private refusal() helper. null gives FileDeletion.Failed, so the ViewModel toasts delete_file_failed. false gives Kept. true goes on as before. There is no unit test for this mapping: the repository needs the engine library and MediaStore."
+   },
+   {
+    "id": "B3",
+    "done": true,
+    "what": "PlatformBridge.kt has `enum class PermissionAnswer { Granted, Refused, Cancelled, Unanswered }` and a default `request(name)`. ActivityBridge replaces RequestPermission with a private AskPermission contract. It makes the same intent (delegated to RequestPermission), returns a synchronous Granted when the permission is already held, and parses an empty or missing grant array as Cancelled, otherwise Granted or Refused by grants[0]. The Kind's unanswered value is PermissionAnswer.Unanswered, and a null from ask() maps to Unanswered. permission(name) = granted(name) || request(name) == Granted. LocalMusicViewModel.scan: Granted runs scanPhone. Refused shows PermissionNeeded when there is no rationale, otherwise the permission_denied toast. Cancelled toasts permission_denied. Unanswered does nothing. Tested in ActivityBridgeTest.aPermissionAnswerTellsARefusalFromABreakOffAndFromNoAnswer."
+   },
+   {
+    "id": "B4",
+    "done": true,
+    "what": "GeneralFactsRepository.setWaveLive calls c.platform.request(RECORD_AUDIO). On Unanswered it stores nothing and shows no toast. Otherwise it stores answer == Granted and toasts wave_live_denied when not granted. The finally block is unchanged. Tested in a new app/src/test/kotlin/org/sonora/personal/data/settings/WaveLiveTest.kt: no window, a cancelled request, and a granted request."
+   }
+  ],
+  "build_ok": true,
+  "tests": "Full check passed (compilePreviewKotlin + testDebugUnitTest --offline): 148 tests, 0 failures. That includes 5 new tests: 2 in ActivityBridgeTest and 3 in the new WaveLiveTest.",
+  "commit": "8cccea4",
+  "doubts": [
+   "One extra file was added: the test app/src/test/kotlin/org/sonora/personal/data/settings/WaveLiveTest.kt. No other file outside the list was changed.",
+   "The old Java logged 'cannot delete a file: <exception>' when the delete consent could not be sent. The Kotlin cannot see that exception (the bridge swallows it, or it sits inside the result extra), so FileDeletion.Failed from a consent that could not be shown is not logged. The toast matches the Java.",
+   "In Robolectric, a framework Activity answers a second requestPermissions straight away with empty arrays while its first request has not gone through dispatchRequestPermissionsResult (the mHasCurrentPermissionsRequest flag). The tests therefore use a new window for each permission question. On a real phone that same path ('Can request only one set of permissions at a time') now gives Cancelled, so the permission_denied toast for scan, where the Java toasted too.",
+   "The consents Kind's own 'unanswered' value (window closed for good, or the question let go) is still RESULT_CANCELED with no data, so it maps to false (Kept / nothing said), not null. This matches the Java, which got no onActivityResult in that case and said nothing.",
+   "Nothing was run on a phone."
+  ]
+ },
+ {
+  "group": "B. Platform bridge: tell 'not asked' and 'cancelled' apart from 'refused'",
+  "verdicts": [
+   {
+    "id": "B1",
+    "correct": true,
+    "problem": "None found. consentAnswer returns null when consents.ask gives null (no window, or launcher.launch threw) or when the result's data has StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION. This is how activity 1.10.1's ComponentActivity reports a SendIntentException. Otherwise it returns resultCode == RESULT_OK. askToWrite passes the answer through, and LocalMusicViewModel maps null to applyTags(track, changes, false) (tags_saved_app), true to writeTags, and false to nothing. That matches MainActivity-0.15.java 4321-4322 and the RETAG branch at 4379-4382. The bridge's own unanswered value (RESULT_CANCELED with no data) still gives false, so nothing is said, as in the Java. One small difference: with no window at all, Kotlin keeps the tags in the app, where the Java's `if(!alive)return` did nothing. The fix text asked for this, and it is an edge case.",
+    "repaired": "no"
+   },
+   {
+    "id": "B2",
+    "correct": true,
+    "problem": "None found. Both consent points (the Android 11+ createDeleteRequest, and the Android 10 RecoverableSecurityException) go through refusal(consentAnswer). null gives FileDeletion.Failed, which the ViewModel toasts as delete_file_failed (Java 4354/4357 send to the catch at 4362-4363). false gives Kept with no toast (Java DELETE_FILE result != OK returns quietly). true runs the old flow unchanged, including the Android 10 retry delete and its delete_file_failed. The Java also logged 'cannot delete a file'; Kotlin cannot see that exception, so it is not logged. Logging only, and the earlier agent noted it.",
+    "repaired": "no"
+   },
+   {
+    "id": "B3",
+    "correct": true,
+    "problem": "None found. AskPermission uses RequestPermission's intent (ACTION_REQUEST_PERMISSIONS), so ComponentActivity still sends it through ActivityCompat.requestPermissions. getSynchronousResult gives Granted when the permission is already held. parseResult reads EXTRA_PERMISSION_GRANT_RESULTS: empty or missing is Cancelled, otherwise grants[0] gives Granted or Refused. The Kind's unanswered value and a null from ask() both map to Unanswered. scan() checks granted() before it asks. Granted then scans. Refused shows PermissionNeeded when there is no rationale, otherwise toasts permission_denied (Java 4456-4459: Refused always has permissions.length>0). Cancelled toasts permission_denied, as Java's empty-array path did. Unanswered does nothing, as when Java never got onRequestPermissionsResult. permission() keeps its Boolean meaning for its other caller (DefaultAppActions POST_NOTIFICATIONS). TestContainer compiles through the interface defaults.",
+    "repaired": "no"
+   },
+   {
+    "id": "B4",
+    "correct": true,
+    "problem": "None found. setWaveLive still asks only when the microphone is not granted. Unanswered stores nothing and toasts nothing, as when Java's onRequestPermissionsResult never ran. Granted, Refused and Cancelled store answer == Granted and toast wave_live_denied when not granted, matching Java 4462-4466, where grants.length==0 gives granted=false. The finally block still refreshes microphone and asking. WaveLiveTest covers no window, a broken-off question and a granted question.",
+    "repaired": "no"
+   }
+  ],
+  "build_ok": true,
+  "tests": "Full check (compilePreviewKotlin + testDebugUnitTest --offline) passed: 148 tests, 0 failures, 0 errors. gradlew restored after the run.",
+  "commit": "8cccea4 (no new commit: nothing needed repair)"
+ },
+ {
+  "group": "C. Sort pick, in-app theme browser, clearing downloads, shell test",
+  "items": [
+   {
+    "id": "C1",
+    "done": true,
+    "what": "SortButton has a new `onSame: () -> Unit = {}` parameter. The popup item reads settings.get(list) before settings.set, and calls onSame when that value already equals order.stored; it reads onSame through rememberUpdatedState. In SongsPages.kt, LibraryList now takes the Pref instead of a lambda and builds the control with remember(sort, listState). DetailPage.kt builds it with remember(listState), above the early return. In both, onSame runs scope.launch { listState.scrollToItem(0) }. The static SongsSort, FavoritesSort and SortKey vals are removed. Added a test to SongsTest: picking the order already stored calls onSame once, and picking a different order does not."
+   },
+   {
+    "id": "C2",
+    "done": true,
+    "what": "Added `data object ThemeBrowser : Overlay // themes: exploreThemes() (pure action)` to Navigation.kt. ThemesFeature lists it in overlays. Its OverlayContent gets the ViewModel with appViewModel { ThemesViewModel(it) }, with no key as in Background(), then runs LaunchedEffect(Unit) { vm.explore(); dismiss() }. The AppearanceSettings a:explore row now calls LocalNavigator.current.show(Overlay.ThemeBrowser), keeps ValueIcon(R.drawable.up_external), and the workaround comment is gone. Nothing else used the settings copy of THEMES_URL, so I removed it from GeneralSettings.kt. New ThemesFeatureTest checks that the overlay opens the browser the background draws, calls dismiss once, and is listed by ThemesFeature."
+   },
+   {
+    "id": "C3",
+    "done": true,
+    "what": "DownloadsViewModel.clear(tracks) is now viewModelScope.launch { c.downloads.clear(tracks) }. KeptSongs.kt was deleted with git rm and its import removed. EngineDownloadsRepository.clear(tracks) already runs on the app scope and IO, so the work still finishes after the page is gone. New DownloadsViewModelTest checks that the counted list reaches clear(tracks) in one call and remove is never called."
+   },
+   {
+    "id": "C4",
+    "done": true,
+    "what": "Renamed the test to theWindowComposesAndHomeReplacesThePlaceholder. The body is unchanged."
+   }
+  ],
+  "build_ok": true,
+  "tests": "The full check passed: :app:compilePreviewKotlin and :app:testDebugUnitTest ran --offline, followed by git checkout gradlew. 152 tests in the fresh result XMLs, 0 failures, 0 errors. That includes the new SongsTest.theOrderAlreadyStoredPickedAgainIsToldToTheCaller, ThemesFeatureTest (2 tests) and DownloadsViewModelTest (1 test). Nothing was run on a phone.",
+  "commit": "61632a1",
+  "doubts": [
+   "Changed one main file outside the list: ui/settings/GeneralSettings.kt. I removed `const val THEMES_URL` there because nothing used it after C2. The task said to keep it only if something else still used it.",
+   "Added test files outside the list: ui/components/SongsTest.kt (one new test), and new ui/themes/ThemesFeatureTest.kt and state/downloads/DownloadsViewModelTest.kt.",
+   "The KDoc above THEMES_URL in ui/themes/ThemeBrowser.kt still says '(THEMES_URL, as the settings package also names it)'. That is now out of date, but I left it because the file is not in this group.",
+   "The test count is 152, not the 142 + 4 = 146 I expected. All result files were rewritten by this run, so the baseline of 142 given in the task is probably old.",
+   "I did not check on a device that the re-picked order really scrolls to the top while the popup closes, or that the ThemeBrowser overlay opens the WebView dialog through Background(). The unit test covers only the ViewModel flag and the dismiss call."
+  ]
+ },
+ {
+  "group": "C. Sort pick, in-app theme browser, clearing downloads, shell test",
+  "verdicts": [
+   {
+    "id": "C1",
+    "correct": true,
+    "problem": "None found. Java line 456 writes the pref, redraws and scrolls to the top on every pick. SortButton now reads settings.get(list) before set and calls onSame when the value was already stored. A changed value, including an unknown stored value replaced by the default, still moves the StateFlow: Songs and Favorites watch the raw `stored` and Detail watches settings.flow(DetailSort), so those pages scroll through the existing collectors. The only callers of SortButton are Songs, Favorites and Detail, and all three pass onSame. In DetailPage the remembered control is built above the early return, so no remember call is conditional.",
+    "repaired": ""
+   },
+   {
+    "id": "C2",
+    "correct": true,
+    "problem": "Behaviour is correct. It matches the existing pure-action pattern (LanguageFeature's UpdateCheck): appViewModel with no key returns the same activity-store ThemesViewModel that Background() draws ThemeBrowser from, explore() only sets the open flag, so the single-instance guard of exploreThemes (3147) holds, and the row keeps up_external as at Java 3202. The only leftover was the KDoc on THEMES_URL in ui/themes/ThemeBrowser.kt, which still said the settings package also names that constant. That stopped being true once GeneralSettings dropped its copy.",
+    "repaired": "Changed the THEMES_URL KDoc in ThemeBrowser.kt to 'The community themes page.' (commit db4bcd9)."
+   },
+   {
+    "id": "C3",
+    "correct": true,
+    "problem": "None found. EngineDownloadsRepository.clear(tracks) copies the counted list, removes it with Offline.remove on the app scope with IO context, and reads the state once at the end. That matches Java 1504-1507 (the list counted when the dialog opened, removed off the main thread) and survives the page going away. KeptSongs.kt is deleted and nothing references removeKept any more. DownloadsPage still calls vm.clear(counted).",
+    "repaired": ""
+   },
+   {
+    "id": "C4",
+    "correct": true,
+    "problem": "None found. Only the test name changed, the body is untouched, and nothing else refers to the old name.",
+    "repaired": ""
+   }
+  ],
+  "build_ok": true,
+  "tests": "Ran the full check after my change: :app:compilePreviewKotlin and :app:testDebugUnitTest with --offline, then git checkout gradlew. The result XMLs were written by this run and show 152 tests, 0 failures, 0 errors. Nothing was run on a phone.",
+  "commit": "db4bcd9"
+ },
+ {
+  "feature_list": "Done in commit 04bb0ac. FeatureCatalog.all is now the literal list of the 19 feature objects in the old order (Home, Songs, Collections, Detail, Search, SongMenu, Casting, Downloads, Accounts, Servers, Scrobbling, Desktop, Settings, PlaybackSettings, Themes, Language, NowPlaying, Lyrics, LocalMusic). FEATURE_CLASSES, the Class.forName lookup and the 19 @Keep marks are gone. The \"not built yet\" placeholder is also gone because nothing needs it any more. FeaturePage and FeatureSlot draw nothing if a feature is missing, and FeatureOverlay dismisses such an overlay at once so it cannot hold Back. A new unit test (app/src/test/kotlin/org/sonora/personal/ui/app/FeatureCatalogTest.kt, using EveryPlace.kt) checks there are 19 features and that every Destination, every feature Overlay and every Slot has exactly one feature. Sidebar and Queue stay with the shell. EveryPlace uses exhaustive `when`s, so a page or overlay added later and not listed stops the test from compiling. MainActivityTest no longer checks for the placeholder text.",
+  "release_minify": "`assembleRelease --offline` works (unsigned, no key added), but only with `-x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease`. The lint-vital step cannot resolve offline: material3-desktop 1.3.2 is not cached, and lint-gradle 32.1.0 needs groovy and httpclient, which are not in the cache either. I changed no Gradle file for this. R8 (minifyReleaseWithR8, run again after every commit) gives no missing-class warnings and no errors; it only reports \"rule does not match anything\" notes from library rule files. The mapping and seeds show these are kept: NativeBridge (the .so exports only Java_org_sonora_personal_NativeBridge_nativeInit/nativeCall), CastSetup, all 19 features, MediaButtonReceiver, SonoraWidget, UpdateReceiver, PlaybackService and AutoService. The four @JavascriptInterface methods of YouTubePlayer's page bridge (othersPlaying, interrupted, state, error) are seeds, kept by the default proguard-android-optimize rule. The app has no Parcelable of its own. The one name lookup left is Themes' getIdentifier(\"up_*\"), and raw/keep.xml already covers it. ViewModels are made by explicit factories, and -dontobfuscate keeps names. app/proguard-rules.pro needed no change. Unsigned APK: app/build/outputs/apk/release/app-release-unsigned.apk (about 10.9 MB).",
+  "lint": "`:app:lintDebug --offline` cannot run: lint's own dependencies are not in the offline cache (see release_minify). Instead I made the lint model offline with `:app:generateDebugLintModel` (with an init script outside the repo that skips material3-desktop) and ran the SDK's command-line lint on it (`cmdline-tools/latest/bin/lint --lint-model ... --variant debug`). First run: 9 errors, 142 warnings, 80 hints. All 9 errors are fixed in commit 83fc53b: 4 NewApi in Updates.kt (SigningInfo was read behind a value lint cannot follow; the reads now sit inside the SDK_INT >= 28 check, same result) and 5 ByteOrderMark (a literal U+FEFF in strings in LocalMusic.kt, Tags.kt and Themes.kt, now written as the \"\\uFEFF\" escape). Second run: 0 errors, 142 warnings, 80 hints. What is left, none of it a real bug: 97 UseKtx and 80 TrimLambda (style); 18 PluralsCandidate (fixing it needs new plural resources, which the rules forbid); 5 StaticFieldLeak in Casting, Scrobbler and SpotifyAccount (all hold applicationContext, so false positives); 5 UnusedAttribute (API 31/33 attributes, harmless below); 3 ApplySharedPref (deliberate commit() when clearing); 3 VectorPath; 3 DiscouragedApi (getIdentifier, needed for themes); 1 each of SetJavaScriptEnabled (theme browser), ExportedService (AutoService must be exported for Android Auto), SystemPermissionTypo (the app's own ${applicationId}.INTERNAL, a false positive), AppBundleLocaleChanges, NestedWeights (widget), UseSparseArrays; and 1 UnusedResources: R.string.not_supported_yet, which the old Java window did not use either, so I left it. Lint found no MissingTranslation, thread or permission-check issue.",
+  "smoke_test": "Added app/src/test/kotlin/org/sonora/personal/AppSmokeTest.kt (Robolectric, SDK 35, offline), commit 6f9941f. It starts MainActivity with Robolectric.buildActivity and the real AppContainer, with PlaybackService.current set to a song so the player can open, and gets the NavViewModel the app itself uses. Four tests: (1) every one of the 15 Destinations is opened through navigator.open, and the test checks it is current and drawn. (2) Every one of the 25 Overlays (23 owned by features plus Sidebar and Queue) is opened through navigator.show, checked, then dismissed. (3) Each settings tab (Appearance holds the ThemeStrip slot, Playback the PlaybackSettings slot) is clicked through its Role.Tab node. Then the full-screen player (NowPlaying slot) is opened in each PlayerMode, including Lyrics (Lyrics slot); each time the test checks playerOpen and that the node count grew. (4) With the player open in Lyrics mode, the window is turned to landscape (setQualifiers +land and controller.configurationChange; the test checks orientation is landscape and the player is still open), every player mode is drawn sideways, and then the activity is recreated and the player must still be open. Each step idles the main looper and the Compose clock, asserts a root with nodes, and names the step if it fails. All 4 pass. No crash turned up, so no package needed a fix. Not crashes, but seen in the log: 8 overlays drew nothing in Robolectric because Cast, network and pure actions are unavailable there (ExportM3u, PickPlayer, CastTo, CastControls, DownloadAll, RemoveStation, ChooseLibraries, ThemeOffer with a fake link). So for those, the test proves only that they do not throw.",
+  "removed": [
+   "app/src/main/kotlin/org/sonora/personal/PullRefresh.kt (only the old window used it)",
+   "FEATURE_CLASSES in ui/Feature.kt, the reflection in ui/app/FeatureCatalog.kt and the NotBuilt placeholder",
+   "@Keep and the androidx.annotation.Keep import on the 19 *Feature objects",
+   "the 'Home is not built yet' check in MainActivityTest"
+  ],
+  "fixed": [
+   "Release build: the features were found by class name through reflection, which R8 would have stripped; they are now a literal list",
+   "Lint NewApi (4 errors): Updates.signers read SigningInfo outside a version check lint can see",
+   "Lint ByteOrderMark (5 errors): literal U+FEFF in LocalMusic.kt, Tags.kt and Themes.kt",
+   "app/build.gradle: the swiperefreshlayout line is kept with a new comment; the Cast library needs it transitively, and without the pin Gradle resolves 1.0.0, which is not in the offline cache, so the build fails"
+  ],
+  "build_ok": true,
+  "tests": "Full check `:app:compilePreviewKotlin :app:testDebugUnitTest -q --offline` passes: 160 tests, 0 failures, 0 errors (the earlier 142, plus the new FeatureCatalogTest (4) and AppSmokeTest (4); I did not check why the total is higher than 150). `:app:assemblePreview --offline` passes (app/build/outputs/apk/preview/app-preview.apk). `:app:assembleRelease --offline` with the lintVital tasks excluded passes. I ran `git checkout gradlew` after every Gradle run, and the working tree is clean.",
+  "commit": "04bb0ac fix(ui): name the 19 features instead of finding them by class name; 83fc53b fix(ui): clear the lint errors of the whole app; 6f9941f test: open every page, overlay and slot of the real window; a240f47 chore: drop PullRefresh, which only the old window used. Part 2 (R8 rules) needed no change, so it has no commit. Nothing was pushed.",
+  "doubts": [
+   "Neither lint run went through Gradle. lintDebug and lintVital cannot run offline here: material3-desktop, groovy 3.0.22 and httpclient 4.5.6 are not resolvable from the cache. The numbers above come from the SDK's command-line lint run on the Gradle lint model. The owner's online release build will also run lintVital, which I could not run.",
+   "The swiperefreshlayout dependency was not removed. The library is still in the app through play-services-cast-framework, recyclerview and legacy-support-core-ui, and removing the line makes the offline build fail. architecture.md still says the dependency becomes unused.",
+   "Found but not fixed (engine bug from before the rebuild; not a crash, and outside these parts): 5 bundled themes (catppuccin/latte, rose-pine/dawn, gruvbox/light, gruvbox/light-hard, solarized/light) never load. Their asset files carry status_error, status_success, status_warning and status_info keys, which Themes.KEYS does not accept, so parse() throws and the theme is skipped (log: 'cannot load bundled theme ...: status_error is not a theme color'). The old Java had the same KEYS. I tried to queue a follow-up task suggestion for it, but the tool timed out, so I do not know whether it was created.",
+   "The smoke test runs in Robolectric: no Cast, no Play services, no native library, no network. Nothing was run on a phone. Some overlays only start work that fails there, so for them the test shows only that they do not throw. The rotation uses ActivityController.configurationChange, which I did not prove reaches Compose the way a real orientation change does; the test does see a landscape configuration and a different layout (the side panel shows).",
+   "Dead-code check: there is no app/src/main/java directory. Every drawable, layout, font, xml and color resource still has a user. The only other public engine member with no caller is YouTubePlayer.ensure(), which the old Java window did not call either, so I left it."
+  ]
+ },
+ {
+  "lens": "behaviour parity with the old Java window on the flows people use most",
+  "read": [
+   "/home/user/kt-spec/BUILDER.md",
+   "/home/user/kt-spec/MainActivity-0.15.java",
+   "/home/user/kt-spec/architecture.md",
+   "/home/user/kt-spec/main-6.md",
+   "/home/user/kt-spec/LyricRow.java",
+   "app/src/main/AndroidManifest.xml",
+   "app/src/main/kotlin/org/sonora/personal/MainActivity.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/SonoraApp.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/Hosts.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/FeatureCatalog.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/TitleBar.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/Sidebar.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/MiniPlayer.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/player/PlayerBar.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/player/QueueList.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/player/SeekBar.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/NavViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/DefaultAppActions.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/EngineUiLifecycle.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/playback/EnginePlaybackRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/playback/ServiceWatch.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/desktop/DesktopFollow.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/desktop/EngineDesktopRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/desktop/DeviceMenu.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/desktop/DesktopViewModels.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/cast/CastingViewModels.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/releases/ReleasesRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/pages/ArtistsPage.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/CollectionsViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/lyrics/BreakDots.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/lyrics/LyricsView.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/lyrics/LyricsViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/lyrics/LyricsRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/SearchViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/SearchRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/HomeViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/pages/HomePage.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/LanguageViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/LanguagesRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/UpdateViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/UpdateDialogs.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/LanguageFeature.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/UpdatesRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/LocalMusicViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/ScrobblingViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/accounts/EngineAccountsRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/accounts/SignInRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/accounts/AccountMenu.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/accounts/ServiceActions.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/SongMenuViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/CollectionHeader.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/library/EngineLibraryRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/downloads/EngineDownloadsRepository.kt"
+  ],
+  "findings": [
+   {
+    "id": "F1",
+    "file": "app/src/main/kotlin/org/sonora/personal/data/library/EngineLibraryRepository.kt",
+    "line": 44,
+    "problem": "The source filter (All / Spotify / YouTube / ...) is kept in the process-wide container (`private val chosen = MutableStateFlow(Sources.ALL)`), so it outlives the window. uiCreated() (line 82) only calls begin() and never puts it back to All. In the Java app the filter was a field of the activity (`private String source=\"all\";`), and onCreate called `selectSource(source)`, so every new window opened on All sources.",
+    "failure_scenario": "The user picks Spotify in the account menu, so Home and the library show only Spotify. They press Back on Home, which closes the window while the music keeps playing in the service, then open Sonora again from the launcher or the notification. The old app opened on All sources with the normal home page. The new app still filters to Spotify and shows Spotify's home page and only Spotify songs, with no sign of why. The same thing happens whenever the activity is recreated, for example after a dark-mode change.",
+    "severity": "wrong",
+    "java_ref": "MainActivity-0.15.java:36 (private String source=\"all\"), :110 (selectSource(source) in onCreate)",
+    "suggested_fix": "Reset the filter to Sources.ALL when a new window is created: in uiCreated(), when the window count goes from 0 to 1, set chosen.value = Sources.ALL before begin(). Alternatively, keep the filter in a window-scoped holder."
+   },
+   {
+    "id": "F2",
+    "file": "app/src/main/kotlin/org/sonora/personal/ui/app/Sidebar.kt",
+    "line": 141,
+    "problem": "Pinned rows in the sidebar are drawn without `active`. Java highlighted a Favorites pin when the Favorites page was open (`if(kind.equals(\"favorites\")&&page.equals(\"favorites\"))row.setBackground(round(ACTIVE,7));`). The Kotlin pin NavRow never passes active, so the pinned Favorites row is never highlighted.",
+    "failure_scenario": "The user has pinned Favorites and opens it from the sidebar on a wide screen or from the drawer. In the old app the pinned Favorites row showed the active background, as the other page rows do. In the new app no sidebar row is highlighted, so the sidebar does not show which page is open.",
+    "severity": "minor",
+    "java_ref": "MainActivity-0.15.java:3594-3595 (fillMenu, pinned rows)",
+    "suggested_fix": "Pass `active = pin.kind == \"favorites\" && page == \"favorites\"` (page being the current destination id already used at line 176) to the pin NavRow."
+   }
+  ]
+ },
+ {
+  "lens": "runtime safety (crashes, hangs, lifecycle, rotation, process death, back order, secrets in logs)",
+  "read": [
+   "/home/user/kt-spec/BUILDER.md",
+   "/home/user/kt-spec/architecture.md (sections 1-4)",
+   "/home/user/kt-spec/MainActivity-0.15.java (onCreate, handleIntent, onResume/onStart/onStop/onPause/onDestroy, onBackPressed, onConfigurationChanged, rebuild, attachBaseContext, log lines)",
+   "app/src/main/kotlin/org/sonora/personal/MainActivity.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/SonoraApp.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/Hosts.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/FeatureCatalog.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/VideoPanel.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/SystemBars.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/app/MiniPlayer.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/Locals.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/app/NavViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/app/ShellViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/app/DefaultAppActions.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/core/ActivityBridge.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/PlatformBridge.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/AppContainer.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/Repositories.kt (AppScopes, Messages)",
+   "app/src/main/kotlin/org/sonora/personal/data/core/Engine.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/core/EngineStringsRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/services/EngineUiLifecycle.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/services/EngineAccountsRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/playback/ServiceWatch.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/playback/EnginePlaybackRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/playback/DesktopFollow.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/playback/EngineDesktopRepository.kt (takeFromDesktop)",
+   "app/src/main/kotlin/org/sonora/personal/data/casting/CastRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/casting/RemotePlayersRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/casting/CastingViewModels.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/casting/CastDialogs.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/casting/JellyfinRemote.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/library/EngineLibraryRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/library/EngineDownloadsRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/local/LocalMusicRepository.kt (pickers)",
+   "app/src/main/kotlin/org/sonora/personal/state/local/LocalMusicViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/accounts/SignInRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/scrobbling/ScrobblingRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/servers/ServerLoginRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/language/UpdatesRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/state/language/UpdateViewModel.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/settings/GeneralFactsRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/nowplaying/PlayerLookRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/themes/ThemesRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/data/songmenu/SongMenuRepository.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/themes/ThemeBrowser.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/components/Dialogs.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/components/SlideDrawer.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/components/SeekBar.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/components/SongTable.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/components/QueueList.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/components/Artwork.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/components/Page.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/nowplaying/PlayerControls.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/nowplaying/NowPlayingScreen.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/nowplaying/Wave.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/lyrics/LyricsView.kt (tick loop)",
+   "app/src/main/kotlin/org/sonora/personal/ui/search/SearchPage.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/detail/DetailPage.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/collections/ArtistsPage.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/collections/PinMenu.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/language/LanguageFeature.kt",
+   "app/src/main/kotlin/org/sonora/personal/ui/desktop/DesktopDialogs.kt",
+   "androidx.compose.runtime.saveable 1.8.2 SaveableStateHolderImpl bytecode (javap)"
+  ],
+  "findings": [
+   {
+    "id": "RS-1",
+    "file": "app/src/main/kotlin/org/sonora/personal/ui/app/SonoraApp.kt",
+    "line": 118,
+    "problem": "Turning the phone moves the page to another call site, `Upright(...)` → PageHost at line 140 versus `Sideways(...)` → PageHost at line 164. The page's composition is torn down and built again under the same SaveableStateHolder key (Hosts.kt:33-36, `holder.SaveableStateProvider(saved(key))`). In runtime-saveable 1.8.2, SaveableStateHolderImpl.SaveableStateProvider makes the new registry during composition from `savedStates[key]`, which I checked in the bytecode. The old registry only writes its state into `savedStates` later, in its onDispose at apply time. So the page that comes back reads stale state: whatever was saved the last time the entry left composition or the activity saved its state, often nothing. The comment in SonoraApp ('Turning the phone recomposes it with another layout; nothing is built again by hand') suggests state should survive, but it does not.",
+    "failure_scenario": "1) The user scrolls the Songs or Detail page (rememberLazyListState in Page.kt:51, SongsPages.kt:96, DetailPage.kt:53) far down and turns the phone: the list jumps back to the top, or to an old position. 2) On a Search page opened with focus, `focusGiven` (SearchPage.kt:98) reads back false, so the keyboard pops up again on every turn. 3) Text typed into the RadioPage add form (RadioPage.kt:88-89) is lost.",
+    "severity": "wrong",
+    "java_ref": "MainActivity-0.15.java:3050-3053 rebuild() keeps `scroll.getScrollY()` and scrolls back to it after the layout is built for the new orientation; :3981 onConfigurationChanged",
+    "suggested_fix": "Keep one call site for the page across both layouts. For example, hold the page in `remember { movableContentOf { PageHost(...) } }` and place that movable content in Upright and in Sideways, so the composition (and its registry) moves instead of being made again. Another way is a single PageHost placed through a custom layout."
+   },
+   {
+    "id": "RS-2",
+    "file": "app/src/main/kotlin/org/sonora/personal/ui/casting/CastDialogs.kt",
+    "line": 47,
+    "problem": "Some overlays stay on the navigator's stack while they draw nothing: CastToStep.Waiting here, and PickPlayerStep.Loading/Sending in JellyfinRemote.kt:44. While one is there, the shell's BackHandler is on (SonoraApp.kt:111, `nav.overlays.isNotEmpty()`). NavViewModel.back() (NavViewModel.kt:95-99) then dismisses that invisible top overlay. Dismissing it clears its page store (ShellViewModel.keep), which cancels viewModelScope. That kills CastToViewModel.connect's suspended `cast.connect(device)` (CastingViewModels.kt:202-208, a suspendCancellableCoroutine whose callback is then dropped), and PickPlayerViewModel's wait for playOn, so the remote never opens.",
+    "failure_scenario": "The user picks a Cast device and, while it says 'Connecting…', presses Cancel or Back on the picker. closePicker() moves to Waiting and nothing is drawn. The user then presses Back to leave the page. The page does not change, because the press only removed the invisible CastTo overlay. The connection's answer is now thrown away: the device connects but the song is never sent, no controls open and no toast says why. The spec says 'A connection under way still leads to the song.' The same happens with the Jellyfin player list: Back while the list loads, or while songs are being sent, is eaten, and the remote panel never opens.",
+    "severity": "wrong",
+    "java_ref": "main-2 §1.12 castSend / pickPlayer (MainActivity-0.15.java ~1402-1478): the waiting steps were not dialogs, so Back went to onBackPressed (line 4535) and the connection callback still ran castSend",
+    "suggested_fix": "Do the work that must survive on the application scope (as CastRepository.send already does), or dismiss the overlay as soon as it has nothing to show, keeping the job in a repository. Another way is for back() to skip overlays that draw nothing."
+   },
+   {
+    "id": "RS-3",
+    "file": "app/src/main/kotlin/org/sonora/personal/ui/app/MiniPlayer.kt",
+    "line": 251,
+    "problem": "The elapsed-time loops are keyed on a `progress` read with collectAsStateWithLifecycle: NowSeekRow `while (true) { ...; if (!progress.running) break; delay(TickMs=250) }`, the same in PlayerControls.kt:188 (SeekRow) and SeekBar.kt:68 (FOLLOW_MS=250). Once the window is stopped, `progress` stops updating, so the last value, with running=true, keeps the loop alive. Compose does not pause LaunchedEffect when the activity stops, and `delay` is not tied to the frame clock. The old window removed its ticks in onStop.",
+    "failure_scenario": "A song plays, the user presses Home and the screen goes off for the night. MiniPlayer's NowSeekRow and its SeekBar each wake the main thread 4 times a second (8 a second in all) for as long as the song keeps playing, writing snapshot state nobody draws. This drains the battery in the background. It is not a crash.",
+    "severity": "minor",
+    "java_ref": "MainActivity-0.15.java:4531 onStop removes lyricTick and sets PlaybackService.watched=false; progress was only redrawn from broadcasts while watched",
+    "suggested_fix": "Run these loops inside `repeatOnLifecycle(STARTED)` (LocalLifecycleOwner) or `withFrameNanos`-paced loops, or end them when the lifecycle drops below STARTED."
+   },
+   {
+    "id": "RS-4",
+    "file": "app/src/main/kotlin/org/sonora/personal/state/app/ShellViewModel.kt",
+    "line": 39,
+    "problem": "Saved interface state is named `session + \"/\" + key` (Hosts.kt:50), and `session` is a fresh UUID in each process. After a process death, rememberSaveableStateHolder restores the map with the previous session's keys. EntryScopes.keep() only calls removeState for keys in `shell.stores`, which never holds the old session's keys. SaveableStateHolderImpl.saveAll copies `savedStates` (stale entries included) into every new Bundle, so the saved state grows with each process death of a task that stays alive.",
+    "failure_scenario": "On Android 12 and later, Back on Home only moves the task to the back, so the task lives for weeks. Each time the system kills the background process and the user comes back, about 20-30 entries are added (detail stack, background scopes, overlays) and kept forever. The instance-state Bundle grows without bound until onSaveInstanceState hits the Binder limit (TransactionTooLargeException, which crashes on API 24 and later). It also wastes memory well before that.",
+    "severity": "minor",
+    "java_ref": "The old window kept no per-entry saved state (main-2 §1.6). Starting afresh after process death is by design here; only the leftover entries are the defect.",
+    "suggested_fix": "Use keys that are stable across processes (entry ids are reset anyway), or at the first keep() of a session call removeState on every restored key that does not start with the current session. That needs a list of restored keys, for example by saving the session id with rememberSaveable and clearing the previous one."
+   },
+   {
+    "id": "RS-5",
+    "file": "app/src/main/kotlin/org/sonora/personal/MainActivity.kt",
+    "line": 49,
+    "problem": "handleIntent(intent) runs on every onCreate, including recreation for a change of dark mode or language, and restore after process death. NavViewModel survives a recreation, so a Spotify link intent now pulls a user who has moved on back to the Search page. A MEDIA_PLAY_FROM_SEARCH intent starts AutoService.playSearch again.",
+    "failure_scenario": "The user says 'Play X on Sonora' and later picks another album. The phone then switches to dark mode at sunset (or the process is killed and the task restored from Recents). onCreate gets the original launch intent again: the voice query plays again and replaces the queue the user was listening to. With a Spotify-link launch, the restored navigator is thrown back to Search with the link. With a theme link, the theme offer pops up again.",
+    "severity": "minor",
+    "java_ref": "MainActivity-0.15.java:112 also called handleIntent(getIntent()) unconditionally in onCreate. The replay is inherited, but the Java window lost its page on recreation anyway, so the navigation jump is new.",
+    "suggested_fix": "`if (savedInstanceState == null) handleIntent(intent)` in onCreate. onNewIntent keeps handling new intents."
+   },
+   {
+    "id": "RS-6",
+    "file": "app/src/main/kotlin/org/sonora/personal/data/playback/ServiceWatch.kt",
+    "line": 213,
+    "problem": "Delayed work on the app scope calls startForegroundService (PlaybackService.play → PlaybackService.kt:2911). The only guard is `alive` (a window exists), not that the window is in front. The same applies to EngineDesktopRepository.kt:176 (takeFromDesktop after the network pause, plus a 700 ms HANDOVER delay for Spotify), which checks only alive(). On Android 12 and later, a foreground-service start while the app is in the background throws ForegroundServiceStartNotAllowedException, unless an exemption applies. I could not check whether one applies when PlaybackService is not already in the foreground.",
+    "failure_scenario": "A Spotify queue could not start because the Spotify app was not running, so Sonora opened Spotify and stored a retry. The user comes back to Sonora, which starts the 2.5 s retry, then swipes Home within 2.5 s. The retry calls startForegroundService while the app is backgrounded, and the process can crash. The same happens with 'Take from computer' when the user leaves while the computer is being paused.",
+    "severity": "minor",
+    "java_ref": "MainActivity-0.15.java:4521 (postDelayed retry guarded by `alive` only); main-3 §1.14 step 5 (takeFromDesktop, `!alive` only). The risk is inherited.",
+    "suggested_fix": "Also require `front` (or c.lifecycle.foreground.value) before the delayed start, or catch the start failure and toast instead."
+   }
+  ]
+ },
+ {
+  "verdicts": [
+   {
+    "id": "runtime safety (crashes, hangs, lifecycle, rotation, process death, back order, secrets in logs)-RS-1",
+    "real": true,
+    "fixed": true,
+    "what": "Real. MainActivity handles orientation itself (configChanges), and the bytecode of runtime-saveable 1.8.2 confirms the problem. The new registry reads savedStates[key] during composition, while the old one writes its state only in onDispose. So a turned page came back with stale state. Fix in SonoraApp.kt: the page is now one remember(scopes){ movableContentOf { PageHost(...) } } that both Upright and Sideways place, so the page's composition moves instead of being made again. WindowLifeTest.turningThePhoneKeepsThePageWhereItWasScrolled scrolls Settings and turns the phone. It fails without the fix ('the page went back to the top') and passes with it."
+   },
+   {
+    "id": "runtime safety (crashes, hangs, lifecycle, rotation, process death, back order, secrets in logs)-RS-2",
+    "real": true,
+    "fixed": true,
+    "what": "Real. Back dismissed an invisible CastTo (Waiting) or PickPlayer (Loading/Sending) overlay. That cleared its ViewModel, which cancelled cast.connect and the wait for playOn, and the press did not change the page. In Java (castSend/pickPlayer) these steps were not dialogs, so Back went to the page and the callback still ran. Fix: OverlayEntry gets `quiet: Boolean = false` and AppNavigator gets quiet(id, quiet), which NavViewModel implements. back() skips quiet overlays, and the shell's BackHandler counts only overlays that are not quiet. Casting has a Quiet(overlay) DisposableEffect, used in CastToStep.Waiting and PickPlayerStep.Loading/Sending. NavViewModelTest.backPassesAnOverlayThatDrawsNothing covers it. This is a small, compatible change to the contract file state/Navigation.kt."
+   },
+   {
+    "id": "runtime safety (crashes, hangs, lifecycle, rotation, process death, back order, secrets in logs)-RS-3",
+    "real": true,
+    "fixed": true,
+    "what": "Real but minor. collectAsStateWithLifecycle keeps the last value (running=true) after onStop, and `delay` is not tied to the paused frame clock, so the loops woke 4 times a second while the window was stopped. Fix: a new `internal suspend fun Lifecycle.tick(ms)` in SeekBar.kt waits ms and then waits until the lifecycle is STARTED again. SeekBar, MiniPlayer's NowSeekRow and PlayerControls' SeekRow now use it with LocalLifecycleOwner. TickTest shows that the clock stands still while the lifecycle is CREATED and goes on once it is STARTED."
+   },
+   {
+    "id": "runtime safety (crashes, hangs, lifecycle, rotation, process death, back order, secrets in logs)-RS-4",
+    "real": true,
+    "fixed": true,
+    "what": "Real but minor. The holder's Saver carries savedStates, stale names of an ended process included, into every save, and keep() only removed this session's names. Fix in Hosts.kt: EntryScopes keeps a set of the names it handed out. The set is saved with rememberSaveable through a listSaver copy and restored with the window. On construction, every restored name that does not belong to the current session is removed from the holder. keep() also drops names from the set. EntryScopesTest covers both cases."
+   },
+   {
+    "id": "runtime safety (crashes, hangs, lifecycle, rotation, process death, back order, secrets in logs)-RS-5",
+    "real": true,
+    "fixed": true,
+    "what": "Real. onCreate ran handleIntent(intent) on every recreation, such as a dark mode change or a restore after process death, while NavViewModel survives. A recreation therefore threw the page back to Search with the link and replayed voice queries. Fix in MainActivity.onCreate: `if (savedInstanceState == null) handleIntent(intent)`; onNewIntent is unchanged. WindowLifeTest.aWindowMadeAnewDoesNotDoItsIntentAgain covers it."
+   },
+   {
+    "id": "runtime safety (crashes, hangs, lifecycle, rotation, process death, back order, secrets in logs)-RS-6",
+    "real": false,
+    "fixed": false,
+    "what": "Not real as described: no crash is possible. Both delayed starts (ServiceWatch.resumed retry and EngineDesktopRepository.takeFromDesktop) run on c.scopes.app, which has the `swallowing` CoroutineExceptionHandler. A ForegroundServiceStartNotAllowedException would therefore be logged, not crash the process. The 2.5 s retry also always fires within the platform's 5 s grace period after the app leaves the foreground, because the user can leave at most 2.5 s before it. Requiring `front` would also block starts that the platform allows and that Java made. Nothing changed."
+   },
+   {
+    "id": "behaviour parity with the old Java window on the flows people use most-F1",
+    "real": true,
+    "fixed": true,
+    "what": "Real. Java's `source` was an activity field (\"all\"), set again by selectSource(source) in onCreate. Kotlin kept the filter in the process-wide repository, so a new window opened on the last filter. Fix in MainActivity.onCreate: when savedInstanceState == null (a new window) and the filter is not ALL, it is set to Sources.ALL. A window made anew keeps its page through NavViewModel, so it keeps the filter with it. WindowLifeTest.aNewWindowStartsOnEverySource covers this, and the recreation test checks that the filter is kept."
+   },
+   {
+    "id": "behaviour parity with the old Java window on the flows people use most-F2",
+    "real": true,
+    "fixed": true,
+    "what": "Real. Java fillMenu set the ACTIVE background on a pinned favorites row while page == \"favorites\" (MainActivity-0.15.java:3595). The pin NavRow in Sidebar.kt now passes `active = pin.kind == \"favorites\" && page == Destination.Favorites.id`. There is no dedicated test; it compiles and is a one-line parity change."
+   }
+  ],
+  "build_ok": true,
+  "tests": "Full check passes: `:app:compilePreviewKotlin :app:testDebugUnitTest --offline` runs 167 tests with 0 failures and 0 errors (was 142), and `:app:assemblePreview --offline` succeeds; `git checkout gradlew` was run after each Gradle run. New tests: WindowLifeTest (3, Robolectric with the real window: the page keeps its scroll on a turn; a window made anew does not replay its intent and keeps its page and filter; a new window starts on all sources), EntryScopesTest (2), TickTest (1), and NavViewModelTest.backPassesAnOverlayThatDrawsNothing. The turn test was confirmed to fail without the movableContentOf fix. Nothing was run on a phone.",
+  "commit": "80b2256"
+ }
+]

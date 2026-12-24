@@ -1,0 +1,36 @@
+{
+ "key": "accounts",
+ "files_written": [
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/accounts/AccountsFeature.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/accounts/AccountsPage.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/accounts/AccountMenu.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/accounts/ServiceActions.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/ui/accounts/SpotifyClientDialog.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/state/accounts/AccountsViewModel.kt",
+  "/home/user/kt-work/s-a/app/src/main/kotlin/org/sonora/personal/data/accounts/SignInRepository.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "c89369ddafd5b8223759ee9bd184b20aa66e313e",
+ "spec_differences": [
+  "The card's brief lists a 'scrobbling entry' on the Accounts page. Neither main-3 §1.2 nor accountsPage in MainActivity-0.15.java has one, so I did not build it. The page has the breadcrumb, title, who header, the 10 cards, the sync status lines, the two notes and the diagnostics pill.",
+  "Media server sign-out now calls sync.cancel(kind) first. The card says every sign-out does this; the old Java bumped no revision for servers.",
+  "The old Java showed the Deezer profile list and the YouTube account list at activity level. Here both live in the AccountsViewModel's state and are shown by the page. If the listener leaves the Accounts page while one is loading, the load is cancelled and no list appears; the status line is put back in a finally block. Switching profile or channel after a pick runs on the application scope, as before.",
+  "selectYouTubeAccount's drawActions() put back the sticky searchNotice. Here the line that stood before 'Loading' is restored, unless it was 'Syncing library' and no sync runs any more, in which case the line is cleared. EngineSyncRepository's 'under' text cannot be reached from outside."
+ ],
+ "contract_problems": [
+  "deezerProfiles' success path cleared deezerFollowed / deezerFollowedAsked, the followed-artists cache of the Artists page, which library-collections owns. No shared repository or contract offers a way to reset it, and rule R9 forbids reaching that package's code, so it is not reset. Library-collections would need to follow something like a Deezer revision or AccountsRepository.services to drop its cache after a profile switch.",
+  "No contract exposes the sync repository's sticky status-line text (the old searchNotice). That text is needed to do drawActions() exactly after the YouTube account list is read. Solved inside AccountsViewModel as described under spec_differences.",
+  "MediaServer.name, youtube.name(), account.web() and SpotifyWeb.ready are on no shared repository. They are read in the package's own SignInRepository.details() (on IO) and re-read whenever AccountsRepository.services or SyncRepository.busy changes. A server sign-in done by another package shows its new name only after that package calls accounts.refresh()."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or emulator. Only the compile command passed. The look, the dialog flows and the activity results (YouTube sign-in, web sign-in, picture choosers) were not checked at run time.",
+  "The card mark is drawn at 26dp and up_external at 18dp, not 24dp and 16dp. The old ImageViews (26dp and 18dp boxes, default FIT_CENTER) stretched the tinted drawables to the view's size, the same reasoning ServiceMarks in components uses. The spec only says '24dp in a 26x26dp box'.",
+  "A line spacing of x1.2 is rendered as lineHeight 1.45em and x1.25 as 1.51em. This assumes Inter's natural line height is about 1.21em, the same convention as PageNote. It was not measured.",
+  "The dashed border of a signed-out card is drawn with drawRoundRect inset by half the stroke, with a radius of 12dp minus half the stroke. GradientDrawable's exact dash start and corner geometry may differ slightly.",
+  "The avatar choosers: forResult returning null (no activity took the intent) is treated as the old exception. The gallery then falls back to ACTION_GET_CONTENT, and the file chooser toasts avatar_failed. If no window is attached, the toast is dropped by Messages.",
+  "The YouTube and web sign-in screens are started on the application scope, so their answers are handled even if the Accounts page has gone. If the bridge returns null (no window), nothing happens; in particular the two home caches are not forgotten.",
+  "The page's own dialog state (which action list is open) uses remember, not rememberSaveable, so a recreation such as a language change closes an open list. The old activity lost its dialogs on recreate too."
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "key": "data-services",
+ "members_checked": 52,
+ "members_not_checked": [],
+ "repaired": [],
+ "left_open": [
+  "onResume order (MainActivity-0.15.java line 4521): in Java clearMissingSoon() runs after awaitDesktop() and before the Spotify queue retry and PlaybackService.playerAway(false). EngineUiLifecycle.onResume calls c.library.clearMissingSoon() after c.playback.uiResumed(), and that one call holds both the retry/playerAway and awaitDesktop. The Java order cannot be rebuilt inside EngineUiLifecycle without splitting the playback repository's uiResumed. Neither step is visible on screen, so I left it.",
+  "EngineHomeRepository.forget() cancels a home fetch that is still running, so its answer is dropped and the file is not written again. Java forgetHome (line 613) did not touch homeLoading, so a late answer was still stored. I kept the Kotlin behaviour on purpose: it is the stale-answer handling of rule R5 and the card's 'answer still on its way is dropped'. It is not a defect to revert.",
+  "A sync (syncProvider, syncServer) now saves what it read even when no window is alive. Java skipped the save when !alive (lines 3445 and 2921). This follows the contract decision in SyncRepository and the class KDoc ('a sync runs to its end whether or not the window ... is still there'), so I did not change it.",
+  "Messages has only one status line, so the old notice()/searchNotice pair is approximated. When server() ends it calls notice(null), and afterwards settle() can no longer bring back an earlier failure text that a later drawActions() would have shown again in Java. EngineSyncRepository.settle() also restores only over the passing 'Syncing...' line, while Java drawActions() replaced any line. The foundation notes record this as a contract limit. Edge cases only."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/Repositories.kt, SyncRepository: status(source) is a plain function with no flow. After each of the two parts of syncProvider, Java redrew the Accounts and Settings pages ('stale' includes page accounts/settings, MainActivity-0.15.java line 3466), so the first part's line, e.g. 'Playlists: 12 synced / Liked songs: loading...', appeared at once. In Kotlin an observer can notice the change only through SyncRepository.busy, which changes at the start and the end. ServiceState for youtube carries no status, and accounts.refresh() emits an equal map, so nothing is emitted. Suggested fix: add `val statuses: StateFlow<Map<String, String>>`, or a revision StateFlow, to SyncRepository, and publish it in EngineSyncRepository right after each `sync_status` write (EngineSyncRepository.kt line 243).",
+  "app/src/main/kotlin/org/sonora/personal/data/playback/EnginePlaybackRepository.kt lines 162-172: uiResumed() calls watch.resumed() (Spotify queue retry, playerAway(false)) before follow.awaitDesktop(). Java onResume (line 4521) runs awaitDesktop() first. uiPaused() calls watch.paused() (playerAway(true)) before follow.leaveDesktop(), while Java onPause (line 4533) runs leaveDesktop() first. Fix: swap the two calls in both functions."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

@@ -1,0 +1,19 @@
+{
+ "group": "playback",
+ "classes_read_in_full": [
+  "PlaybackService"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": [
+  {
+   "file": "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/PlaybackService.kt",
+   "kotlin_line": 1465,
+   "java_code": "boolean mine=s.uri.equals(remoteUri)||(!remoteSeen&&!s.title.isEmpty()&&s.title.equalsIgnoreCase(current.title));\nif(!mine){\n    if(!remoteSeen)return;\n    if(queuedNext>=0&&queuedNext<queue.size()&&s.uri.equals(queue.get(queuedNext).id)){advanced();remoteUri=s.uri;...return;}\n    android.util.Log.i(\"Sonora\",\"ended spotify, the app moved on\");ended();return;\n}\nremoteUri=s.uri;remoteSeen=true;",
+   "kotlin_code": "val mine = s.uri == remoteUri ||\n    (!remoteSeen && !s.title.isNullOrEmpty() && s.title.equals(ours.title, ignoreCase = true))\nif (!mine) {\n    if (!remoteSeen) return // The app still shows the song before ours.\n    if (queuedNext >= 0 && queuedNext < queue.size && s.uri == queue[queuedNext].id) { advanced(); remoteUri = s.uri; ... return }\n    Log.i(\"Sonora\", \"ended spotify, the app moved on\")\n    ended()\n    return\n}\nremoteUri = s.uri ?: \"\"",
+   "difference": "SpotifyRemote.State.uri and .title are `String?` in the Kotlin (the Java State copied s.track.uri / s.track.name unchecked, so they could be null there too). The Java dereferenced them: a null uri threw a NullPointerException at `s.uri.equals(remoteUri)`, and a null title threw at `s.title.isEmpty()` when the uri did not match and the song had not been seen yet. remoteState runs from `main.post` in SpotifyRemote's player-state callback with no catch, so that exception ended the app. The Kotlin (changed in ecc054d from `!s.title.isEmpty()` / `remoteUri = s.uri` to `isNullOrEmpty()` / `?: \"\"`) treats null as 'not our song' instead: before the song was first seen it returns silently; once it was seen, a state with a null uri falls through to \"ended spotify, the app moved on\" and calls ended(), which moves the queue on to the next song. If only the title matches while the uri is null, remoteUri becomes \"\". Every other path of remoteState is the same as the Java.",
+   "when_it_shows": "Only when the Spotify app reports a player state whose track is not null but whose uri or name is null (SpotifyRemote.kt's own comment says the SDK does not promise them). While a Spotify song plays through the App Remote, the Java crashed at that moment; the Kotlin keeps running and, if the song had already been seen playing, skips to the next song in the queue. With non-null uri and name, which is the normal case, both behave identically.",
+   "suggested_fix": "For strict parity with the Java, dereference as it did: `s.uri!! == remoteUri`, `!s.title!!.isEmpty()`, and `remoteUri = s.uri!!` (this brings the crash back). If the null tolerance is wanted, keep it but make it deliberate: add `if (s.uri == null) return` right after the `yielded`/`viaRemote` guards so a state without a uri is ignored rather than read as 'the app moved on' and answered with ended().",
+   "confidence": "possible"
+  }
+ ]
+}

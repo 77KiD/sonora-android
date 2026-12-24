@@ -1,0 +1,18 @@
+{
+ "key": "song-menu",
+ "members_checked": 7,
+ "members_not_checked": [],
+ "repaired": [],
+ "left_open": [
+  "Comments text line height: the old setLineSpacing(0, 1.2f) with includeFontPadding=false is rebuilt as lineHeight = 1.45em (CommentsDialog.kt BodyStyle), as Page.kt does. Compose's default LineHeightStyle (proportional, trimmed) places the extra space differently from Android's multiplier, which puts it below each line. The space between lines matches, but the block's height can differ by a few pixels. Left as it is: it is the shared convention, and nobody compared it on a phone.",
+  "Share for a Subsonic song: the Java dropped the server's answer only when the activity was destroyed (!alive). The Kotlin toast goes through Messages, which drops toasts while the activity is stopped, so a share_failed raised while Sonora is in the background is not shown, where the Java showed it. This follows rule R6 and Messages' contract, so I did not change it.",
+  "The item list is worked out once, on the main thread, when the ViewModel is made, as the Java did. After an activity recreation (language or dark mode) the restored menu keeps its first list. In the Java the menu was a new dialog and was not restored at all. No repair needed."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/library/EnginePlaylistsRepository.kt:83 (data-library): add(playlist, track) calls change(playlist), so a successful 'Add to playlist' emits PlaylistsRepository.edited, and a detail page showing that same playlist reloads in place. The Java's only caller (addToPlaylist, MainActivity-0.15.java:1581) ran playlistJob with after = null and never reloaded the detail page; it redrew only the playlists or home page. Seen only when a song of playlist P is added to P from P's own detail page. Fix I would make: `change(null) { Playlists.add(c.app, playlist.card(), track) }`. The alternative is to keep it and note it as a deliberate change.",
+  "app/src/main/kotlin/org/sonora/personal/data/library/EnginePlaylistsRepository.kt:110-111 with state/app/DefaultAppActions.kt:224-231: for 'Remove from this playlist' the repository emits edited, and the detail page starts reloading before playlistJob raises the playlist_removed toast. The Java showed the toast first and then ran `after` (detailReplace + loadPlaylist). You cannot see the difference in practice, so I would not change it."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

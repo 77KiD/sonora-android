@@ -1,0 +1,23 @@
+{
+ "key": "app-shell",
+ "members_checked": 30,
+ "members_not_checked": [
+  "main-1 field members with no Compose counterpart (frame, root, rows, scroll, pageColumn, subtitle as a view): checked only as layout order and sizes, not line by line",
+  "MainActivityTest and NavViewModelTest: read only to check they do not depend on entry ids; not reviewed further"
+ ],
+ "repaired": [
+  "Z-order: SonoraApp drew PlayerHost after OverlayHost, so the full screen player covered every overlay. AppNavigator.back() (main-5 section 4.3) dismisses the topmost overlay before it closes the player. A dialog or menu opened from the player that draws in the window would have sat under it, unseen and untouchable, and still taken the first Back. PlayerHost is now composed before OverlayHost. Overlays drawn in their own windows look the same as before.",
+  "Saved state after process death: entry ids restart at 1 in every process (NavViewModel counter), but the SaveableStateHolder restores the old process's saved states under the same ids. A new entry could therefore get the scroll place or typed text that an old entry of the same composable had saved, for example detail page 3 for another album. The old window always started afresh after process death. ShellViewModel now has a per-process `session` (a random UUID), and EntryScopes saves and removes each entry's state under `session/key`. A window remade in the same process keeps it, as before."
+ ],
+ "left_open": [
+  "accountsReturn (Java line 1027 of MainActivity-0.15.java): this is the builder's deliberate change and I kept it. Java sets accountsReturn = returnPage when the accounts page is opened from a detail page that was itself opened on the accounts page. That makes accountsReturn 'accounts', and Back then traps the user on the accounts page. NavViewModel leaves accountsReturn unchanged in that case. Everything else in open, openDetail, goBack and onBackPressed matches the Java.",
+  "System bars (architecture 6.1 item 3, main-4 section 1.9.1): this is the builder's deliberate change and I kept it. The bars are transparent with BG painted under them, instead of being coloured BG. It looks the same and lets the drawers and the upright player run under the bars, as the old drawer and player dialogs did.",
+  "onCreate calls container.platform.attach(this) before super.onCreate. Architecture 6.6 does not say where super goes. A registry result left pending in the saved state would not reach a callback registered before the restore, but results that arrive in onActivityResult after onStart do reach it. I kept it because ActivityBridgeTest uses the same order.",
+  "pageWidth is computed from configuration.screenWidthDp. Java pageWidth() used displayMetrics.widthPixels. This can differ by the inset area in landscape. Not changed.",
+  "PlayerHost blocks touches but not TalkBack focus to the window under it. The builder already noted this."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "0586d19b7e9e269b9b132fe03669f9455dd18615"
+}

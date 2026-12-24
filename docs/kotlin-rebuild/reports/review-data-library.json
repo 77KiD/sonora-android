@@ -1,0 +1,17 @@
+{
+ "key": "data-library",
+ "members_checked": 30,
+ "members_not_checked": [],
+ "repaired": [],
+ "left_open": [
+  "EngineDownloadsRepository.changed() (lines 235-238) only gives the failures toast while c.lifecycle.foreground is true, and uiResumed() (line 191) also calls sayFailures(). Java downloadsChanged() (MainActivity-0.15.java 1509-1513) gives it whenever the activity is alive, and onResume (4521) says nothing. So in Kotlin a failure that happens while the window is paused or stopped is said when the window comes back, and failures left over from a destroyed window are said at the next resume. In Java they were said straight away, a background toast included, or not until the next Offline change. I did not repair this. The builder chose it on purpose and wrote it in the code comment. Messages drops a toast while the shell is stopped (R6), so copying the Java exactly would lose the toast that Java still showed from the background. Waiting until resume is the closer match for the user.",
+  "EngineDownloadsRepository.clear() (lines 222-229) lists Offline.list() when the user confirms. Java clearDownloads() (1504-1507) took the list when the dialog opened, so a song that finished downloading while the dialog was open stayed. The DownloadsRepository.clear() contract takes no list, so this cannot be fixed inside the package (see outside_package).",
+  "The toggleFavorite favorites list changes at once (EngineLibraryRepository 99-122), so a Favorites page that reads shown.favorites loses an un-hearted row right away. main-1 §5 item 13 says the row stays until the next redraw when the table heart is tapped. Keeping that row is up to the screen that holds the list, not this repository. The heart's own state has to follow the key set, so I changed nothing here."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/Repositories.kt, interface DownloadsRepository, `suspend fun clear()`: there is no way to pass the songs that the confirmation dialog counted (Java clearDownloads, MainActivity-0.15.java 1504-1507, removes the list taken when the dialog opened). Fix I would make: add an overload `suspend fun clear(tracks: List<Track>)` that removes exactly those songs. The downloads page would pass the list it showed in the dialog, and clear() would stay as 'every kept song'."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

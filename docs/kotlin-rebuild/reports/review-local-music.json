@@ -1,0 +1,23 @@
+{
+ "key": "local-music",
+ "members_checked": 24,
+ "members_not_checked": [],
+ "repaired": [
+  "LocalMusicRepository.importDocuments / importFolder / clearLocal (Java onActivityResult IMPORT and IMPORT_FOLDER branches, removeLocal; card: 'ends each change with library.invalidate()'): the engine write ran on c.scopes.app, but c.library.invalidate() ran only after await in the caller's viewModelScope. If the window finished during the work, the library kept the change while the shared LibraryRepository never read it again, so the next window showed the old list. The Java had no cache and read library.read() afresh. invalidate() now runs inside the lasting block, right after the write.",
+  "LocalMusicRepository.importM3u (Java IMPORT_M3U branch, loadPlaylists): PlaylistsRepository.reload() ran after await in the caller's scope, so it was skipped if the caller was cancelled. The builder's report says the opposite. It now runs inside the lasting block on Main.immediate, so the new playlist is always read in. The toast and opening Playlists stay with the ViewModel, as the Java's `if (alive)` did."
+ ],
+ "left_open": [
+  "PlatformBridge.consent cannot tell 'the consent screen could not be launched' apart from 'the listener refused'. In the Java, startIntentSenderForResult failing for RETAG led to applyTags(track, changes, false) (toast tags_saved_app), and failing for DELETE_FILE was logged and toasted delete_file_failed. In the Kotlin both paths do nothing and show no toast (consent returns false, so the result is 'refused' or FileDeletion.Kept). This is not fixable inside the package without a contract change, and the window is nearly always there because these requests come from a dialog click.",
+  "Dialogs that come after a closed dialog's work (local_ask, permission_needed, tags_broken) are kept in an activity-store ViewModel. They survive an activity recreation (language or dark mode change), where the old AlertDialogs vanished. Turning the phone does not recreate the activity (configChanges), so this shows only on a recreation. The builder reported this.",
+  "clearLocal resets the filter to 'all' and toasts after awaiting the write in viewModelScope. The Java did it synchronously in the click. If the window finishes in the few ms of the save, the process-wide filter can stay 'local'. Very rare, so left as is.",
+  "scan(): when the permission request comes back cancelled (empty grants), or no window can answer, the Kotlin shows the permission_needed dialog. The Java toasted permission_denied (permissions.length == 0) or did nothing. PlatformBridge.permission returns only a Boolean, so the package cannot tell these cases apart. Edge case, left open.",
+  "The builder's own deviations (import_failed toast when no document chooser exists; import_failed with no format argument; library reads on IO before the chooser and the first-run question show) were checked against the Java and accepted. No values/*/strings.xml translation of import_failed contains '%'."
+ ],
+ "outside_package": [
+  "data/PlatformBridge.kt:15 and data/core/ActivityBridge.kt:56-57: consent(sender): Boolean merges 'could not launch / no window' (ask returns null) with 'refused' (RESULT_CANCELED). Suggested fix: return Boolean? (null = not launched) or add consentOrNull. local-music would then apply the tags app-only (RETAG) or toast delete_file_failed (DELETE_FILE) on null, as the Java's catch blocks did.",
+  "data/core/ActivityBridge.kt:60 and :64: permission() returns false and rationale() returns false when no window answered. A caller that follows main-5 §1.11 then shows the 'refused for good' dialog for an unanswered or cancelled request. Suggested fix: permission() should return Boolean? with null when the request was not answered."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "21b9c14"
+}

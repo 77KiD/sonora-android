@@ -1,0 +1,38 @@
+{
+ "key": "data-playback",
+ "files_written": [
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/playback/EnginePlaybackRepository.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/playback/ServiceWatch.kt",
+  "/home/user/kt-work/f-data/app/src/main/kotlin/org/sonora/personal/data/playback/DesktopFollow.kt"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "f82d355b0470791fae87776618da5e8d7a9b8f75",
+ "spec_differences": [
+  "Architecture 6.5 names only playerAway(false/true) on uiResumed/uiPaused. The Java also calls PlaybackService.playerAway(true) in onDestroy and PlaybackService.playerAway(!foreground) inside seenVideo(), which ran on every updatePlayer (every broadcast). Built as the Java: playerAway(true) when the last window is destroyed, playerAway(!front) on every UPDATE broadcast and at the start of videoSeen(seen), then playerSeen(seen).",
+  "Contract comment says seekTo is seekNow (PlaybackService.seek only for the phone). The Java's lyric-line tap also set lastPosition/lastPositionAt to the target at once. Built: for a phone seek, when the service is active, has a song and is not loading (the service's own conditions), progress is emitted at once with the target clamped to 0..duration, so the shown time does not fall back before the service's broadcast arrives.",
+  "Architecture 6.5 says progress emits on every broadcast with `at` of that reading. Built after the Java's lastPosition/lastPositionAt rule: the anchor (positionMs, at) is kept when the service reports the same position again while running, and is renewed when the position differs, when running starts, or after 3000 ms without a new position (the Java capped the run-on at 3000 ms; PlaybackProgress.now() has no cap, so the anchor is renewed instead of frozen).",
+  "The Java's followTick called updatePlayer() on the ticks that did not ask the computer (to move the time). Not rebuilt: progress carries (followPosition, followAt, followPlaying) and the time runs on in whoever shows it, as architecture 6.5 says.",
+  "The follow fields, spotifyRetry and spotifyOpened were activity fields, lost when the activity was destroyed. The repository lives for the process, so they are cleared when the last window is destroyed (uiDestroyed) to keep that behaviour; view/desktop_follow_last stays stored as before. The in-flight flags of askComputer (busy, again) are not cleared.",
+  "Unpair in the Java ran leaveDesktop() before DesktopLink.forget. Here leaveDesktop() runs when desktop.link.paired turns false, i.e. after data-desktop has forgotten the pairing. The song of the computer that was showing is not cleared on unpair, as in the Java.",
+  "onResume order in the Java: awaitDesktop, then the Spotify retry, then playerAway(false). Built: retry scheduling and playerAway(false) first, then awaitDesktop, then the snapshot. The steps do not depend on each other.",
+  "queueRow in the Java would throw for a negative index; playQueued treats an index outside the live queue as 'look the key up'."
+ ],
+ "contract_problems": [
+  "desktopTrouble(e) (failure -> toast string id) is assigned to data-desktop, which is built after this package and has no shared declaration. DesktopFollow needs it for the toasts of act, seekNow and toggleFavoriteNow, so it carries its own private copy (trouble(e)) with the same six mappings. data-desktop will have a second copy.",
+  "PlaybackRepository.videoSeen(seen) is documented as PlaybackService.playerSeen only; the Java's seenVideo() also told playerAway(!foreground) each time. Solved inside the implementation (see spec_differences).",
+  "UiAware has no way to say which window a call is for. ServiceWatch counts uiCreated/uiDestroyed and uiStarted/uiStopped so that a new window made before the old one is destroyed does not lose the receiver or the watched flag; this relies on the UiLifecycle implementation (data-services) calling the pairs balanced."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone or in a test; only the compile (`:app:compilePreviewKotlin --offline`, no error, no warning in these files) was checked. No unit tests were written.",
+  "c.desktop (data-desktop) and c.accounts, c.lifecycle (data-services) do not exist yet in this working copy. DesktopFollow relies on desktop.link.value.paired / .name being right from the first read and following pair/unpair, on settings.flow(Prefs.DesktopFollow) following DesktopRepository.setFollow, and on the UiLifecycle implementation calling uiCreated/uiStarted/uiResumed/uiPaused/uiStopped/uiDestroyed of this repository on the main thread. None of that could be exercised.",
+  "The repository starts its collectors (library.all, desktop.link, the sync switch) on the first read of state/progress or the first ui* call, and reads c.library, c.desktop and c.settings inline at that moment (scopes.app is Main.immediate). A container or repository that reads playback.state from inside its own constructor would re-enter; the rule of 10.1 forbids that, but it was not checkable here.",
+  "The waiting connection (DesktopLink.await) blocks one thread of scopes.io for as long as the app is in front and paired, in place of the old dedicated 'desktop-link' thread. After leaveDesktop the call can stay up to 5 s in the engine's own sleep before it ends, as the old thread did.",
+  "A phone broadcast already queued on the main thread before a seek is applied by the service can pull the optimistic seek time back for one reading; the next broadcast puts it right.",
+  "PlaybackState.track and the queue's Track objects have identity equality (Track has no equals). state re-emits when the service replaces the Track instance of the playing song; the queue list is compared by key and index and the list instance already shown is kept when equal, so a retagged song in the queue keeps its old row text until the queue changes (the old drawn-signature behaved the same).",
+  "playQueued asks AccountsRepository.signedIn(\"spotify\") where the Java asked account.ready (architecture open point 13).",
+  "toggleFavorite for the phone's song goes through LibraryRepository.toggleFavorite (which calls the engine's Library.toggleFavorite) rather than the engine directly.",
+  "If PlatformBridge.start cannot open the Spotify app's launch intent, the retry queue is dropped; the Java would have thrown there."
+ ]
+}

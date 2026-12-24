@@ -1,0 +1,18 @@
+{
+ "key": "data-desktop",
+ "members_checked": 12,
+ "members_not_checked": [],
+ "repaired": [
+  "takeFromDesktop (MainActivity-0.15.java 2622-2650): Java ran steps 1-4 on io inside one try: DesktopLink.current, DesktopLink.track, signedIn, queued, building the JSON array and the log line. Kotlin ran DesktopLink.track, signedIn and the JSON building on the main thread between two hops to io, which breaks R4 and the spec's [io] mark for track(). These steps now run in a new private taking() helper called inside asked{} on io. Any failure still maps to desktopTrouble. The alive check, the cannot_take check, pause-then-700ms and the start on main are unchanged.",
+  "syncDesktop step 2 (Java 2491, main-3 §1.13): Java read the missing favorites from library.favorites(service), the engine store. Kotlin read c.library.all.value whenever the repository had loaded, and that cache can be older than the store, for example after an engine write before invalidate() re-reads. Favorites added since then would not be liked on the computer. exchange() now uses c.engine.library.favorites(service) on io, and favoritesOf() was removed."
+ ],
+ "left_open": [
+  "syncLibrary and pair return their result toast to the caller (contract Outcome). The Java showed the sync result toast whenever the activity was alive, even after the chooser closed. desktop-link must therefore call syncLibrary (and show desktop_syncing first, checking link.syncing) on a scope that outlives the chooser dialog, such as c.scopes.app, or the result toast is lost. The contract says the caller toasts, so I left it. desktop-link is not built yet in this working copy.",
+  "Toasts that Java gated on `alive` (later()) go through Messages here and are dropped while no started activity collects them. Between onStop and onDestroy the Java would still have shown them. This is architecture R6 and the Messages contract, not this package's choice.",
+  "DesktopLinkState.paired is refreshed only by this repository's pair and unpair (plus the first read). Nothing else in the engine calls DesktopLink.forget or keep, so it matches today. If another writer is added it would go stale."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "ca492f51cf3992d915d7a8d8c353a5a0a0909407"
+}

@@ -1,0 +1,18 @@
+{
+ "key": "desktop-link",
+ "members_checked": 8,
+ "members_not_checked": [],
+ "repaired": [],
+ "left_open": [
+  "DeviceRow (ui/desktop/DeviceMenu.kt) uses clickable(role = Role.Button), so TalkBack adds 'Button' after the row's label. The Java row (MainActivity-0.15.java 2601-2612) was a plain clickable LinearLayout and had no role. I did not change it because the shared MenuRow and ChoiceDialog rows use the same role, and changing only this row would make the menu inconsistent. This was not checked with TalkBack.",
+  "DeviceMenuViewModel.opened() reads phoneTrack and sounding from PlaybackRepository.state.value. The Java read the PlaybackService statics when the menu opened (2549). If the state flow is one UPDATE broadcast behind the service, the phone row and its tick could be one change old. No contract exposes the statics outside data/playback, so I left it.",
+  "If the window is recreated (dark-mode change) while the pairing dialog opened from the offer is up, DesktopOffer's LaunchedEffect runs look() again and a second offer can appear over the pairing dialog. The Java lost the pairing dialog on recreation and offered again, so the outcome is close but not the same. I left it because nothing in the Java or the spec covers this case.",
+  "Nothing was run on a phone or emulator. There are no unit tests for this package."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/playback/EngineDesktopRepository.kt:37 (used at line 392) imports org.sonora.personal.ui.theme.sourceLabel, so a data file imports from ui. Architecture section 2 says the arrows point down only. Fix: in data-desktop's file, keep a private copy of the source-to-string-id mapping used to build the desktop_synced toast, or move sourceLabel into a data-level contract file (for example data/Models.kt) and have ui/theme/Brand.kt delegate to it."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

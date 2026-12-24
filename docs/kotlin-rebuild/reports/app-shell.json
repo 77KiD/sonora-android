@@ -1,0 +1,45 @@
+{
+ "key": "app-shell",
+ "files_written": [
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/MainActivity.kt",
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/state/app/NavViewModel.kt",
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/state/app/ShellViewModel.kt",
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/ui/app/SonoraApp.kt",
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/ui/app/TitleBar.kt",
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/ui/app/Hosts.kt",
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/ui/app/FeatureCatalog.kt",
+  "/home/user/sonora-kt/app/src/main/kotlin/org/sonora/personal/ui/app/SystemBars.kt",
+  "/home/user/sonora-kt/app/src/test/kotlin/org/sonora/personal/MainActivityTest.kt",
+  "/home/user/sonora-kt/app/src/test/kotlin/org/sonora/personal/state/app/NavViewModelTest.kt",
+  "deleted (git rm): app/src/main/java/org/sonora/personal/MainActivity.java",
+  "deleted (git rm): app/src/main/java/org/sonora/personal/LyricRow.java"
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "3230a91",
+ "spec_differences": [
+  "System bars: architecture 6.1 and main-4 §1.9.1 paint the status and navigation bars in BG. Built instead: the window is edge to edge (WindowCompat.setDecorFitsSystemWindows(false), SOFT_INPUT_ADJUST_RESIZE), the bars are transparent with contrast enforcement off (API 29+), and the frame paints BG under them. It looks the same when nothing covers the frame. It is needed so that the drawers and their scrim run under the bars (shell-panels expects this) and the upright full screen player draws under clear bars. targetSdk 36 forces edge to edge on API 35+ anyway. Window background = BG. Bar icons are light/dark by palette.light, and light while the player is open.",
+  "Hiding the system bars sideways (systemBars) is one LaunchedEffect(landscape): sideways SHORT_EDGES + hide + BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, upright DEFAULT + show, API 30+ only, whether the player is open or not (architecture 6.1 item 3).",
+  "accountsReturn: in the Java, going back from a detail page that was opened on the accounts page sets accountsReturn = 'accounts', so Back on the accounts page then loops onto itself. Built: when the page under would be Accounts, accountsReturn is left as it was. Everything else in open/openDetail/goBack follows the Java.",
+  "returnTo and accountsReturn store Search as a plain Destination.Search(). So going back reopens the search page unfocused and does not put the intent's link back in the box, as open(\"search\") did.",
+  "Status line: hidden when the resolved text is empty (Java notice(): length()==0). The Messages KDoc says 'null or blank'.",
+  "onCreate order: container.platform.attach(this) runs before super.onCreate, as ActivityBridgeTest's Window does ('as MainActivity does'). Then super.onCreate, theme.refresh(), lifecycle.onCreate(), setContent, handleIntent. Lifecycle callbacks are super first, then container.lifecycle, as architecture 6.6 says (the Java ran some of its own steps before super in onPause/onStop/onDestroy). onDestroy is super, lifecycle.onDestroy(), platform.detach(this).",
+  "key(strings.revision) wraps the frame, including BackgroundHost. A pack change therefore restarts the features' Background() work and drops rememberSaveable state, much as the recreation that follows a pack change in use did in the old app. NavViewModel, ShellViewModel and DefaultAppActions are outside the key and survive."
+ ],
+ "contract_problems": [
+  "No contract says how a screen package places a Slot. The settings and now-playing cards call it 'FeatureSlot', which is declared nowhere. I added a public `@Composable fun FeatureSlot(slot: Slot, modifier: Modifier = Modifier)` in ui/app/FeatureCatalog.kt (package org.sonora.personal.ui.app), next to FeaturePage and FeatureOverlay. Screen packages that place ThemeStrip, PlaybackSettings or Lyrics must import it from there.",
+  "Feature.Background() runs with no LocalPageOwner in the contract. Built: each feature's Background gets its own ViewModel store (key 'background:<class>') that lives as long as the window, so pageViewModel works inside it.",
+  "Slot.NowPlaying is placed by the shell, not by a page, so 'the owner of the page that places the slot' (5.9) does not apply. Built: the player has its own store and saved state (key 'player'), made when NavState.playerOpen turns true and cleared when it turns false.",
+  "No contract says where SonoraApp finds the activity's ViewModelStoreOwner. SonoraApp(container) reads androidx.activity.compose.LocalActivity and casts it to ComponentActivity. NavViewModel.of(owner, container) uses the key appViewModel uses (the class name), so MainActivity.handleIntent and the composables share one navigator."
+ ],
+ "not_done": [],
+ "doubts": [
+  "Nothing was run on a phone. The window, insets, system bars, drawers and Back order were checked only by reading the code and by one Robolectric test.",
+  "Compile `:app:compilePreviewKotlin` passed with no errors and no warnings in my files on the first full compile. The compile after the last edit to NavViewModel was checked for errors only.",
+  "`:app:testDebugUnitTest` passed: 137 tests ran, 0 failures, 0 errors, 0 skipped. That includes 7 new NavViewModelTest tests and the new MainActivityTest. MainActivityTest is a Robolectric test (SDK 35, offline): it starts MainActivity with the real AppContainer, idles the main looper, and finds the title bar's 'Open sidebar' and 'Queue' keys and the text 'Home is not built yet'.",
+  "`:app:assemblePreview` passed and produced app-preview.apk. The preview build type is initWith debug and is not minified, so R8 was not exercised. assembleRelease was not run.",
+  "The root BackHandler counts on drawers' and the player's own BackHandlers being registered after it, so theirs take precedence. This holds by composition order, but it was not tested with real screen packages.",
+  "PlayerHost blocks touches to the frame under the player with an empty pointerInput. TalkBack can still reach the frame's nodes under the player; the old landscape overlay behaved the same.",
+  "When the window is recreated, handleIntent(getIntent()) runs again (theme offer, Spotify link, voice search), as the Java's onCreate did."
+ ]
+}

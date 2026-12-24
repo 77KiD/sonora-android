@@ -1,0 +1,18 @@
+{
+ "key": "server-login",
+ "members_checked": 5,
+ "members_not_checked": [],
+ "repaired": [
+  "plexLogin / tidalLogin (MainActivity-0.15.java 2818-2843 and 2887-2909; main-4 §1.4 step 5 and §1.5 step 4: the Java returns silently when the failure is \"cancelled\"): when the dialog was put away, the engine ended its wait by throwing IOException(\"cancelled\"). That exception replaced the coroutine's cancellation as it left waitFor's coroutineScope, so plexSignIn and tidalSignIn returned Outcome.Failed and the ViewModel toasted plex_failed or tidal_failed after the user pressed Cancel. A throwaway JVM unit test, since deleted, showed this. Fix in data/servers/ServerLoginRepository.kt: the failure is logged as before, and then a new private calledOff(failure) throws CancellationException when the message is \"cancelled\", so no toast follows."
+ ],
+ "left_open": [
+  "Plex (Java 2833-2840): if the dialog is put away just as plexFinish returns, the Java still went on (toast for 0 servers, plexUse for 1, the pick list for several). The Kotlin drops the servers. Not repaired: the pick list needs an overlay that is already gone, and the window is one HTTP request wide. The builder reported this too.",
+  "chooseLibraries (Java 2798-2814): while the libraries load, the overlay is in NavState but draws nothing. A back press then closes this invisible overlay and cancels the load, instead of going back a page with the dialog still appearing later, as in the Java. Not repaired: AppNavigator has no 'back, skipping this overlay', and copying NavViewModel.back's rules into this package would be fragile.",
+  "serverLogin: the password field uses remember, not rememberSaveable, so a recreation (language or dark mode) clears it. In the Java the whole dialog was gone after a recreation, so this was left as the builder chose.",
+  "Nothing was run on a phone or emulator. The 1.45.em line height for the ×1.2 note spacing and the 0.12.em letter spacing of the Tidal code were not checked visually."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "8d2e681"
+}

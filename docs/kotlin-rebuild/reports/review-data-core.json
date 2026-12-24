@@ -1,0 +1,19 @@
+{
+ "key": "data-core",
+ "members_checked": 24,
+ "members_not_checked": [
+  "io / main replaced (N2): there is no Java member to set beside it. I only checked that EngineArtworkLoader keeps its own 3-thread pool (Java line 32), as the old io pool was.",
+  "ActivityBridge was checked against the Activity Result API's contract and the PlatformBridge KDoc, not line by line against Java. The Java used request codes in onActivityResult and onRequestPermissionsResult, which have no one-to-one counterpart. Its 'letGo' rule, which releases an unanswered question, was reasoned about but not run on a device."
+ ],
+ "repaired": [],
+ "left_open": [
+  "sectionOf (Engine.kt:86) marks a home-shelf collection as an album when kind == \"album\" OR Catalog.album(card) is true. The Java uses two different tests. The home card's sub line uses kind == \"album\" only (MainActivity-0.15.java homeCard, about line 676). The opened page uses Catalog.album(card) only. Because of the OR, two cases come out differently. A card with kind \"playlist\" and an album-marked id gets the 'Album · owner' sub line on a home shelf. A card with kind \"album\" and an unmarked id opens as an album where the Java opened it as a playlist. This cannot be repaired here: FeedItem.Collection / Playlist has only one album flag (a contract), and R2 keeps JSON out of the ui layer. The builder reported the same thing.",
+  "StringsRepository.string (EngineStringsRepository.kt:31) answers from the attached activity's resources while a window exists, and uses Languages.string(app, ...) only when there is none. The KDoc in Repositories.kt asks for Languages.string(app, ...) always. I kept it because it matches the Java: the Java called getString on the activity, and below API 33 the language chosen in the app applies only to the activity's resources."
+ ],
+ "outside_package": [
+  "app/src/main/kotlin/org/sonora/personal/data/Models.kt:72 (FeedItem.Collection): to show the home card's sub line exactly as the Java's homeCard did, Collection would need its own flag, e.g. `val albumLabel: Boolean`, set by sectionOf from kind == \"album\". Playlist.album would then stay Catalog.album(card) for the opened page. That is a contract change; I did not make it."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": ""
+}

@@ -1,0 +1,22 @@
+{
+ "key": "app-actions",
+ "members_checked": 24,
+ "members_not_checked": [],
+ "repaired": [
+  "libraryAlbum, goArtist and openPin for album and artist pins (Java MainActivity-0.15.java 1677-1679, 1696-1700, 3638-3647, all synchronous): the Kotlin reads the library first (ownAlbum, ownArtist, or LibraryState.loaded) and then opens the detail page from a coroutine on scopes.app. A late page (for example an album pin tapped before the library was read on a cold start) was laid over whatever page the listener had gone to by then. Added a private here() (the current NavEntry id), taken at the tap. These actions now open their page only if that entry is still current. The toasts catalog_none and pin_missing are kept as they were. goAlbum's answer path (openLibraryAlbum(track, null), openPlaylist) has no check, because the Java answer at 1682-1693 had only the alive guard."
+ ],
+ "left_open": [
+  "refresh: the spinner's shortest time is a 700 ms delay. The Java polled every 250 ms (MainActivity-0.15.java 334-341), so its shortest time was 750 ms. Left as is because the card and architecture 5.10 say 700 ms.",
+  "refresh: the spinner also waits for the phone scan of a pull on the 'local' filter. The Java watcher's busy test (line 337) did not count scan(). Left as is because the card says refreshing lasts 'while any of it runs'.",
+  "scanPhone on failure: the Java called drawActions(), which put searchNotice back in the status line (line 4449). The Kotlin clears the line. Left as is because the card says the status line is cleared either way.",
+  "requestNotificationPermission: while one question is open, a second call asks nothing (the 'asking' Job). The Java called requestPermissions again, which Android does not show while a request is pending. Without the guard, ActivityBridge's Mutex would queue a second dialog after the first one. Kept, because it is not a once-only flag.",
+  "goArtist (when the service has a catalogue), libraryAlbum and the album/artist pins still open their page a moment after the tap, once the suspend library read returns. The Java opened it inside the call. This cannot be avoided because ownAlbum and ownArtist are suspend functions.",
+  "Coroutines on scopes.app still run playlistJob's `after` and goAlbum's navigation after the activity is destroyed, where the Java checked `alive`. No contract says whether a window exists (already reported in foundation-notes)."
+ ],
+ "outside_package": [
+  "AppScopes.app in app/src/main/kotlin/org/sonora/personal/data/Repositories.kt line 27 has no CoroutineExceptionHandler. An unexpected exception from a page's pageWork passed to AppActions.refresh, or from any repository call launched there, would crash the app instead of being logged. Suggested fix (contracts/data-services): add CoroutineExceptionHandler { _, e -> Log.w(\"Sonora\", ...) } to the scope. Not a difference from the Java as such: its io tasks swallowed exceptions per call."
+ ],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "5ea11babd9f3a911d3e44ff04abf96ed5dbe5c8f"
+}

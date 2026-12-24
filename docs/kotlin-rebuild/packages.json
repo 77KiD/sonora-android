@@ -1,0 +1,1002 @@
+{
+ "foundation": [
+  {
+   "key": "contracts",
+   "title": "Theme tokens and every shared contract",
+   "files": [
+    "org/sonora/personal/data/Models.kt",
+    "org/sonora/personal/data/PlaybackState.kt",
+    "org/sonora/personal/data/Prefs.kt",
+    "org/sonora/personal/data/Repositories.kt",
+    "org/sonora/personal/data/PlatformBridge.kt",
+    "org/sonora/personal/state/Navigation.kt",
+    "org/sonora/personal/state/AppActions.kt",
+    "org/sonora/personal/ui/Feature.kt",
+    "org/sonora/personal/ui/Locals.kt",
+    "org/sonora/personal/ui/theme/Palette.kt",
+    "org/sonora/personal/ui/theme/Brand.kt",
+    "org/sonora/personal/ui/theme/Type.kt",
+    "org/sonora/personal/ui/theme/Dimens.kt",
+    "org/sonora/personal/ui/theme/Theme.kt"
+   ],
+   "depends_on": [],
+   "covers": [
+    "architecture.md §5.1-§5.11 as code",
+    "main-1 index: BG, CARD, TEXT, MUTED, PRIMARY, ON_PRIMARY, BORDER, ACTIVE, SIDEBAR, ROW_ACTIVE, ROW_BORDER, MUTED_BG, PROGRESS, lightTheme, inter, interBold, SIDE_WIDTH, QUEUE_WIDTH, SORTS, SORT_LABELS, spotifyId, sideOpen(), queueOpen() (as Prefs)",
+    "main-2 index: firstArtist, sourceLabel, REMEMBERED",
+    "main-3 index: brandMark, brandColor, megabytes, SCROBBLE_NAMES, scrobbleName, LANGUAGE_TAGS, LANGUAGE_NAMES, updatesAuto(), updatePreviews(), followOn(), followedLast() (as Prefs)",
+    "main-4 index: romanizedOn(), traditionalLyrics(), romanizedScripts(), backdropOn(), waveOn(), idleHide(), keepAwake(), lyricScale() (as Prefs); themeColor (paletteOf)",
+    "main-5 index: NIGHT_MUTED, karaokeOn(), LYRIC_SERVICES, LYRIC_SERVICE_NAMES, lyricServices(), WIDE_MODES, wideMode(), videoShown(), clock"
+   ],
+   "brief": "Copy the declarations of architecture.md §5.1-§5.11 exactly (names, parameters, types, defaults) into the files named there and make them compile alone; delete KotlinSmoke.kt. Interfaces only for the repositories, Messages, UiLifecycle, UiAware, Container, AppNavigator, AppActions, PlatformBridge, Feature. Write the bodies that are pure: paletteOf (missing key = Color.GRAY), nightPalette, colorSchemeOf (table in §6.1), SonoraTheme / NightTheme (LocalPalette, MaterialTheme, LocalContentColor, LocalTextStyle), Inter and AppType / SonoraTypography (§6.2, includeFontPadding off), Dimens, brandColor / brandMark / sourceLabel (main-3 §1.2, main-2 §1.21), UiText.resolve (both forms), SongSort.of, PlayerMode.of, Destination.of with the aliases explore and subscriptions, firstArtist, albumKey, clock, spotifyTrackId (main-1 §1.6), megabytes, LYRIC_SERVICES and LYRIC_SERVICE_NAMES (main-5 §1.8), SCROBBLE_SERVICES / SCROBBLE_NAMES / scrobbleName (main-3 §1.4), LANGUAGE_TAGS / LANGUAGE_NAMES (main-3 §1.17), FEATURE_CLASSES, pageViewModel / appViewModel over ViewModelProvider (lifecycle-viewmodel-compose is not on the classpath), Pref.collect, traditionalLyrics and lyricScale. The review changed these declarations; copy them as the file has them now: LibraryEdit; Destination.Search(query, focus); Overlay.TrackMenu(track, playlist, list), PickPlayer(track?, list), CastTo(track, list), RemoveStation(track); PlaybackRepository (playQueued(track, index): Boolean, stop, pausePhone, togglePhone, holding); LibraryRepository (edits, retag, scanPhone); SyncRepository (cancel, busyWhile); AccountsRepository.youtubeSignedIn; ThemeRepository.isLink; StringsRepository.languageName; PlatformBridge.rationale; AppActions (scanPhone, refresh(sync, pageWork)). Check every key, type and default of Prefs against the storage tables of all five specs (§2.2 of each) and add any key of the file \"view\" that is missing. The only engine type used is Track. No Android view code, no repository implementation."
+  },
+  {
+   "key": "data-core",
+   "title": "Data layer core: settings, texts, theme, pictures, messages, avatar, pins, platform bridge",
+   "files": [
+    "org/sonora/personal/data/core/Engine.kt",
+    "org/sonora/personal/data/core/PrefsSettingsRepository.kt",
+    "org/sonora/personal/data/core/EngineThemeRepository.kt",
+    "org/sonora/personal/data/core/EngineStringsRepository.kt",
+    "org/sonora/personal/data/core/EngineArtworkLoader.kt",
+    "org/sonora/personal/data/core/MessageBus.kt",
+    "org/sonora/personal/data/core/FileAvatarRepository.kt",
+    "org/sonora/personal/data/core/PrefsPinsRepository.kt",
+    "org/sonora/personal/data/core/ActivityBridge.kt"
+   ],
+   "depends_on": [
+    "contracts"
+   ],
+   "covers": [
+    "architecture.md §5.5 (Messages, SettingsRepository, StringsRepository with languageName, ThemeRepository with isLink, ArtworkLoader, AvatarRepository, PinsRepository), §5.6 (EngineHandles, mapping helpers), §5.11 (with rationale), §6.1 item 1, §6.3, §6.4",
+    "main-1 index: palette, searchNotice, notice (state), io / main replaced (N2)",
+    "main-2 index: why, avatarPicture, avatarRead, avatarFile, avatar, avatarChanged",
+    "main-3 §1.17 data half, §1.19; index: avatarPicked, language(), languageName, setLanguage, words",
+    "main-4 §1.9.1, §1.17 (store); index: view(), themeId, applyPalette (palette half), pins(), pinned, pinTitle, pinFor",
+    "main-5 index: toast (Messages)"
+   ],
+   "brief": "Implement, each as `internal class X(private val c: Container)` reading other repositories lazily: PrefsSettingsRepository (file \"view\"; typed by the default's type; one StateFlow per key fed by OnSharedPreferenceChangeListener); EngineStringsRepository plus `class PackedResources` (wraps Languages.Holder) and `fun languageContext(base)` (createConfigurationContext below API 33) per main-3 §1.17 and architecture §6.3, with language() / setLanguage (LocaleManager from 33, pref view/language always written) and languageName(tag) exactly as the old languageName did: a built-in name from LANGUAGE_TAGS / LANGUAGE_NAMES (case ignored), else Languages.name, else Languages.tagFor for another spelling of the tag, else the built-in language of the same tongue with the two kinds of Chinese parted by script Hant or country TW / HK / MO, else R.string.language_system; EngineThemeRepository (Themes.palette + Themes.light -> paletteOf; choose, refresh; isLink = Themes.isLink); EngineArtworkLoader (Artwork.load / url with an own 3-thread executor, clear, bitmap, trim); MessageBus (toasts SharedFlow replay 0, buffer 16, DROP_OLDEST; notice StateFlow); FileAvatarRepository (filesDir/avatar.jpg, centre crop 256x256, main-3 §1.19); PrefsPinsRepository (view/pins JSON, legacy favorites pins skipped, toggle rule of main-4 §1.17.2 without the toast); ActivityBridge : PlatformBridge over ActivityResultRegistry with fixed keys, one pending request per kind kept in the process-wide bridge so it survives a recreation, withActivity, start, recreate, granted, and rationale = shouldShowRequestPermissionRationale on the attached activity (false when none is attached). Engine.kt holds EngineHandles and Container.engine, playlistOf / Playlist.card / tracksOf / sectionOf / feedOf and why() exactly as §5.6 declares. Formats of §7 stay byte for byte."
+  },
+  {
+   "key": "data-library",
+   "title": "Data layer: library, source filter, sorting, playlists, downloads",
+   "files": [
+    "org/sonora/personal/data/library/EngineLibraryRepository.kt",
+    "org/sonora/personal/data/library/SongSorting.kt",
+    "org/sonora/personal/data/library/EnginePlaylistsRepository.kt",
+    "org/sonora/personal/data/library/EngineDownloadsRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core"
+   ],
+   "covers": [
+    "architecture.md §5.5 LibraryRepository (with edits, retag, scanPhone), PlaylistsRepository, DownloadsRepository",
+    "main-1 §1.4 (filtered, selectSource state), §1.8 (sorting without the button); index: source, selectSource, filtered, library, warmLibrary, missingAt, clearMissingSoon, playlists, songSort x2, sortSongs x2, sortedBy, sortedOf, sortedAs, LEADING, sortKey",
+    "main-2 §1.7 Remove only (library half), §1.8 playlistJob outcome rules, §1.13 (Offline facade, failures reset before want); index: ownAlbum, ownArtist, downloadsChanged, metered (data half)",
+    "main-4 §1.15 (loadPlaylists and the three playlist loaders); index: loadPlaylists",
+    "main-5 §1.10 library halves: scan (library.scan + library.add), applyTags (library.retag); index: localList"
+   ],
+   "brief": "EngineLibraryRepository over `c.engine.library`: reads songs, favorites and history on Dispatchers.IO on first use (this replaces warmLibrary's thread) and again on invalidate(); `all` as stored, `shown` = filtered by the filter and by `c.accounts.signedIn` (rule of main-1 §1.4, recombined when the filter or the accounts change); isFavorite from a key set, toggleFavorite; sortOf / sorted per main-1 §1.8 in SongSorting.kt (the eight orders, Collator of Locale.TRADITIONAL_CHINESE at SECONDARY strength, LEADING / sortKey, the memo); ownAlbum / ownArtist per main-2 §1.4; removeLocal = the 'Remove only' button of main-2 §1.7 (read the library, drop the id, save; nothing is stopped), then emit LibraryEdit.Removed; retag = library.retag(track, title, artist, album, filed), re-read, emit LibraryEdit.Retagged(next), return next; `edits` is a SharedFlow with replay 0 (deleting a file does not emit); scanPhone = library.scan() then library.add(found), re-read, Outcome.Done(found.size), any exception = Outcome.Failed(R.string.permission_denied), with no permission question of its own; clearMissingSoon (10 minutes). EnginePlaylistsRepository: `all` in Sources.PROVIDERS order from <provider>_library/playlists, of(), editable(), tracks() (local list as localList; MediaServer.playlist / SpotifyLibrary.playlist / youtube.playlist; failure = Outcome.Failed(R.string.network_error)), create / add / remove / rename / delete through Playlists with the failure mapping of playlistJob (message \"rejected\" -> R.string.playlist_refused, else R.string.playlist_failed, logged with why()), reload after each, `edited` emitted after add / remove. EngineDownloadsRepository over Offline: state re-read on Offline.changed (set while the UI is in front, UiAware), the once-only failures toast of downloadsChanged through Messages, can / has / waiting / remove / clear / size / metered, and want = Offline.failures set to 0, then Offline.want. Offers nothing beyond the three interfaces."
+  },
+  {
+   "key": "data-playback",
+   "title": "Data layer: the one playback repository, follow mode, the Spotify app retry",
+   "files": [
+    "org/sonora/personal/data/playback/EnginePlaybackRepository.kt",
+    "org/sonora/personal/data/playback/ServiceWatch.kt",
+    "org/sonora/personal/data/playback/DesktopFollow.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library"
+   ],
+   "covers": [
+    "architecture.md §5.3, §5.5 PlaybackRepository, §6.5",
+    "main-1 §1.17; index: lastPosition, lastPositionAt, updates, registerUpdates, spotifyRetry, spotifyRetryIndex, spotifyOpened, openSpotify",
+    "main-3 §1.16; index: desktopWait, follow, followPlaying, followShuffle, followLiked, followBusy, followKnown, computerPlayed, phoneSounded, followRepeat, followLost, followTicks, followPosition, followAt, followDuration, sounding, following, nowTrack, nowPlays, nowLoading, nowShuffle, nowRepeat, nowDuration, nowPosition, control, act, seekNow, followTick, startFollowing, stopFollowing, followAgain, askComputer, followed, awaitDesktop, favoritesMoved, leaveDesktop",
+    "main-5 §1.6 (what a tap on a queue row does: queueRow), §3 PlaybackService, §4.1 (watched, playerAway), §4.9; index: toggleFavoriteNow",
+    "the direct PlaybackService calls of the old file: command stop / pause / toggle, holding, sleep and the read of sleepAt, preview && WebAccount.is"
+   ],
+   "brief": "Build PlaybackRepository exactly as architecture §6.5 describes. ServiceWatch: the UPDATE receiver on the application context (RECEIVER_NOT_EXPORTED from API 33, else permission packageName + \".INTERNAL\"), snapshot of PlaybackService statics and queue() / index() / played() per broadcast, error extra (R.string.spotify_open_app -> openSpotify with its retry queue, 60 s guard, toasts and the 2500 ms retry on the next uiResumed, main-1 §1.17; other ids -> Messages.toast), watched true/false on uiStarted / uiStopped, playerAway(false/true) on uiResumed / uiPaused. DesktopFollow: every field and rule of main-3 §1.16 (500 ms delay loop only while in front, sync on and paired; divisors; askComputer one at a time; followed() steps 1-8). It meets the desktop repository only through interfaces: it collects c.desktop.link and settings.flow(Prefs.DesktopFollow). In front and paired = awaitDesktop() (counters reset, the waiting connection opened; a push from the computer calls c.desktop.takeFromDesktop(), a favourites message runs FavoriteLink.sync and then c.library.invalidate()); leaving the front or the end of the pairing = leaveDesktop(); sync switched off = the loop stops and the computer's song is dropped. EnginePlaybackRepository merges both into PlaybackState by the now* rules (preview = PlaybackService.preview && WebAccount.is(track.source)), emits `state` only on a real change (queue compared by keys and index) and `progress` on every reading; toggle / next / previous / toggleShuffle / cycleRepeat are control(action), seekTo is seekNow, toggleFavorite is toggleFavoriteNow; play, radio and enqueue are the plain service calls (no sign-in check, no permission request: those are AppActions'); playQueued(track, index) is the click of queueRow: a Spotify row while c.accounts.signedIn(\"spotify\") is false toasts R.string.login and returns false, else the song is looked up in the live queue (at index if the key still matches, else the first row with that key), PlaybackService.play(live, to), true; stop / pausePhone (only when the phone plays or loads) / togglePhone = PlaybackService.command; holding = PlaybackService.holding; sleep(minutes) = PlaybackService.sleep and a second read of sleepAt about 200 ms later; playSearch (AutoService.playSearch); videoView / videoSeen / videoMode. This package and data-desktop are the only ones that may name PlaybackService."
+  },
+  {
+   "key": "data-desktop",
+   "title": "Data layer: the paired computer (pairing, library sync, moving the song)",
+   "files": [
+    "org/sonora/personal/data/playback/EngineDesktopRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback"
+   ],
+   "covers": [
+    "architecture.md §5.5 DesktopRepository",
+    "main-3 §1.13 (the work behind the offer, pairing, unpairing and syncDesktop), §1.14 (what the device menu asks: computerNow, soloist), §1.15",
+    "main-3 index: desktopSyncing, desktopTrouble, desktopWhy, takeFromDesktop, sendToDesktop, playOnSoloist; the work of pairDesktop and syncDesktop"
+   ],
+   "brief": "EngineDesktopRepository : DesktopRepository, in data/playback/ beside the playback files, so it may read PlaybackService statics; it shares no code with DesktopFollow, only the interfaces. link: StateFlow(paired, name, follow, syncing) from DesktopLink.paired, the stored name and Prefs.DesktopFollow. find() = DesktopLink.find. pair(host, code, foundName) = the proving question and DesktopLink.keep of pairDesktop (main-3 §1.13); failure = Outcome.Failed with desktopTrouble's text; on success link.paired turns true and DesktopFollow starts by itself. unpair = DesktopLink's and FavoriteLink's stores forgotten, link.paired false. setFollow writes Prefs.DesktopFollow (no toast). syncLibrary = syncDesktop steps 1-7 behind the desktopSyncing guard, returning the toast text as Outcome.Done or the reason as Failed, then c.library.invalidate(). computerNow() and soloist() answer what the device menu shows (main-3 §1.14). takeFromDesktop / sendToDesktop / playOnSoloist(deviceId) per main-3 §1.15 on c.scopes.app with their toasts through Messages (desktopTrouble / desktopWhy mapping, sendToDesktop's resume of the phone after a failure). Uses c.library for favorites and c.engine.library where the engine wants a Library. Cut out of data-playback because the two together were more than one sitting."
+  },
+  {
+   "key": "data-services",
+   "title": "Data layer: accounts, sync, catalogue, home feeds, lifecycle order, the container",
+   "files": [
+    "org/sonora/personal/data/services/EngineAccountsRepository.kt",
+    "org/sonora/personal/data/services/EngineSyncRepository.kt",
+    "org/sonora/personal/data/services/EngineCatalogRepository.kt",
+    "org/sonora/personal/data/services/EngineHomeRepository.kt",
+    "org/sonora/personal/data/services/EngineUiLifecycle.kt",
+    "org/sonora/personal/data/AppContainer.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop"
+   ],
+   "covers": [
+    "architecture.md §5.5 AccountsRepository (with youtubeSignedIn), SyncRepository (with cancel, busyWhile), CatalogRepository, HomeRepository, UiLifecycle; §5.6 AppContainer",
+    "main-1 §1.4 signedIn, §1.5 syncShown (the services; the rescan of the phone is app-actions), §1.10 markAi, §1.11 homeFeed / forgetHome / homeFile; index: account, youtube, signedIn, youtubeBusy, spotifyBusy, spotifyWasReady, spotifyRevision, youtubeRevision, foreground, syncShown, aiSongs, aiAsked, markAi, homeFeeds, homeRead, homeText, homeLoading, homeFailed, homeGuest, homeFailedAt, homeAgain, homeKept, homeWarm, forgetHome, homeFile, homeFeed",
+    "main-2 §1.4 (Catalog and YouTube artist calls); index: openCatalogArtist / openArtist / goAlbum / goArtist (data halves)",
+    "main-3 index: serverBusy",
+    "main-4 §1.6, §1.14.1, §1.14.2; index: syncServer, restoreYouTube, syncedLately, syncSpotify, syncYouTube, syncProvider",
+    "main-5 §4.1 (order of onResume, onPause, onStart, onStop, onDestroy, onTrimMemory), §4.6 rows 991 and 0x5370 and the data half of row 992, §4.10; index: loginSpotify (engine half), changed(), error(int), remoteAsked, askSpotifyRemote"
+   ],
+   "brief": "EngineAccountsRepository: one ServiceState per source with the signedIn rule of main-1 §1.4; attaches as SpotifyAccount.Listener (changed -> refresh and sync on becoming ready, error -> Messages.toast, main-5 §4.10); restore on uiCreated; restoreYouTube per main-4 §1.14.1; youtubeSignedIn() = remove youtube_library/synced_at, then restoreYouTube (the old result code 992); loginSpotify and askSpotifyRemote (once per process, 1.5 s after resume) through PlatformBridge.withActivity; onActivityResult for 991 and 0x5370 exactly as main-5 §4.6 (991 with RESULT_OK also calls sync.cancel(\"spotify\")). EngineSyncRepository: syncProvider (two parts, a newer sync cancels the older, diagnostics, sync_status, synced_at, when playlists are written) and syncServer (main-4 §1.6) with status lines through Messages.notice and toasts through Messages; busy set; cancel(source) = the old revision counters (the running job is cancelled, its answer dropped, the source leaves busy); busyWhile(source, work); syncedLately (15 min); syncShown() starts YouTube, Spotify and each MediaServer.KINDS source the filter shows and returns when they ended (it does not look for the phone's songs: that is AppActions.refresh); status(source) is the only reader of sync_status; calls c.library.invalidate() and c.playlists.reload() where the old code redrew. EngineCatalogRepository: has, youtubeArtist, artist, artistOf, albumOf (Catalog.about / artist / card, failures logged with the spec's texts), aiMarks / askAiMarks (main-1 §1.10, at most 400 ids). EngineHomeRepository: one StateFlow per provider, disk copy cacheDir/home-<provider>.json {at, guest, feed}, the rules of homeFeed steps 1-6 in touch(); again() only marks the provider and forgets its failure and 60 s hold, the fetch happens in the next touch(); forget(); a feed is published only when its JSON text differs from the one shown. EngineUiLifecycle: foreground flag and the exact call order of main-5 §4.1 over the UiAware repositories, plus WriteBack.retry, Scrobbler.retry and ArtworkLoader.trim. AppContainer: every Container property `by lazy`, constructor injection of `this`, `single()` memo, `AppContainer.of(context)` one per process."
+  },
+  {
+   "key": "components",
+   "title": "Shared components: glyphs, pills, pictures, seek bar, drawer",
+   "files": [
+    "org/sonora/personal/ui/components/Glyph.kt",
+    "org/sonora/personal/ui/components/Buttons.kt",
+    "org/sonora/personal/ui/components/Artwork.kt",
+    "org/sonora/personal/ui/components/SeekBar.kt",
+    "org/sonora/personal/ui/components/SlideDrawer.kt"
+   ],
+   "depends_on": [
+    "contracts"
+   ],
+   "covers": [
+    "architecture.md §5.12 Glyph.kt, Buttons.kt, Artwork.kt, SlideDrawer.kt, SeekBar.kt; §6.4",
+    "main-1 §1.3 seekBar; index: seeking, seekBar",
+    "main-2 §1.3 (placeholders); index: placeholder, tinted, artwork(Track)",
+    "main-4 §1.16.1 SlideDrawer; index: SlideDrawer and all its members (panel, width, side, gone, slop, downX, downY, startShift, dragging, closing, velocity, constructors, shift, settle, open, close, onInterceptTouchEvent, onTouchEvent, performClick)",
+    "main-5 §1.13, glyphResource table, Glyph.onDraw; index: rule, pill, button, icon, glyphResource, Glyph and its members"
+   ],
+   "brief": "Build the composables of architecture §5.12 that live in Glyph.kt, Buttons.kt, Artwork.kt, SeekBar.kt and SlideDrawer.kt with exactly those signatures and the looks of the spec sections named beside them. Glyph: sizes, strong / weak colour rule, filled circle, active dot, repeat_one, content description, Button role; it reads SonoraTheme.palette, so it needs no night flag; glyphResource as the table of main-5 §1.13; AvatarGlyph; TintedIcon. Pill, PillButton, Rule. TrackArtwork / UrlArtwork: AndroidView(ImageView) over ArtworkLoader with onReset, ArtPlaceholder beneath (§6.4). SlideDrawer: scrim, slide in, drag and fling to close, tap outside, same thresholds as the old class. SeekBar: shows the finger while dragged, seeks on release, otherwise follows PlaybackProgress.now() in its own loop. Uses only contracts; no ViewModel of its own. (The first design had all ten component files in this package; Dialogs / Menus / SettingRows and Cards / Page are now components-dialogs and components-pages.)"
+  },
+  {
+   "key": "components-dialogs",
+   "title": "Shared components: dialogs, menus, setting rows",
+   "files": [
+    "org/sonora/personal/ui/components/Dialogs.kt",
+    "org/sonora/personal/ui/components/Menus.kt",
+    "org/sonora/personal/ui/components/SettingRows.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "components"
+   ],
+   "covers": [
+    "architecture.md §5.12 Dialogs.kt, Menus.kt, SettingRows.kt",
+    "main-2 §1.8 askName, §1.21 menu mechanics; index: dropMenu, placeMenu, menuWindow, askName",
+    "main-3 §1.1 rows, §1.6; index: menuRow, menuRule, choose",
+    "main-4 §1.1.1, §1.1.2, §1.1.4, §1.7.2; index: field, dialog, evenButtons, valueIcon, valueLink, settingSection, settingGroup, settingRow, valueText, valueChevron, toggleSwitch, segmented, stepper"
+   ],
+   "brief": "Dialogs.kt, Menus.kt and SettingRows.kt of architecture §5.12, exact signatures. AppDialog: themed surface (main-4 §1.1.1), one row of equal-width buttons in the order negative, neutral, positive (evenButtons), `closes = false` keeps it open; ChoiceDialog (choose, main-3 §1.6), SingleChoiceDialog, MultiChoiceDialog, ConfirmDialog, NameDialog (askName: the trimmed text, only when it is not empty), FormField (field). Menus: Anchor / rememberAnchor / Modifier.anchor; DropMenu, the rounded scrollable card placed below its anchor or above when there is no room, inside the visible frame (placeMenu, menuWindow); MenuRow and MenuRule (main-3 §1.1); PopupList in place of the platform PopupMenu. Setting rows per main-4 §1.7.2: SettingSection, SettingGroup, SettingRow, ValueText / ValueChevron / ValueIcon / ValueLink, ToggleSwitch, Segmented, Stepper. Uses contracts and components (Pill, TintedIcon); no ViewModel."
+  },
+  {
+   "key": "components-pages",
+   "title": "Shared components: cards, strips, grids, feed shelves, page scaffold",
+   "files": [
+    "org/sonora/personal/ui/components/Cards.kt",
+    "org/sonora/personal/ui/components/Page.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "components"
+   ],
+   "covers": [
+    "architecture.md §5.12 Cards.kt (with PlaylistCard), Page.kt (PageScaffold with sync)",
+    "main-1 §1.5 (the pull container), §1.7 pageTitle / sectionTitle, §1.11 shelf / homeCard / shortcuts; index: refresh, pageTitle, sectionTitle, shelf, homeCard, shortcuts",
+    "main-2 §1.2 (playlistCard), §1.3; index: strip, cardParams, card, columns, pageWidth, grid x2, empty, pageNote, playlistCard",
+    "main-3 §1.3; index: serviceMarks"
+   ],
+   "brief": "Cards.kt and Page.kt of architecture §5.12, exact signatures. CoverCard (card: square or round picture, title, muted line; a long press hands over the card's bounds), CardStrip (LazyRow, cards Dimens.CardWidth wide, Dimens.CardGap apart), gridItems (rows of the page's lazy column, never a nested scroller), columnsFor. PlaylistCard (playlistCard of main-2 §1.2): UrlArtwork with the 'queue' placeholder, the title, 'owner · source label' (the label alone without an owner); tap = LocalActions.openPlaylist, long press = Overlay.PinMenu(Pin.playlist(card), bounds); it is shared because the Playlists page and the home page's 'Your playlists' strip both draw it. FeedShelf (mixed-page heading with the service mark, shortcuts grid for an untitled section when provider is null) and FeedCard (taps call LocalActions.radio / openPlaylist); ServiceMarks (main-3 §1.3). Page.kt: PageScaffold = one LazyColumn with the page paddings of main-1 §1.1 inside Material 3 PullToRefreshBox bound to LocalActions.refreshing; a pull calls LocalActions.refresh(sync, onRefresh ?: {}); refresh = false leaves the pull out; the optional header stays above the list. PageTitle, SectionTitle (with the more action), EmptyBox, PageNote. Uses contracts and components."
+  },
+  {
+   "key": "components-songs",
+   "title": "Shared components: song table, sort button, collection header, queue list",
+   "files": [
+    "org/sonora/personal/ui/components/SongTable.kt",
+    "org/sonora/personal/ui/components/SortButton.kt",
+    "org/sonora/personal/ui/components/CollectionHeader.kt",
+    "org/sonora/personal/ui/components/QueueList.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "components",
+    "components-dialogs",
+    "components-pages"
+   ],
+   "covers": [
+    "architecture.md §5.12 SongTable.kt, SortButton.kt, CollectionHeader.kt (placeholder, downloadAll), QueueList.kt (highlight)",
+    "main-1 §1.8 (sortButton), §1.9, §1.10; index: sortButton x2, meta, collectionHeader x2, table x2, tableRow; the playing look that markRow / markPlaying gave (N5)",
+    "main-5 §1.6; index: drawWideQueue, drawQueue, queueLabel, queueRow"
+   ],
+   "brief": "songTable as LazyListScope items keyed by prefix + index + track.key(), per main-1 §1.10: count line, number, cover, title, the second line with its marks ('↓ ' downloaded and '⋯ ' waiting from DownloadsRepository, 'AI · ' from CatalogRepository.aiMarks with askAiMarks for the tracks shown, a radio station shows its host), duration, the heart of each row (LocalActions.toggleFavorite; it follows LibraryRepository's favourite keys without the table being rebuilt), the playing look when the key equals playingKey; tap = onPlay(index), long press = onMenu(track). playingKey() collects PlaybackState.track?.key(). SortButton(list): the control and its popup of main-1 §1.8 (no 'added' orders for Prefs.DetailSort), writes the pref itself. metaLine and CollectionHeader per main-1 §1.9: cover (track, address, or the placeholder glyph given: music / heart / download), kind, title, meta, Play and Shuffle through LocalActions.playAll, the Download all key through LocalActions.downloadAll when downloadAll is true and at least one song can be downloaded, the extra slot. QueueList(highlight) per main-5 §1.6: sections history (the played indexes, or up to 50 songs before the current one when nothing was played yet; at most 50; rows at alpha 0.55) / now playing / up next or shuffled (at most 80) from PlaybackState.queue, keyed rows, the playing row's title in `highlight` (palette.text when Unspecified) and semibold, its filled palette.rowActive background everywhere but inside the full screen player (palette.night), the line R.string.queue_empty for an empty queue, the resting-scroll rule; tap = playback.playQueued(track, index), and when that returns true the list goes back to its resting place. It draws with the palette it is given, so it serves the side panel, the drawer and the full screen player."
+  },
+  {
+   "key": "shell-panels",
+   "title": "Shell panels: sidebar, portrait mini player, landscape player bar, queue panel and drawer, video panel",
+   "files": [
+    "org/sonora/personal/ui/app/Sidebar.kt",
+    "org/sonora/personal/ui/app/MiniPlayer.kt",
+    "org/sonora/personal/ui/app/PlayerBar.kt",
+    "org/sonora/personal/ui/app/QueuePanel.kt",
+    "org/sonora/personal/ui/app/VideoPanel.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "components",
+    "components-dialogs",
+    "components-songs"
+   ],
+   "covers": [
+    "architecture.md §5.12 (the shell's panels)",
+    "main-1 §1.2 (queue button), §1.3; index: videoPanel, videoTitle, playerPanel, nowTitle, nowArtist, timeLeft, timeRight, nowCover, nowHeart, progress, toggle, shuffle, repeat, createBar, sideScroll, sideQueueScroll, sideMenu, sideQueue, queuePanel, barQueue",
+    "main-2 §1.20; index: createPlayer",
+    "main-3 §1.14 (the device key); index: barDevice, showDeviceKeys",
+    "main-4 §1.16; index: navigation(), fillMenu, navLabel, navRow",
+    "main-5 §1.1, §1.2, §1.9; index: navItem, showQueue, sheetQueue, sheetQueueScroll, showVideo, seenVideo, releaseVideo"
+   ],
+   "brief": "Composables with the signatures of architecture §5.12, placed later by app-shell. SidebarContent: logo (upright only), page rows with the open page marked, library rows, pinned rows (tap = LocalActions.openPin, long press = Overlay.PinMenu with the row's bounds) or the hint; the Search row opens Destination.Search(focus = true) (the old openSearch: focus and keyboard), every other row its destination. PortraitSidebar = SlideDrawer + SidebarContent. MiniPlayer (main-2 §1.20) and PlayerBar (main-1 §1.3): cover, title (R.string.nothing_playing without a song; the preview mark while PlaybackState.preview), artist line (R.string.desktop_playing_there with PlaybackState.computer while following), time labels and SeekBar from PlaybackProgress, keys through PlaybackRepository, where the play key first calls LocalActions.requestNotificationPermission() and then toggle(); heart, device key only while desktop.link.paired (Overlay.DeviceMenu with its bounds), lyrics key = navigator.openPlayer(PlayerMode.Lyrics), queue key (Prefs.QueueOpen sideways, Overlay.Queue upright), full screen key = navigator.openPlayer(). QueuePanel: the sideways column: the heading R.string.queue, then VideoPanel, then QueueList. QueueDrawer: SlideDrawer from the right with QueueList. VideoPanel (main-5 §1.9): draws nothing unless PlaybackState.video, the song is a YouTube song and Prefs.ShowVideo; the title line with the close key (R.string.stop -> playback.stop()); AndroidView hosting playback.videoView() re-parented safely, 16:9 of its width, at most 150dp high sideways with the queue folded; videoSeen reporting, release on dispose. Everything reads PlaybackRepository flows; nothing is pushed in."
+  },
+  {
+   "key": "app-actions",
+   "title": "Shared actions: play, queue, download, open, pin, refresh, scan",
+   "files": [
+    "org/sonora/personal/state/app/DefaultAppActions.kt"
+   ],
+   "depends_on": [
+    "contracts"
+   ],
+   "covers": [
+    "architecture.md §5.10 (every function, and the per-page table of what a pull reads again)",
+    "main-1 §1.5 refreshPage (timing, the sync flag) and the last line of syncShown (rescan of the phone), §1.9 playAll; index: refreshPage, playAll",
+    "main-2 §1.4 (goAlbum, goArtist, libraryAlbum), §1.8 playlistJob, §1.13 download / metered, §1.23; index: libraryAlbum, goAlbum, goArtist, play(int), radio(Track, List), metered, download, PlaylistJob, playlistJob",
+    "main-4 §1.15 loadPlaylist (the signed-out detour), §1.17.2, §1.17.3; index: openUrl, togglePin, openPin, loadPlaylist (action half)",
+    "main-5 §1.10 scan (after the permission), afterImport (navigation half); index: requestNotificationPermission"
+   ],
+   "brief": "`class DefaultAppActions(c: Container, navigator: AppNavigator) : AppActions`, the one implementation of architecture §5.10. It launches on c.scopes.app, holds no view and no activity, and compiles against the contracts alone. play: an index outside the list does nothing; a song whose service is signed out toasts R.string.login; else requestNotificationPermission() and playback.play. radio: the same check and permission, then playback.radio(track, fallback without the song itself and without songs of signed-out services). playAll per main-1 §1.9. enqueue: permission, playback.enqueue, toast R.string.added_queue. toggleFavorite. download with the Wi-Fi-only rule and toasts of main-2 §1.13 (DownloadsRepository.metered, Prefs.DownloadWifi); downloadAll = Overlay.DownloadAll. openPlaylist: the accounts page when the card's service is signed out, else Destination.Detail(OfPlaylist). goAlbum / libraryAlbum / goArtist per main-2 §1.4 over CatalogRepository and LibraryRepository.ownAlbum / ownArtist (status line R.string.loading, toast R.string.catalog_none). openPin per main-4 §1.17.3; togglePin = PinsRepository.toggle and the SHORT toast pinned_toast / unpinned_toast with the pin's title as argument. playlistJob: runs the change, toasts `done` or the Outcome's failure, then `after` on success. selectSource; afterImport (filter 'all', open Songs). scanPhone: status line R.string.loading, LibraryRepository.scanPhone(), then afterImport() and the SHORT toast R.string.imported with the count, or the toast R.string.permission_denied; the status line is cleared either way. refresh(sync, pageWork): runs pageWork and, when sync is true, SyncRepository.syncShown() plus scanPhone() if the filter is 'local' and PlatformBridge.granted(READ_MEDIA_AUDIO from API 33, READ_EXTERNAL_STORAGE below); `refreshing` is true while any of it runs or SyncRepository.busy is not empty, at least 700 ms, at most 20 s. openUrl (ACTION_VIEW through PlatformBridge.start, toast R.string.open_link_failed). loginSpotify (AccountsRepository.loginSpotify, else Overlay.SpotifyClient). requestNotificationPermission: from API 33, whenever POST_NOTIFICATIONS is not granted, launch PlatformBridge.permission and ignore the answer; there is no once-only flag. Cut out of app-shell because the shell and the actions together were more than one sitting."
+  },
+  {
+   "key": "app-shell",
+   "title": "App shell: MainActivity, window layouts, title bar, navigation, hosts, system bars",
+   "files": [
+    "org/sonora/personal/MainActivity.kt",
+    "org/sonora/personal/ui/app/SonoraApp.kt",
+    "org/sonora/personal/ui/app/TitleBar.kt",
+    "org/sonora/personal/ui/app/Hosts.kt",
+    "org/sonora/personal/ui/app/FeatureCatalog.kt",
+    "org/sonora/personal/ui/app/SystemBars.kt",
+    "org/sonora/personal/state/app/NavViewModel.kt",
+    "org/sonora/personal/state/app/ShellViewModel.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions"
+   ],
+   "covers": [
+    "architecture.md §5.7-§5.9 implementations, §6.1 items 2-3, §6.3, §6.6",
+    "main-1 §1.1, §1.2, §1.4 (title bar, status line), §1.7 (dispatch); index: class MainActivity, onCreate, landscape, buildLayout, toggleSide, toggleQueue, placeVideo, openSearch, back, subtitle, frame, root, rows, scroll, pageColumn, page, returnPage, nowPlaying",
+    "main-2 §1.4 (openDetail rules), §1.6; index: openDetail, accountsReturn, open, toTop, goBack, detailStack, accounts(), userIcon",
+    "main-3 index: getResources(), attachBaseContext",
+    "main-4 §1.9.1 (window and bars)",
+    "main-5 §1.3 (opening and closing), §4.1-§4.4, §4.6 (two codes), §4.8; index: openNowPlaying, systemBars, onNewIntent, handleIntent, onResume, onStart, onStop, onTrimMemory, onPause, onDestroy, onActivityResult, onBackPressed, toast (showing)"
+   ],
+   "brief": "Delete app/src/main/java/org/sonora/personal/MainActivity.java and write MainActivity.kt as a ComponentActivity with only the members of architecture §6.6. handleIntent in this order: voice search -> playback.playSearch; a theme link (ThemeRepository.isLink) -> Overlay.ThemeOffer; a Spotify track link -> filter 'all' and Destination.Search(query = link), which only fills the box and searches nothing. NavViewModel : AppNavigator with the exact rules of main-2 §1.4 / §1.6 and main-5 §4.3 (start page from view/start_page and last_page, REMEMBERED written on open, detail stack max 12, returnTo, accountsReturn, back order, notice cleared on every change, openPlayer storing the mode and doing nothing without a song). Hosts.kt: PageHost draws the current entry through FeatureCatalog inside SaveableStateProvider(entry.id) with a per-entry ViewModelStore provided as LocalPageOwner (stores cleared when an entry leaves current and below); OverlayHost draws each overlay entry the same way and draws Overlay.Sidebar (PortraitSidebar) and Overlay.Queue (QueueDrawer) itself; PlayerHost draws Slot.NowPlaying over everything while playerOpen. FeatureCatalog per §5.8 (lookup by class name, placeholder text for what is missing, the literal list as a comment). SonoraApp: key(strings.revision), SonoraTheme from ThemeRepository, LocalContainer / LocalNavigator / LocalActions (one remembered DefaultAppActions(container, navigator) from app-actions) / LocalWindowLayout (landscape, pageWidth), the upright and sideways skeletons of main-1 §1.1 / §1.2 padded by the system-bar, cut-out and keyboard insets. TitleBar (52dp upright, 44dp sideways, a Rule under it): sidebar key (sideways toggles Prefs.SideOpen, upright shows Overlay.Sidebar), back glyph only while state.canGoBack (detail, accounts, scrobbling), a stretch, the search key sideways only (Destination.Search(focus = true)), AvatarGlyph -> Overlay.AccountMenu(bounds), queue key (sideways toggles Prefs.QueueOpen, upright shows Overlay.Queue). There is no title text and no source chip (N8). StatusLine (Messages.notice). VideoPanel: upright between the status line and the page; sideways in the same place only while Prefs.QueueOpen is false; with the queue open QueuePanel holds it, so never two at once. Toasts collected and shown with the activity's resources, BackHandler -> navigator.back(), every feature's Background(). SystemBars: window and bar colours from the palette; from API 30 the system bars are hidden whenever the window is sideways (shown for a moment by a swipe, cut-out mode SHORT_EDGES) and shown upright, whether the player is open or not. After this package the app runs with placeholders for pages."
+  }
+ ],
+ "screens": [
+  {
+   "key": "home",
+   "title": "Home page: library home, a service's home, quick picks deck",
+   "files": [
+    "org/sonora/personal/ui/home/HomeFeature.kt",
+    "org/sonora/personal/ui/home/HomePage.kt",
+    "org/sonora/personal/ui/home/ProviderHome.kt",
+    "org/sonora/personal/ui/home/Deck.kt",
+    "org/sonora/personal/state/home/HomeViewModel.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-1 §1.11 (providerHome), §1.12, §1.13",
+    "main-1 index: providerHome, homePage, MIXED, mixable, QUICK_PICKS, QUICK_ROWS, quickAt, songsAt, quickPicks, deck, pageButton, quickRow"
+   ],
+   "brief": "`@Keep object HomeFeature` offers Destination.Home. Owns ui/home, state/home, data/home. The page follows LibraryRepository.filter: exactly one of youtube / spotify / applemusic / deezer shows that service's home when providerHome's conditions hold (quick picks from the feed or the hour-seeded shuffle of the shown library, loading line, then FeedShelf per section), else the library home of main-1 §1.12: quick picks (only when some service is signed in), the 'Your playlists' strip (SectionTitle R.string.your_playlists with more = Destination.Playlists, then a CardStrip of PlaylistCard for the first 12 of PlaylistsRepository.all filtered by the source filter alone), the History strip (first 12; a tap is LocalActions.radio(song, shown library)), the mixed shelves (MIXED = 6 per service, mixable) and the Songs deck. Calls HomeRepository.touch(provider) each time it shows a provider. Pull to refresh: PageScaffold(onRefresh = { again() for youtube, spotify, applemusic and deezer; touch() for the ones shown; wait until none of them is loading }); no sync on this page. The deck (quick picks and songs cards): paged columns of QUICK_ROWS rows, pager arrows, swipe physics of main-1 §1.13; deck positions live in an appViewModel. Taps: a quick-pick row is LocalActions.radio(track, shown library); a row of the Songs deck is LocalContainer.current.playback.play(sorted, index) directly, with no sign-in check and no permission request, as the old page did. Long press on a deck row = Overlay.TrackMenu(track, list = the Songs deck's sorted list). Uses HomeRepository, LibraryRepository, PlaylistsRepository, AccountsRepository, FeedShelf, PlaylistCard, PageScaffold."
+  },
+  {
+   "key": "library-songs",
+   "title": "History, Songs and Favorites pages",
+   "files": [
+    "org/sonora/personal/ui/songs/SongsFeature.kt",
+    "org/sonora/personal/ui/songs/SongsPages.kt",
+    "org/sonora/personal/state/songs/SongsViewModel.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-1 §1.7 pages history, songs, favorites (drawRows cases), with §1.8-§1.10 through components",
+    "main-1 index: the history / songs / favorites branches of drawRows"
+   ],
+   "brief": "`@Keep object SongsFeature` offers Destination.History, Songs, Favorites. Owns ui/songs, state/songs, data/songs. Each page is a PageScaffold(sync = true) (a pull syncs the shown services and looks for the phone's songs again when the filter is 'local') with the header the spec gives that page: Songs = CollectionHeader(kind library, title songs, placeholder 'music', extra = SortButton(Prefs.SongSort) when there are songs); Favorites = the same with placeholder 'heart' and SortButton(Prefs.FavoriteSort); History as main-1 §1.7 says. EmptyBox with the page's message when there is nothing, else songTable over LibraryRepository.shown sorted with LibraryRepository.sorted (re-sorted when the pref flow changes, off the main thread). Tap = LocalActions.play(list, index); long press = Overlay.TrackMenu(track, list = the table's list). A song un-hearted on the Favorites page leaves the list at once, because the list follows the library (accepted difference, open question). Uses only shared repositories."
+  },
+  {
+   "key": "library-collections",
+   "title": "Albums, Artists and Playlists pages, followed artists, pin menu",
+   "files": [
+    "org/sonora/personal/ui/collections/CollectionsFeature.kt",
+    "org/sonora/personal/ui/collections/AlbumsPage.kt",
+    "org/sonora/personal/ui/collections/ArtistsPage.kt",
+    "org/sonora/personal/ui/collections/PlaylistsPage.kt",
+    "org/sonora/personal/ui/collections/PinMenu.kt",
+    "org/sonora/personal/state/collections/CollectionsViewModel.kt",
+    "org/sonora/personal/data/collections/FollowedArtistsRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-1 §1.15, §1.16",
+    "main-2 §1.1, §1.2 (the page; the card is components-pages), §1.19",
+    "main-4 §1.17.1",
+    "main-1 index: albumsPage, artistsPage",
+    "main-2 index: artistMenu, playlistsPage, favoritesCard, playlistObjects, subscribed, subscribedAsked, subscribedFailed, subscribing, deezerFollowed, deezerFollowedAsked, deezerFollowedFailed, askDeezerFollowed, askSubscribed",
+    "main-4 index: pinMenu"
+   ],
+   "brief": "`@Keep object CollectionsFeature` offers Destination.Albums, Artists, Playlists and Overlay.PinMenu. All three pages are PageScaffold(sync = true). Albums: grid of library albums grouped by albumKey, tap opens Destination.Detail(DetailRequest.Songs(album_label, ...)), long press = Overlay.PinMenu(Pin.album). Artists: library artists plus followed artists of YouTube Music and Deezer, fetched once per opening and again on a pull (onRefresh, which returns when the fetch ended) by FollowedArtistsRepository (own data file over c.engine.youtube and WebMusic), with the loading / failed notes; a followed card opens DetailRequest.YouTubeArtist or CatalogArtist; artistMenu (PopupList: pin / unpin, songs in your library). Playlists: the cards are PlaylistsRepository.all filtered by the source filter alone (playlistObjects). With none: a note (R.string.playlists_empty when YouTube is signed out, else SyncRepository.status('youtube'), or R.string.youtube_empty_playlists when that is blank) and the Accounts pill. Else the Favorites card (heart placeholder, song count of the shown favourites, opens Destination.Favorites) followed by one PlaylistCard (components-pages: tap opens the playlist, long press the pin menu) per card, in a grid of columnsFor(layout, 2, 150.dp). PinMenu: PopupList per main-4 §1.17.1: pin / unpin (LocalActions.togglePin), rename (NameDialog + LocalActions.playlistJob { rename }), delete (ConfirmDialog + playlistJob { delete }), export as M3U (Overlay.ExportM3u) with the same conditions."
+  },
+  {
+   "key": "detail",
+   "title": "Detail page: playlist, album and artist pages",
+   "files": [
+    "org/sonora/personal/ui/detail/DetailFeature.kt",
+    "org/sonora/personal/ui/detail/DetailPage.kt",
+    "org/sonora/personal/state/detail/DetailViewModel.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-1 §1.7 page detail",
+    "main-2 §1.4 (what each kind of page shows and loads), §1.5",
+    "main-4 §1.15 (the page and its loading)",
+    "main-1 index: detailKind, detailTitle, detailMeta, detailArtwork, shownList, detailAlbums, detailCover, results (detail songs)",
+    "main-2 index: detailReplace, albumStrip, openArtist / openCatalogArtist / goArtist (page halves)"
+   ],
+   "brief": "`@Keep object DetailFeature` offers Destination.Detail. DetailViewModel (pageViewModel, one per back-stack entry) turns the DetailRequest into DetailUiState(kind, title, meta, cover, artwork, songs, albums, playlist, loading): Songs = as given; OfPlaylist = header at once (kind album_label or playlist_label, meta owner + ' · ' + source label), songs from PlaylistsRepository.tracks, R.string.loading then R.string.network_error on the status line; YouTubeArtist / CatalogArtist / ArtistOf = the rules a), b), c) of main-2 §1.4 over CatalogRepository (own songs as fallback, R.string.catalog_none). Reload in place (the old detailReplace) whenever PlaylistsRepository.edited emits the shown playlist and on pull to refresh: PageScaffold(onRefresh = reload) reloads an OfPlaylist page; on any other kind of detail page a pull reads nothing. The page follows LibraryRepository.edits as the old page patched `results`: Removed drops the rows with that key ('Remove only' of the song menu), Retagged replaces the row with the same key (the tag editor). Page: CollectionHeader with SortButton(Prefs.DetailSort) as extra when there are at least two songs, the album strip (SectionTitle R.string.albums, CardStrip of CoverCards that call LocalActions.openPlaylist), songTable of LibraryRepository.filtered(songs) sorted by the detail order; tap = LocalActions.play(list, index), long press = Overlay.TrackMenu(track, the shown playlist when it is not an album, list = the table's list). Stale answers are impossible by construction (one ViewModel per entry, load job cancelled on reload)."
+  },
+  {
+   "key": "search",
+   "title": "Search page, source tiles, moods and genres, genre page",
+   "files": [
+    "org/sonora/personal/ui/search/SearchFeature.kt",
+    "org/sonora/personal/ui/search/SearchPage.kt",
+    "org/sonora/personal/ui/search/GenrePage.kt",
+    "org/sonora/personal/state/search/SearchViewModel.kt",
+    "org/sonora/personal/state/search/GenreViewModel.kt",
+    "org/sonora/personal/data/search/SearchRepository.kt",
+    "org/sonora/personal/data/search/ExploreRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-1 §1.6, §1.14",
+    "main-2 §1.18",
+    "main-1 index: searchBox, search (field), createSearchBox, search(), join, browse, results (search results)",
+    "main-2 index: genres, genresAsked, genresFailed, genreTitle, genreShelves, genreFailed, exploreHolder, exploreShelves, fillExplore, exploreTiles, openGenre, genrePage"
+   ],
+   "brief": "`@Keep object SearchFeature` offers Destination.Search and Destination.GenrePage. The search box is the PageScaffold header: field, Search pill, IME Search action; its text and the results live in an appViewModel (they survive leaving the page; a page opened with an empty box shows no left-over songs). Destination.Search(query, focus): a non-null query is put in the box and NOTHING is searched (the old handleIntent only set the text; the listener presses Search and the search then takes its Spotify-link shortcut); focus = true gives the box the focus and opens the keyboard (the sideways title bar's search key, the sidebar's Search row), otherwise the page opens unfocused. Emptying the box while results are shown clears the results and the status line and brings the tiles back, keeping focus and keyboard if the box had them. SearchRepository (own data file) runs the query over every signed-in source in the order and with the notices of main-1 §1.6 (search_signed_out, search_spotify_skipped, search_youtube_skipped, searching, search_source_failed joined with join) and the spotify link shortcut; a new query cancels the old one. Result rows: songTable, tap = LocalActions.radio(track, results) (station mode), long press = Overlay.TrackMenu(track, list = results). Pull to refresh (onRefresh): the query again when there are results, else the moods and genres again if they are missing. With an empty box: the four source tiles (browse) and the moods and genres tiles from ExploreRepository (one fetch per opening, error note on failure, no retry loop: architecture N18). A tile opens Destination.GenrePage(Genre); the genre page has the crumb back to search (Destination.Search(), unfocused), title, loading / error / empty note or FeedShelf per section, loaded by a pageViewModel; a pull there reads nothing."
+  },
+  {
+   "key": "song-menu",
+   "title": "Song menu, add to playlist, share, comments, song info",
+   "files": [
+    "org/sonora/personal/ui/songmenu/SongMenuFeature.kt",
+    "org/sonora/personal/ui/songmenu/TrackMenu.kt",
+    "org/sonora/personal/ui/songmenu/SongInfoDialog.kt",
+    "org/sonora/personal/ui/songmenu/CommentsDialog.kt",
+    "org/sonora/personal/state/songmenu/SongMenuViewModel.kt",
+    "org/sonora/personal/data/songmenu/SongMenuRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-2 §1.7 (all items; the Remove dialog itself is local-music), §1.8 (addToPlaylist), §1.9, §1.10, §1.16",
+    "main-2 index: trackMenu, shareable, share, shareText, comments, addToPlaylist, songInfo"
+   ],
+   "brief": "`@Keep object SongMenuFeature` offers Overlay.TrackMenu(track, playlist, list). The menu is an AppDialog titled with the song, items in the order and under the conditions of the table in main-2 §1.7: favorite (LocalActions.toggleFavorite), add to queue (LocalActions.enqueue), add to playlist (own dialog: 'New playlist…' + PlaylistsRepository.of(source), NameDialog, LocalActions.playlistJob), remove from this playlist (playlistJob { remove(playlist, track) }; the detail page reloads by itself), Remove (Overlay.RemoveLocalSong), go to album / artist (LocalActions), edit tags (Overlay.EditTags), download (LocalActions.download) / cancel or remove the download (DownloadsRepository.remove), play on (Overlay.PickPlayer(track, list)), comments (own dialog, paged with More comments), cast (Overlay.CastTo(track, list)), cast controls (Overlay.CastControls), share (links by source, Subsonic asks the server; system chooser through PlatformBridge.start; toasts share_failed / open_link_failed), remove station (Overlay.RemoveStation(track), offered only for a station Radio.mine says is the listener's own; a station has no song info item), song info (own dialog: file format, Deezer facts, AI marks, credits). `list` is the overlay's own list, handed on unchanged, so that 'play on' and 'cast' continue with the songs after this one. SongMenuRepository (own data file) holds the engine calls: Catalog.has, Casting.can / connected, Radio.mine, MediaServer.ready / share, YouTube comments, the song info lookups."
+  },
+  {
+   "key": "casting",
+   "title": "Other players: Jellyfin remote, Google Cast, Spotify Connect devices",
+   "files": [
+    "org/sonora/personal/ui/casting/CastingFeature.kt",
+    "org/sonora/personal/ui/casting/CastDialogs.kt",
+    "org/sonora/personal/ui/casting/JellyfinRemote.kt",
+    "org/sonora/personal/ui/casting/SpotifyDevicesDialog.kt",
+    "org/sonora/personal/state/casting/CastingViewModels.kt",
+    "org/sonora/personal/data/casting/CastRepository.kt",
+    "org/sonora/personal/data/casting/RemotePlayersRepository.kt",
+    "org/sonora/personal/data/casting/SpotifyDevicesRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-2 §1.11, §1.12, §1.17",
+    "main-2 index: pickPlayer, remotePanel, cast, castSend, castPanel, spotifyDevices"
+   ],
+   "brief": "`@Keep object CastingFeature` offers Overlay.PickPlayer(track?, list), CastTo(track, list), CastControls, SpotifyDevices. PickPlayer: status line R.string.loading, then the Jellyfin server's other players (toasts server_failed / remote_none). With track == null ('Control another device' of the Jellyfin account actions) the dialog is titled R.string.remote_players and picking a player only opens its remote. Otherwise it is titled R.string.remote_play_on, and the song with the jellyfin songs after it in `list`, at most 100 (the song alone when it is not in the list), is sent with MediaServer.remotePlay; toast remote_sent, then the remote opens. The remote-control dialog refreshes every 5000 ms and 900 ms after a key, as delay loops in the dialog's ViewModel. CastTo: device picker (Casting.begin / devices / connect, discovery polling 1500 / 2000 ms), or send at once when connected. castSend takes the song and, from its place in `list`, at most 50 songs that Casting.can and that are not stations (a station, or a song that is not in the list, goes alone), resolves the stream addresses, loads the queue on the device, calls playback.pausePhone(), toasts cast_sent (short) and opens the controls. CastControls: the remote dialog with its 700 ms refresh. SpotifyDevices: the Connect devices list, transfer, volume, and the Soloist entry that calls DesktopRepository.playOnSoloist(id). All engine calls (Casting, MediaServer remote sessions, SpotifyWeb devices) live in the three own repositories under data/casting; timers end when the dialog's ViewModel is cleared; toasts through Messages with the spec's strings."
+  },
+  {
+   "key": "downloads-radio",
+   "title": "Downloads page, download-all dialog, internet radio page",
+   "files": [
+    "org/sonora/personal/ui/downloads/DownloadsFeature.kt",
+    "org/sonora/personal/ui/downloads/DownloadsPage.kt",
+    "org/sonora/personal/ui/downloads/RadioPage.kt",
+    "org/sonora/personal/state/downloads/DownloadsViewModel.kt",
+    "org/sonora/personal/state/downloads/RadioViewModel.kt",
+    "org/sonora/personal/data/downloads/RadioRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-2 §1.13, §1.15",
+    "main-2 §1.7 (removing a station: Overlay.RemoveStation)",
+    "main-2 index: downloadsPage, downloadAll, clearDownloads, radioServer, radioAsked, radioPage, addStation"
+   ],
+   "brief": "`@Keep object DownloadsFeature` offers Destination.Downloads, Destination.Radio, Overlay.DownloadAll and Overlay.RemoveStation. Downloads page: CollectionHeader(kind R.string.library, title R.string.downloads, meta = song count • size • waiting count from DownloadsRepository.state, placeholder = 'download', downloadAll = false, extra = the pill R.string.downloads_clear when there are songs, which opens the clearDownloads confirmation), then the note R.string.downloads_empty or the song table of downloaded songs (tap = LocalActions.play, long press = Overlay.TrackMenu(track, list = the table's list)). There is no Wi-Fi switch on this page: Prefs.DownloadWifi is a row of the Playback settings. A pull reads nothing here. DownloadAll(tracks): the confirmation of downloadAll, then LocalActions.download of everything downloadable. Radio page: own stations (Radio.own) and the Subsonic server's stations, asked once per opening and again on a pull (onRefresh); station rows play through LocalActions.play, long press = Overlay.TrackMenu; the 'Add a station' dialog (name, address; Radio.address / add; its toasts). RemoveStation(track) is a pure action for the song menu: RadioRepository.remove(track), then dismiss; the page follows the repository's stations flow. RadioRepository (own data file, one per process through Container.single, stations as a StateFlow) wraps Radio and the server's station list."
+  },
+  {
+   "key": "accounts",
+   "title": "Streaming services page, account menu, service action lists, picture",
+   "files": [
+    "org/sonora/personal/ui/accounts/AccountsFeature.kt",
+    "org/sonora/personal/ui/accounts/AccountsPage.kt",
+    "org/sonora/personal/ui/accounts/AccountMenu.kt",
+    "org/sonora/personal/ui/accounts/ServiceActions.kt",
+    "org/sonora/personal/state/accounts/AccountsViewModel.kt",
+    "org/sonora/personal/data/accounts/SignInRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-2 §1.22",
+    "main-3 §1.1, §1.2, §1.7-§1.11, §1.19 (the pickers)",
+    "main-4 §1.1.5, §1.14.3",
+    "main-5 §4.6 rows 992, 993, 18",
+    "main-2 index: avatarActions",
+    "main-3 index: accountMenu, accountsPage, serviceCard, spotifyActions, spotifyClient, youtubeActions, serverActions, deezerProfiles, avatarPicked (start of it)",
+    "main-4 index: confirmSignOut, selectYouTubeAccount"
+   ],
+   "brief": "`@Keep object AccountsFeature` offers Destination.Accounts, Overlay.AccountMenu(anchor) and Overlay.SpotifyClient. AccountMenu: DropMenu under the account key with the signed-in sources (MenuRow, chosen = the filter; tap = LocalActions.selectSource), Manage accounts, Custom picture, Settings. Accounts page (PageScaffold(refresh = false)): profile header, one service card per service (solid when signed in, dashed with 'Sign in' otherwise; sync status from SyncRepository.status), Computer link card (Overlay.DesktopActions), local music card (Overlay.LocalActions), scrobbling entry, notes, the copy-sync-diagnostics button. Action lists as ChoiceDialog under the conditions of main-3 §1.7-§1.10. spotifyActions: devices = Overlay.SpotifyDevices; sync and sign in again only while neither a sync nor the account is busy; sign out; Client ID; with no entry at all the account's status is toasted. youtubeActions: signed out = YouTubeLoginActivity through PlatformBridge.forResult and, on RESULT_OK, AccountsRepository.youtubeSignedIn(); signed in = sync, choose account, sign out. serverActions(kind): signed out = WebLoginActivity through forResult for Apple Music and Deezer (afterwards, whatever the answer, home.forget('applemusic') and home.forget('deezer'); for a web kind that came back signed in, accounts.refresh() and sync.sync(kind)), Overlay.ServerSignIn(kind) for jellyfin / plex / subsonic / tidal; signed in = Use (LocalActions.selectSource(kind) and Destination.Home), sync, choose libraries (Overlay.ChooseLibraries, the listener's own servers only), Control another device (Overlay.PickPlayer() with no song, jellyfin only), Deezer profiles, sign out. confirmSignOut. Every sign-out, a new Client ID and choosing another YouTube channel first call sync.cancel(source); a sign-out and a new Client ID also call playback.stop() when playback.state.value.phoneTrack is from that service, and set the filter back to 'all' when it was that service. selectYouTubeAccount lists and switches inside sync.busyWhile('youtube'), then clears youtube_library, reloads the playlists and syncs. Custom picture dialog: gallery / file through forResult, then AvatarRepository.set, remove. SignInRepository (own data file) holds the engine calls of these actions (Client ID, logout, YouTube identities and cookies, Deezer profiles, MediaServer.forget, clearing the <provider>_library and deezer files, library.synced(source, empty), Offline.drop, SyncDiagnostics.copy) and after each calls library.invalidate(), playlists.reload(), accounts.refresh(), home.forget(source) where the spec calls forgetHome, sync.sync(source) where it syncs."
+  },
+  {
+   "key": "server-login",
+   "title": "Server and Tidal sign-in dialogs, choose libraries",
+   "files": [
+    "org/sonora/personal/ui/servers/ServersFeature.kt",
+    "org/sonora/personal/ui/servers/ServerLoginDialog.kt",
+    "org/sonora/personal/ui/servers/PlexLoginDialog.kt",
+    "org/sonora/personal/ui/servers/TidalLoginDialog.kt",
+    "org/sonora/personal/ui/servers/ChooseLibrariesDialog.kt",
+    "org/sonora/personal/state/servers/ServerLoginViewModels.kt",
+    "org/sonora/personal/data/servers/ServerLoginRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-4 §1.2, §1.3, §1.4, §1.5",
+    "main-4 index: chooseLibraries, plexLogin, plexUse, serverLogin, tidalLogin"
+   ],
+   "brief": "`@Keep object ServersFeature` offers Overlay.ServerSignIn(kind) and Overlay.ChooseLibraries(kind). ServerSignIn picks the dialog by kind as serverActions did: the address / user / password form (FormField, button that does not close by itself, busy state, error toasts) for jellyfin, subsonic and manual plex; the Plex browser sign-in (pin, 'Open Plex', polling, pick a server, plexUse); the Tidal device-code dialog (code shown, 'Open Tidal', polling). Polling loops are coroutines of the dialog's ViewModel and stop when it is dismissed (this replaces the threads sonora-plex-sign-in and sonora-tidal-sign-in). ChooseLibraries: loads the server's libraries, MultiChoiceDialog, saves and resyncs. ServerLoginRepository (own data file) wraps the MediaServer calls; on success it calls accounts.refresh() and sync.sync(kind)."
+  },
+  {
+   "key": "scrobbling",
+   "title": "Scrobbling page and link dialog",
+   "files": [
+    "org/sonora/personal/ui/scrobbling/ScrobblingFeature.kt",
+    "org/sonora/personal/ui/scrobbling/ScrobblingPage.kt",
+    "org/sonora/personal/ui/scrobbling/ScrobbleConnectDialog.kt",
+    "org/sonora/personal/state/scrobbling/ScrobblingViewModel.kt",
+    "org/sonora/personal/data/scrobbling/ScrobblingRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-3 §1.4, §1.5",
+    "main-5 §4.6 row 994",
+    "main-3 index: scrobbleDetail, scrobblingPage, scrobbleTyped, scrobbleFor, scrobbleConnect, scrobbleApproved (SCROBBLE_NAMES and scrobbleName come from contracts)"
+   ],
+   "brief": "`@Keep object ScrobblingFeature` offers Destination.Scrobbling (PageScaffold(refresh = false)). Page: the five service rows in the order of SCROBBLE_SERVICES, each named with scrobbleName(service) from contracts (never translated), with its detail, linked state and the switch on_<service>, and the per-source switches, built with SettingRow / ToggleSwitch. The link dialog of a service (fields by service, the button that links directly or opens ScrobbleLoginActivity through PlatformBridge.forResult and then trades the token as scrobbleApproved did; what was typed stays in the ViewModel while the approval page is open); failure toasts as in the spec. ScrobblingRepository (own data file) wraps Scrobbler and its prefs file."
+  },
+  {
+   "key": "desktop-link",
+   "title": "Computer link dialogs and the playback device menu",
+   "files": [
+    "org/sonora/personal/ui/desktop/DesktopFeature.kt",
+    "org/sonora/personal/ui/desktop/DesktopDialogs.kt",
+    "org/sonora/personal/ui/desktop/DeviceMenu.kt",
+    "org/sonora/personal/state/desktop/DesktopViewModels.kt",
+    "org/sonora/personal/data/desktop/DeviceMenuRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-3 §1.13 (offer, pairing dialog, link actions, sync toast), §1.14",
+    "main-3 index: offerDesktop, switchFollowing, syncDesktop (toasts), desktopActions, pairDesktop, deviceMenu, deviceRow, chosen"
+   ],
+   "brief": "`@Keep object DesktopFeature` offers Overlay.DeviceMenu(anchor) and Overlay.DesktopActions, and a Background that runs offerDesktop once per activity creation: skipped when paired or Prefs.DesktopNever, DesktopRepository.find(), then the offer dialog (Link -> pairing dialog; Not now / Never as the spec says). Pairing dialog: host and code fields, the note that changes when a computer is found (host filled only while empty), Pair button that stays open, disabled while DesktopRepository.pair runs, toasts from its Outcome. DesktopActions: pairing dialog when not paired, else ChoiceDialog: playback sync on / off (DesktopRepository.setFollow + the two toasts), sync favorites and history (toast desktop_syncing, then the Outcome's text, long), unpair (unpair + toast). DeviceMenu: the pairing dialog when not paired, else a DropMenu 272dp wide with the heading R.string.playback_device, phone row, computer row, Soloist row (only for a Spotify song with the Web API ready), rule, cast row (only when the phone's song can be cast: Overlay.CastTo(song, list = playback.state.value.queue.tracks)), link row (Overlay.DesktopActions); details filled from computerNow() and soloist() after it opens; a sounding row is marked chosen and never unmarked. Taps: phone row = nothing while the phone sounds, else takeFromDesktop() when the computer sounds or the phone has no song, else playback.togglePhone(); computer row = sendToDesktop() when the computer is silent and the phone has a song; Soloist row = playOnSoloist(null). The work is DesktopRepository (data-desktop); DeviceMenuRepository (own data file) only answers Casting.can(track) and SpotifyWeb.ready."
+  },
+  {
+   "key": "settings",
+   "title": "Settings page: frame, General, Appearance and Lyrics tabs",
+   "files": [
+    "org/sonora/personal/ui/settings/SettingsFeature.kt",
+    "org/sonora/personal/ui/settings/SettingsPage.kt",
+    "org/sonora/personal/ui/settings/GeneralSettings.kt",
+    "org/sonora/personal/ui/settings/AppearanceSettings.kt",
+    "org/sonora/personal/ui/settings/LyricSettings.kt",
+    "org/sonora/personal/state/settings/SettingsViewModel.kt",
+    "org/sonora/personal/data/settings/AboutRepository.kt",
+    "org/sonora/personal/data/settings/GeneralFactsRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-4 §1.7, §1.8, §1.9.2, §1.12, §1.13.5, §1.13.6",
+    "main-4 index: SETTING_TABS, SETTING_TAB_LABELS, SETTING_TAB_GLYPHS, settingsTab, settingsPage, generalSettings, LICENSE_URL, SOURCE_URL, PORT_URL, CONTRIBUTORS_URL, AI_URL, THEMES_URL, TEAM, appearanceSettings, lyricSettings, SCRIPTS, SCRIPT_NAMES, scriptSummary, chooseScripts, setLyricScale, setWaveLive",
+    "main-5 index: lyricServiceSummary",
+    "main-5 §4.7 (the microphone answer: MICROPHONE branch of onRequestPermissionsResult)"
+   ],
+   "brief": "`@Keep object SettingsFeature` offers Destination.Settings (PageScaffold(refresh = false)). Frame: title, tab strip (ids, labels, glyphs of SETTING_TABS; the chosen tab in an appViewModel), the tab's rows built with the SettingRow family. General, in the order of main-4 §1.8: the services row with ServiceMarks (opens Accounts); music folder (value = the count of the library's local songs; Overlay.LocalActions); scrobbling (value = the names of the linked services from scrobbleName joined with ' · ', or R.string.scrobble_not_connected; Destination.Scrobbling); language (value = StringsRepository.languageName(language()); Overlay.LanguagePicker); open on startup (Segmented, Prefs.StartPage); the audio capture switch (shown on only when Prefs.WaveLive is set AND the RECORD_AUDIO permission is granted; turning it on without the permission asks PlatformBridge.permission(RECORD_AUDIO), stores the answer in Prefs.WaveLive and toasts R.string.wave_live_denied on a refusal); the about block, the version row = Overlay.UpdateCheck, the update switches (Prefs.UpdateAuto, UpdatePreview), the project links (LocalActions.openUrl), the copy-sync-diagnostics row (the same row exists on the accounts page), the team line with its avatars through UrlArtwork. Appearance: FeatureSlot ThemeStrip, the sideways layout switches (Prefs.SideOpen, QueueOpen), backdrop, visualizer, idle controls, default view (Prefs.WideMode). Lyrics: follow, tap, karaoke, services row (lyricServiceSummary; Overlay.LyricServices), size Stepper (70..150 in steps of 10), romanization switch and chooseScripts (MultiChoiceDialog), Traditional switch (traditionalLyrics default), source note. The Playback tab is the slot Slot.PlaybackSettings. Switches read prefs with Pref.collect and write through SettingsRepository. Own data files: AboutRepository gives the installed version text; GeneralFactsRepository answers Scrobbler.linked per service and copies the diagnostics (SyncDiagnostics.copy)."
+  },
+  {
+   "key": "settings-playback",
+   "title": "Settings: Playback tab and its choosers, equalizer, audio cache",
+   "files": [
+    "org/sonora/personal/ui/playbacksettings/PlaybackSettingsFeature.kt",
+    "org/sonora/personal/ui/playbacksettings/PlaybackSettings.kt",
+    "org/sonora/personal/ui/playbacksettings/EqualizerDialog.kt",
+    "org/sonora/personal/ui/playbacksettings/PlaybackChoosers.kt",
+    "org/sonora/personal/state/playbacksettings/PlaybackSettingsViewModel.kt",
+    "org/sonora/personal/data/playbacksettings/TuningRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-4 §1.13, §1.13.1, §1.13.2, §1.13.3, §1.13.4",
+    "main-2 §1.14",
+    "main-4 index: playbackSettings, FORMATS, formatNames, chooseFormat, QUALITIES, QUALITY_LABELS, chooseQuality, EQ_PRESETS, decibels, chooseEqualizer, chooseSleep",
+    "main-2 index: chooseCacheLimit, clearCache"
+   ],
+   "brief": "`@Keep object PlaybackSettingsFeature` offers Slot.PlaybackSettings: the rows of the Playback tab as a Column of SettingRows (the settings package places it inside its list): sleep timer (ChoiceDialog Off / 15 / 30 / 45 / 60 / 90 -> PlaybackRepository.sleep; the row shows the minutes left from PlaybackState.sleepAt, which the repository reads again shortly after the choice, so the row needs no delayed redraw of its own), keep awake, stream quality (SingleChoiceDialog, Prefs.StreamQuality), server format (Prefs.ServerFormat), equalizer (dialog with switch, preset button, ten band sliders that apply live through Tuning.set; decibels as '%+.1f dB'), video switch (Prefs.ShowVideo), SponsorBlock, storage group: Wi-Fi-only downloads (Prefs.DownloadWifi; this is the only place that switch exists), audio cache size (chooseCacheLimit, Prefs.CacheLimit) and clear cache (confirmation). TuningRepository (own data file) wraps Tuning (available, gains, presets, set) and the audio cache calls."
+  },
+  {
+   "key": "themes",
+   "title": "Themes: strip, miniatures, variants, community browser, install dialog",
+   "files": [
+    "org/sonora/personal/ui/themes/ThemesFeature.kt",
+    "org/sonora/personal/ui/themes/ThemeStrip.kt",
+    "org/sonora/personal/ui/themes/ThemeMini.kt",
+    "org/sonora/personal/ui/themes/ThemeBrowser.kt",
+    "org/sonora/personal/ui/themes/ThemeOfferDialog.kt",
+    "org/sonora/personal/state/themes/ThemesViewModel.kt",
+    "org/sonora/personal/data/themes/ThemesRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-4 §1.9.3, §1.9.4, §1.9.5, §1.9.6, §1.10, §1.11",
+    "main-4 index: chooseTheme, preferred, themeStrip, themeCard, chooseVariant, deleteTheme, ThemeMini and its members, themeBrowser, exploreThemes, route, offerTheme"
+   ],
+   "brief": "`@Keep object ThemesFeature` offers Slot.ThemeStrip and Overlay.ThemeOffer(link). ThemeStrip: horizontal strip of theme cards (system, families bundled and installed, the '+' card), each a ThemeMini miniature drawn on a Canvas from raw palettes exactly as ThemeMini.mock / bar did (sliced when a family has several variants, border when selected), name under it; tap applies preferred(family) through ThemeRepository.choose, tapping the name opens chooseVariant (PopupList), long press on an installed family = deleteTheme confirmation; '+' opens the community browser: a full-screen dialog with a WebView (AndroidView) on the themes site whose navigation is decided by route(uri): install dialog for a theme link, stay in the WebView, or external browser. ThemeOffer(link): reads the link, shows the install-and-apply dialog, installs (Themes.install), then ThemeRepository.refresh() and choose(). ThemesRepository (own data file) maps Themes.Family / Variant / Offer to immutable models and wraps all / palette / readLink / install / remove. A theme change needs no rebuild; an open full screen player stays open (the old chooseTheme closed it first: open question)."
+  },
+  {
+   "key": "language-updates",
+   "title": "Language picker and packs, update check and install",
+   "files": [
+    "org/sonora/personal/ui/language/LanguageFeature.kt",
+    "org/sonora/personal/ui/language/LanguageDialogs.kt",
+    "org/sonora/personal/ui/language/UpdateDialogs.kt",
+    "org/sonora/personal/state/language/LanguageViewModel.kt",
+    "org/sonora/personal/state/language/UpdateViewModel.kt",
+    "org/sonora/personal/data/language/LanguagesRepository.kt",
+    "org/sonora/personal/data/language/UpdatesRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-3 §1.17 (dialogs and pack work), §1.18",
+    "main-3 index: languageActions, deleteLanguages, confirmDelete, languagesAsked, moreLanguages, packActions, installLanguage, removeLanguage, updateAsking, checkUpdate, installUpdate (LANGUAGE_TAGS / LANGUAGE_NAMES come from contracts, languageName from StringsRepository)"
+   ],
+   "brief": "`@Keep object LanguageFeature` offers Overlay.LanguagePicker and Overlay.UpdateCheck, and a Background that runs checkUpdate(false) once per activity creation (Prefs.UpdateAuto, at most daily by updates/checked, respects updates/later). LanguagePicker: the list of built-in languages (LANGUAGE_TAGS / LANGUAGE_NAMES from contracts, each name shown in itself; the first entry is R.string.language_system) plus installed packs, 'more languages' (packs published on GitHub marked installed / outdated, fetched once at a time), pack actions (install, use, remove), delete list and confirmation; names of tags that are not built in come from StringsRepository.languageName; choosing = StringsRepository.setLanguage and PlatformBridge.recreate() when it says so; after Languages.install / remove call strings.packsChanged() and recreate when the pack is the one in use (fall back to the system language when the used pack is removed). UpdateCheck: checkUpdate(true) with its toasts, the offer dialog (later / install), installUpdate's progress dialog with megabytes, cancel, then the installer. LanguagesRepository and UpdatesRepository (own data files) wrap Languages (installed, available, install, remove, name) and Updates (newer, download with progress and cancel, install, prefs file updates)."
+  },
+  {
+   "key": "now-playing",
+   "title": "Full screen player: layouts, three views, idle hiding, backdrop, wave",
+   "files": [
+    "org/sonora/personal/ui/nowplaying/NowPlayingFeature.kt",
+    "org/sonora/personal/ui/nowplaying/NowPlayingScreen.kt",
+    "org/sonora/personal/ui/nowplaying/PlayerLayouts.kt",
+    "org/sonora/personal/ui/nowplaying/PlayerControls.kt",
+    "org/sonora/personal/ui/nowplaying/Backdrop.kt",
+    "org/sonora/personal/ui/nowplaying/Wave.kt",
+    "org/sonora/personal/state/nowplaying/NowPlayingViewModel.kt",
+    "org/sonora/personal/data/nowplaying/PlayerLookRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-5 §1.3 (what the player does when it opens and closes), §1.4, §1.5",
+    "main-5 index: wide, wideBackdrop, wideCover, wideTitle, wideArtist, wideFrom, wideTo, wideSeek, wideHeart, wideToggle, wideShuffle, wideRepeat, wideShrink, wideControls, wideSwitch, wideQueue, wideDevice, wideRight, wideQueueScroll, wideWave, wideGroup, head, headCover, headTitle, headArtist, wideModes, accent, wideIdle, IDLE_GROW, wideHidden, awaitIdle, showWide, hideWide, clearPlayer, startPlayer, buildPlayer, drawWideMode, setWideIdle x2, updateWide, paintWide, waveFailedShown, waveLive, applyWaveLive, waveFailed"
+   ],
+   "brief": "`@Keep object NowPlayingFeature` offers Slot.NowPlaying: the whole full screen player, placed by the shell over everything while NavState.playerOpen; wrap it in NightTheme. Two assemblies by LocalWindowLayout.landscape exactly as buildPlayer(upright) lays them out (heading, cover group, title with basicMarquee, artist line, seek bar and time labels from PlaybackProgress, keys through PlaybackRepository, where the play key first calls LocalActions.requestNotificationPermission() and then toggle(); heart, device key while desktop.link.paired = Overlay.DeviceMenu, shrink key = navigator.closePlayer, view switch). Three views by Prefs.WideMode (cover, lyrics = FeatureSlot Lyrics, queue = QueueList(highlight = the accent)); the switch writes the pref. Idle hiding of the cover view's controls after 5 s (Prefs.IdleHide), fade and the 1.12 cover growth, any touch brings them back. Backdrop: blurred cover and accent colour computed off the main thread from ArtworkLoader.bitmap (Prefs.Backdrop), kept for the song's key; the accent tints the seek bar, the heart, the active shuffle / repeat glyphs, the wave and the queue's playing row. Wave: the engine's WaveView through AndroidView, made and steered by PlayerLookRepository (own data file: creates the view, setColor / setPlaying / setLive / setOnFailure, and the blur and accent maths); Prefs.Wave; live only while Prefs.WaveLive is set and PlatformBridge.granted(RECORD_AUDIO); the failure toast R.string.wave_live_failed once, armed again whenever Prefs.WaveLive changes. Keep-awake while playing (Prefs.KeepAwake), video visibility reporting as the spec says. Closes itself when there is no song. The system bars are the shell's business (hidden whenever the window is sideways, never upright): upright the player draws under the transparent bars and keeps clear of them with its own insets, sideways it keeps clear of the cut-out only (main-5 §1.4). This is the largest screen package; nothing else belongs in it."
+  },
+  {
+   "key": "lyrics",
+   "title": "Lyrics: loading, view, follow, karaoke, rolling, lyric services dialog",
+   "files": [
+    "org/sonora/personal/ui/lyrics/LyricsFeature.kt",
+    "org/sonora/personal/ui/lyrics/LyricsView.kt",
+    "org/sonora/personal/ui/lyrics/Karaoke.kt",
+    "org/sonora/personal/ui/lyrics/LyricServicesDialog.kt",
+    "org/sonora/personal/state/lyrics/LyricsViewModel.kt",
+    "org/sonora/personal/data/lyrics/LyricsRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-5 §1.7, §1.8",
+    "main-4 §1.18",
+    "main-1 index: lyricScroll, lyricBox, lyricKey, lyricStarts, lyricSynced, lyricAt, lyricTick",
+    "main-4 index: lyricsChanged, romanized, the look of Faded (N10)",
+    "main-5 index: lyricHeld, lyricAsked, lyricSettle, lyricLeftKey, lyricLeft, loadLyrics, lyricMessage, showLyricLines, centreLyric, lyricDim, followLyrics, lyricTouched, ROLL_HOLD, rollLyrics, chooseLyricServices, lyricWords, lyricFilled, lyricSwept, sungSpan, romanSpan, wordTimes, sweep, unsweep"
+   ],
+   "brief": "`@Keep object LyricsFeature` offers Slot.Lyrics (placed by the full screen player) and Overlay.LyricServices. LyricsRepository (own data file): loadLyrics' chain (memory LRU of 8, server, file, LyricCache with key formats and the services string byte for byte, native lookup through NativeBridge), in-flight keys, romanized() post-processing (romanization and Traditional conversion by the prefs), immutable LyricsResult(lines with start times, word timings from wordTimes, romanization, credit link, synced flag); lyricsChanged = drop what is held. LyricsViewModel (appViewModel, so lyrics survive closing the player) loads for PlaybackState.track's key and drops stale answers by cancelling. View: messages (loading, none, error), lines sized by lyricScale, dim colour NightDim in the player and palette.muted elsewhere, the sung line found from PlaybackProgress.now() in a withFrameNanos loop only while visible, centring (instant during the settle window, smooth otherwise) when Prefs.LyricFollow, tap-to-seek (Prefs.LyricTap -> PlaybackRepository.seekTo), karaoke fill of the current line as AnnotatedString spans (Prefs.KaraokeLyrics), romanization part at 70 % alpha, untimed lyrics rolling with the song with the 4000 ms hold after a touch and the saved place per song, credit link through LocalActions.openUrl. LyricServices: MultiChoiceDialog over LYRIC_SERVICES / LYRIC_SERVICE_NAMES writing Prefs.LyricServices and dropping held lyrics."
+  },
+  {
+   "key": "local-music",
+   "title": "Local music: scan, import, folders, M3U, duplicates, tags, delete, first-run question",
+   "files": [
+    "org/sonora/personal/ui/local/LocalMusicFeature.kt",
+    "org/sonora/personal/ui/local/LocalDialogs.kt",
+    "org/sonora/personal/ui/local/EditTagsDialog.kt",
+    "org/sonora/personal/state/local/LocalMusicViewModel.kt",
+    "org/sonora/personal/data/local/LocalMusicRepository.kt"
+   ],
+   "depends_on": [
+    "contracts",
+    "data-core",
+    "data-library",
+    "data-playback",
+    "data-desktop",
+    "data-services",
+    "components",
+    "components-dialogs",
+    "components-pages",
+    "components-songs",
+    "shell-panels",
+    "app-actions",
+    "app-shell"
+   ],
+   "covers": [
+    "main-5 §1.10, §1.11, §4.5 rows 10, 13-17, §4.6 rows 10, 13-17, §4.7 (the storage answer)",
+    "main-3 §1.12",
+    "main-2 §1.7 (the Remove dialog)",
+    "main-3 index: localActions, removeLocal, askLocalMusic",
+    "main-5 index: importMusic, importFolder, keepAccess, AUDIO_ENDINGS, gatherFolder, deleting, retagging, retagChanges, exporting, exportM3u, importM3u, duplicates, editTags, writeTags, applyTags (toast and call), deleteFile, deleted, scan (the permission question and its refusal dialog), afterImport (data half), onRequestPermissionsResult (PERMISSION branch)"
+   ],
+   "brief": "`@Keep object LocalMusicFeature` offers Overlay.LocalActions, RemoveLocalSong(track), EditTags(track), ExportM3u(playlist) and a Background that asks the first-run question exactly once ever (askLocalMusic): the first time the app comes to the front (UiLifecycle.foreground) with Prefs.LocalAsked false, set it true at once; if the library has no songs, wait 700 ms and, if still in front, show the dialog local_ask (Later / Scan). It is never asked a second time, answered or not. LocalActions: ChoiceDialog titled R.string.local: scan, import files, import folder and, only when the library is not empty, import M3U, find duplicates, remove all local music. scan: with the audio permission held (READ_MEDIA_AUDIO from API 33, READ_EXTERNAL_STORAGE below) call LocalActions.scanPhone() (app-actions does the scan, the toasts and afterImport); else PlatformBridge.permission(...): granted -> scanPhone(); refused and PlatformBridge.rationale(...) false -> the dialog permission_needed with the app-settings intent (toast permission_denied if it cannot open); refused otherwise -> toast permission_denied (main-5 §1.11). importMusic / importFolder / importM3u / exportM3u: intents exactly as main-5 §4.5 through PlatformBridge.forResult, keepAccess, gatherFolder (max 5000 files, depth 8, AUDIO_ENDINGS), then LocalActions.afterImport and the toasts. duplicates: Destination.Detail(DetailRequest.Songs(...)) or the toast. Remove all local music (removeLocal): confirmation; playback.stop() when the phone's song is a local one; the stored local songs cleared; the filter back to 'all' if it was 'local'; toast local_removed. RemoveLocalSong: the three-button dialog of main-2 §1.7 (Remove only = LibraryRepository.removeLocal; Delete file directly on API 30+ media URIs, else the second confirmation). deleteFile: playback.stop() when the phone plays that very song, then the MediaStore delete with PlatformBridge.consent (and the API 29 recoverable case) or DocumentsContract.deleteDocument; deleted = the entry out of the library, toast file_deleted; any failure toasts delete_file_failed. EditTags: refused with the toast tags_playing while playback.holding(track); the title / artist / album form, consent for the write request, writeTags (holding checked again; the 'copy' failure path), then LibraryRepository.retag(track, title, artist, album, filed) and the toast tags_saved / tags_saved_app. LocalMusicRepository (own data file) holds LocalMusic, Tags, Library and ContentResolver calls and ends each change with library.invalidate(). It never names PlaybackService."
+  }
+ ],
+ "new_strings": [],
+ "open_questions": [
+  "Engine classes still in Java are package-private and cannot be imported from org.sonora.personal.data. Default: build the data packages on the branch that already has the converted (public Kotlin) engine classes; no shim classes in the root package. (I checked every engine member the contracts name against the Java engine classes in /home/user/sonora-kt; the Kotlin conversions in the worktrees were not compared.)",
+  "FeatureCatalog finds the 19 feature objects by class name (they carry @Keep) so that the foundation compiles before any screen and the screen packages merge without a wiring step. Default: keep it during the build; the integrator may swap in the literal list kept as a comment in the file once everything is merged.",
+  "app-shell must delete MainActivity.java (two classes cannot share the name), so between the last foundation package and the merge of the screen packages the app shows 'not built yet' placeholders for pages. Default: accepted.",
+  "The source chip (providerLabel) and its menu providers(View) are dead in the old file: built, never attached. Default: not rebuilt; the filter stays in the account menu.",
+  "exploreTiles retries back-to-back without pause after a failure (main-2 §5). Default: no loop; one fetch per opening of the search page, retried on the next opening or pull to refresh.",
+  "A picker or consent screen open when the process dies loses its answer with the Activity Result bridge. Default: accepted, the old activity fields (deleting, retagging, exporting) were lost the same way.",
+  "PullRefresh.java and the swiperefreshlayout dependency become unused. Default: removed in a clean-up after the merge, not by these packages (they change nothing outside app/src/main/kotlin).",
+  "The portrait full screen player was a separate Dialog window; here it is a layer of the one Compose tree in both orientations. Corrected from the first design: the system bars are hidden whenever the window is sideways (player open or not, API 30+), and never upright, exactly as the old code did. Default: as described; say so if the dialog window's own behaviour matters.",
+  "The old chooseTheme closed an open full screen player before rebuilding the window. Here a theme change recomposes and the player stays open. Default: stays open.",
+  "'Cast to' in the device menu used to cast the playing song with the songs after it on whatever page happened to be open. The device menu does not know the page. Default: it passes the phone's queue as the list, which is the page's list whenever the song was started from that page.",
+  "The song menu's 'Play on' and 'Cast to' continue with the list of the row the menu was opened from. For a quick-pick row of the home page the old code used the Songs deck's list (the page's only play list). Default: the home page passes the Songs deck's list for quick-pick rows too; on a service's own home page there is none and the song goes alone.",
+  "Un-hearting a song on the Favorites page: the old row stayed until the page was next drawn; here the list follows the library and the row leaves at once. Default: accepted.",
+  "Three foundation packages were split because each was more than one sitting (data-playback -> + data-desktop; components -> + components-dialogs, components-pages; app-shell -> + app-actions). The foundation is now 13 packages built in order instead of 9. now-playing (the largest screen package), accounts, shell-panels and local-music were left whole. Default: as returned; say so if you prefer fewer, larger steps."
+ ],
+ "changed": [
+  "Checked first, nothing to repair: every method and class of MainActivity.java (371 methods, 6 classes, parsed by brace depth, not taken from the specs' indexes) is named in architecture §8 or §9 and in a package's covers; every engine member the contracts name exists in the Java engine classes; every key of the 'view' preferences file used in the Java is in Prefs; the package file lists are disjoint (180 files); no screen package depends on another. The specs matched the Java in all eighteen stretches I compared. The defects below are all in the design and the briefs.",
+  "System bars (architecture §6.1 item 3, N14, open question 8; app-shell and now-playing briefs). The design hid them 'while the full screen player is open sideways'. The Java hides them whenever the window is sideways, player or not (onCreate, rebuild, hideWide all call systemBars(!landscape)), and never upright. As designed, the sideways library would have kept its status and navigation bars.",
+  "Pull to refresh (AppActions.refresh, PageScaffold, new per-page table in §5.10). The design ran a library sync plus the page's work on every page. The Java syncs only on Songs, Albums, Artists, Playlists, Favorites and History; Home only asks the four home feeds again; Detail only reloads a playlist; Genre and Downloads read nothing. refresh now takes sync: Boolean and PageScaffold a sync parameter; each page's brief says what it passes.",
+  "A lost feature: looking for the phone's songs again on a pull. syncShown's last line rescans the phone when the filter is 'local' and the audio permission is held; no package owned it. Added LibraryRepository.scanPhone() (data-library) and AppActions.scanPhone() (app-actions), used by refresh(sync = true) and by local-music after its permission step.",
+  "PlaybackRepository lacked calls the screens need while N16 forbids them to touch PlaybackService: added stop() (video panel close key, sign-out, new Client ID, remove all local music, deleting the playing file), pausePhone() (after casting), togglePhone() (device menu), holding(track) (tag editor). playQueued(position) became playQueued(track, index): Boolean, because a queue row outlives the queue it was drawn from and the Java looks the song up again; it also carries the Spotify signed-out toast. sleep() re-reads sleepAt after 200 ms; PlaybackState.preview is PlaybackService.preview && WebAccount.is(source).",
+  "Notification permission. The design said 'asked at most once per process'; the Java asks every time it is not granted, and also before the play key's toggle in the mini player, the landscape bar and the full screen player. AppActions doc corrected; shell-panels and now-playing briefs now call it before toggle(). The home Songs deck plays directly without the sign-in check or the permission, as the Java does.",
+  "AppActions.play / radio lost their sign-in check in the brief: the Java toasts R.string.login and plays nothing when the song's service is signed out, and radio drops fallback songs of signed-out services. Now written into §5.10 and the app-actions brief. togglePin's toast takes the pin's title as argument.",
+  "Queue for another player was lost. 'Play on' (Jellyfin, up to 100 songs) and 'Cast to' (up to 50) send the tapped song with the songs after it on the page; the overlays carried only the song. Overlay.TrackMenu, PickPlayer and CastTo now carry list; song tables and pages pass their list (N4 updated). PickPlayer.track is nullable, because 'Control another device' in the Jellyfin account actions opens it without a song and nothing could express that.",
+  "Search intent and focus (Destination.Search, §6.6, search brief, main-5.md). The design searched automatically for a Spotify link from outside; the Java only puts the link in the box (the text watcher reacts to an emptied box only). Added focus: Boolean, because only the title bar's search key and the sidebar's Search row focus the box and open the keyboard. The 'Not determinable' note in /home/user/kt-spec/main-5.md is replaced by what the code does.",
+  "Title bar and video placement (app-shell brief, §5.12). The brief listed a title text that does not exist and omitted the queue key; the search key is sideways only. The one video view is now placed unambiguously: upright and sideways-with-queue-folded by app-shell between the status line and the page, sideways-with-queue-open by QueuePanel under its heading; never two at once.",
+  "First-run question (local-music brief). The brief asked 'each time the app comes to the front until answered'. The Java sets local_asked before asking and so asks exactly once ever, 700 ms later, only if still in front and the library is empty.",
+  "PlatformBridge.rationale(name) added. After a refused storage permission the Java shows the 'open settings' dialog only when shouldShowRequestPermissionRationale is false; the bridge had no way to ask.",
+  "local-music brief told the package to call PlaybackService.forget, which MainActivity never calls and which N16 forbids outside data/playback. Replaced by playback.stop() under the Java's two conditions and playback.holding(track) for the tag editor.",
+  "Sync cancellation and the YouTube sign-in answer. Sign-out, a new Client ID and choosing another YouTube channel bump revision counters to drop a sync in flight; the accounts package had no call for it. Added SyncRepository.cancel(source) and busyWhile(source, work). Old result code 992 removed youtube_library/synced_at and called restoreYouTube, neither reachable from accounts: added AccountsRepository.youtubeSignedIn(). §8 now says who does what the 992 and 993 branches did.",
+  "Detail page and local edits. 'Remove only' takes the song out of an open detail page and the tag editor replaces it there; the design had no path from local-music to the detail page. Added LibraryEdit, LibraryRepository.edits and retag(); the detail brief follows them.",
+  "Removing a radio station crossed two screen packages (the song menu removes, the radio page shows). Added Overlay.RemoveStation, owned by downloads-radio.",
+  "PlaylistCard was owned by library-collections but the home page's 'Your playlists' strip draws the same card, which would have forced one screen package to call another. It is now a shared component in Cards.kt; the home brief gained the strip, which it did not mention.",
+  "Settings General needed things owned elsewhere: the scrobbling row shows the linked services' names, the language row the current language's name, the music-folder row a song count, and there is a copy-sync-diagnostics row the brief omitted. SCROBBLE_SERVICES / SCROBBLE_NAMES / scrobbleName and LANGUAGE_TAGS / LANGUAGE_NAMES moved to contracts, languageName to StringsRepository; settings got a second data file for Scrobbler.linked and the diagnostics copy. The audio-capture switch rule (pref AND permission) is spelled out.",
+  "ThemeRepository.isLink added: MainActivity.handleIntent must recognise a theme link and R1 forbids it to name Themes.",
+  "Device menu (desktop-link). The brief said 'no data file', but the menu needs Casting.can and SpotifyWeb.ready, and its phone row sends a plain toggle to the phone. Added DeviceMenuRepository and the exact tap rules; the cast row passes the phone's queue.",
+  "Downloads page brief put a Wi-Fi-only switch on the page; there is none (it is a Playback setting). The header needs the 'download' placeholder and no Download-all key: CollectionHeader gained placeholder and downloadAll. DownloadsRepository.want resets Offline.failures first, as download() does.",
+  "QueueList gained highlight: the full screen player draws the playing row in the cover's accent colour, with no filled background, and history rows at 0.55 alpha; the one-size component could not express it. The songTable doc now lists what a row draws (heart, download and AI marks, station host).",
+  "Playlists page empty state read youtube_library/sync_status directly; it now asks SyncRepository.status, so the key has one reader. §7 states who removes synced_at, who clears the library files and who copies the diagnostics.",
+  "Package sizes, measured in characters of the Java each rebuilds: components (about 35k), data-playback (23k plus some forty fields) and app-shell (23k) were more than one sitting. Split along existing file lines, no file renamed: data-desktop (EngineDesktopRepository), components-dialogs (Dialogs, Menus, SettingRows), components-pages (Cards, Page), app-actions (DefaultAppActions). Architecture §3, §8, §10 and N16 updated; §6.5 now says how follow mode and the desktop repository meet through the interfaces only.",
+  "Files edited: /home/user/kt-spec/architecture.md (contracts §5.2-§5.12, §6.1, §6.5, §6.6, §7, §8, §9, §10, §11) and /home/user/kt-spec/main-5.md (one note). Nothing under /home/user/sonora-kt was touched."
+ ],
+ "still_uncovered": [
+  "Nothing I found is left without an owner. What follows is what I could not settle or did not check.",
+  "Nothing was compiled. The contract changes in architecture §5 are Kotlin signatures on paper; the contracts package's builder is the first to find out whether they compile together.",
+  "I compared the specs with the Java in eighteen stretches (about 1,700 of 4,451 lines). Not read line by line against the specs: comments, share and song info (about 1091-1250, 1495-1635), the accounts page and scrobbling (1713-2008), language packs and updates (2035-2185), follow mode and the transfers (2301-2625), server sign-in (2697-2836), themes and the lyric and playback settings (2913-3299), the lyrics view (3641-3799) and most of buildPlayer (3881-3977). For those I checked only that every member has an owner and that the engine names and preference keys exist.",
+  "Two behaviours cannot be reproduced exactly and are built by a default instead (both in open_questions): 'Cast to' from the device menu, and the list a home quick-pick row hands to 'Play on' / 'Cast to'. Both depended on the old page-wide 'visible' list, which no longer exists."
+ ]
+}

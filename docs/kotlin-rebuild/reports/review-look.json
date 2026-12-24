@@ -1,0 +1,12 @@
+{
+ "group": "look",
+ "classes_read_in_full": [
+  "Artwork",
+  "Languages",
+  "PullRefresh",
+  "Themes",
+  "WaveView"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": []
+}

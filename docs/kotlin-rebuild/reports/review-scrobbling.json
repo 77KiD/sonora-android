@@ -1,0 +1,19 @@
+{
+ "key": "scrobbling",
+ "members_checked": 7,
+ "members_not_checked": [],
+ "repaired": [
+  "Connect failure toast (MainActivity-0.15.java 2005-2006: the toast is posted back on main whenever the activity is alive, whatever page is open; R6): the ViewModel showed the toast from viewModelScope, so it was lost if the page was left while Connect ran. EngineScrobblingRepository.link now shows the toast itself on the application scope. ScrobblingViewModel.connect only turns busy off so the form gets its Connect key back. The now-unused messages field was removed.",
+  "Stale reading against switch changes (R5; the Java read and wrote on main with no race, 1959 and 1967): a reread() that started before a toggle could land afterwards and set the switch back to the old value while the pref kept the new one. setEnabled and setScrobbles now start the reading again if one is still running."
+ ],
+ "left_open": [
+  "Leaving the page while a Last.fm or Libre.fm Connect is still running: the Java (2007-2011) still opened ScrobbleLoginActivity if the activity was alive. Here the approval step runs in viewModelScope, so it is cancelled with the page and the approval page never opens. The account is not linked and there is no toast. Not repaired: the card says the typed values stay in the ViewModel while approval runs, and R4 cancels page work when the page leaves the back stack. To reach this, the user has to dismiss the form and then press back while Connect is still running.",
+  "Plain fields (Last.fm key, teal.fm handle): the Java used TYPE_TEXT_FLAG_NO_SUGGESTIONS. Compose KeyboardOptions has no matching flag, and autoCorrectEnabled = false only leaves out AUTO_CORRECT. Some keyboards may still show suggestions. FormField's API cannot fix this. Not checked on a device.",
+  "When the page opens a second time, the repository (a process singleton) shows the previous reading with loaded = true until the new IO reading lands, typically within one frame. The Java read fresh values on every draw. Not repaired: blanking the rows on every reread would make them flicker after forget and finish.",
+  "The note under the form uses lineHeight 1.45em for the old 1.2x line spacing. That is the shared SettingRows value, so it was kept and not checked on a device."
+ ],
+ "outside_package": [],
+ "build_ok": true,
+ "build_errors": "",
+ "commit": "caac0580b46ef4efca482a4f6672c66021e12d41"
+}

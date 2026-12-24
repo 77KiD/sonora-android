@@ -1,0 +1,18 @@
+{
+ "group": "library",
+ "classes_read_in_full": [
+  "Catalog",
+  "Credits",
+  "Ddex",
+  "Library",
+  "LocalMusic",
+  "Offline",
+  "Playlists",
+  "Radio",
+  "Tags",
+  "Track",
+  "WriteBack"
+ ],
+ "classes_not_read_in_full": [],
+ "findings": []
+}
