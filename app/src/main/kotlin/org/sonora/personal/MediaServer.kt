@@ -1693,16 +1693,21 @@ object MediaServer {
     @JvmStatic
     @Throws(Exception::class)
     fun stations(context: Context): MutableList<Track> {
+        val c = config(context, "subsonic") ?: return ArrayList()
+        return stations(subsonic(c, "getInternetRadioStations", ""))
+    }
+
+    /** The stations in a Subsonic server's answer, each with the cover the server keeps for it, if any. */
+    internal fun stations(answer: JSONObject): MutableList<Track> {
         val out = ArrayList<Track>()
-        val c = config(context, "subsonic") ?: return out
-        val all = subsonic(c, "getInternetRadioStations", "").optJSONObject("internetRadioStations")
-        val items = all?.optJSONArray("internetRadioStation")
-        if (items != null) {
-            for (i in 0 until items.length()) {
-                val o = items.optJSONObject(i) ?: continue
-                val address = Radio.address(o.optString("streamUrl")) ?: continue
-                out.add(Radio.station(o.optString("name"), address))
-            }
+        val items = answer.optJSONObject("internetRadioStations")?.optJSONArray("internetRadioStation") ?: return out
+        for (i in 0 until items.length()) {
+            val o = items.optJSONObject(i) ?: continue
+            val address = Radio.address(o.optString("streamUrl")) ?: continue
+            // A station's source is radio, not the server, so its cover names the server it is on.
+            val cover = if (o.isNull("coverArt")) "" else o.optString("coverArt").trim()
+            val artwork = if (cover.isEmpty()) "" else "server:subsonic:$cover"
+            out.add(Track(address, o.optString("name"), "", "", Radio.SOURCE, 0, artwork))
         }
         return out
     }
