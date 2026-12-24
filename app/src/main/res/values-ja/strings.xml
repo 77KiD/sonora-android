@@ -427,6 +427,7 @@
     <string name="server_sync">ライブラリを再同期</string>
     <string name="server_logout">接続を解除</string>
     <string name="signed_in">ログイン済み</string>
+    <string name="spotify_soloist_alone">Soloist のみ</string>
     <string name="sign_in">ログイン</string>
     <string name="sign_out_detail">ログアウトすると、このサービスから Sonora に同期した曲とプレイリストが端末から削除されます。</string>
     <string name="settings_general">一般</string>
@@ -541,6 +542,16 @@
     <string name="desktop_pair_missing">アドレスとペアリングコードを入力してください。</string>
     <string name="desktop_paired">パソコンとペアリングしました。</string>
     <string name="desktop_unpair">ペアリングを解除</string>
+    <string name="desktop_use">%1$s を使う</string>
+    <string name="desktop_used">%1$s と連携しました。</string>
+    <string name="desktop_add">別のパソコンとペアリング</string>
+    <string name="desktop_unpair_named">%1$s のペアリングを解除</string>
+    <string name="phone_open">Sonora を開いています</string>
+    <string name="phone_other">別のスマートフォン</string>
+    <string name="phone_handed">%1$s で再生中です。</string>
+    <string name="phone_absent">%1$s は Sonora を開いていません。</string>
+    <string name="phone_took">%1$s の続きを再生します。</string>
+    <string name="phone_cannot_hand">この曲は別のスマートフォンに渡せません。Spotify と YouTube Music の曲のみ可能です。</string>
     <string name="desktop_follow_start">再生の同期をオンにする</string>
     <string name="desktop_follow_stop">再生の同期をオフにする</string>
     <string name="desktop_playing_there">%1$s で再生中</string>

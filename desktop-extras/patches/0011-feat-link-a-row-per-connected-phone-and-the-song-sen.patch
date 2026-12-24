@@ -1,0 +1,520 @@
+From 1b19157a2c5a8a995365a3e115172bbaa538fba4 Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 02:29:59 +0800
+Subject: [PATCH] feat(link): a row per connected phone, and the song sent to
+ the one picked
+
+The devices menu has a row for each phone that has Sonora open and says who
+it is, and the song goes to that phone alone instead of to every phone that
+waits. A phone app that gives no name keeps the row that reaches them all.
+The settings show the phones connected now.
+
+The list of named phones moves from the link's server to the shared state so
+the window can read it.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ assets/i18n/en-US/player.ftl               |   1 +
+ assets/i18n/en-US/settings.ftl             |   4 +
+ assets/i18n/zh-TW/player.ftl               |   1 +
+ assets/i18n/zh-TW/settings.ftl             |   4 +
+ crates/sonora/src/link.rs                  |  78 ++---------
+ crates/state/src/phone.rs                  | 148 ++++++++++++++++++++-
+ crates/views/src/chrome/sessions_button.rs |  31 ++++-
+ crates/views/src/screens/settings/mod.rs   |   7 +
+ crates/views/src/screens/settings/phone.rs |  23 ++++
+ 9 files changed, 223 insertions(+), 74 deletions(-)
+
+diff --git a/assets/i18n/en-US/player.ftl b/assets/i18n/en-US/player.ftl
+index c123fc65..47ccdba4 100644
+--- a/assets/i18n/en-US/player.ftl
++++ b/assets/i18n/en-US/player.ftl
+@@ -64,6 +64,7 @@ player-sessions = Sessions
+ devices-spotify-jams = Spotify Jams
+ devices-session-start = Start a Session
+ devices-phone-push = Play on the phone
++devices-phone-push-to = Play on { $name }
+ devices-session-join = Join a Session…
+ devices-session-join-title = Join a Session
+ devices-session-join-detail = Enter the code a friend shared with you
+diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
+index d5dad197..49b3b222 100644
+--- a/assets/i18n/en-US/settings.ftl
++++ b/assets/i18n/en-US/settings.ftl
+@@ -484,6 +484,10 @@ settings-phone-code-kept = Paired. The code is not kept here.
+ settings-phone-renew = Make a new code
+ settings-phone-address = Address
+ settings-phone-address-detail = The phone finds this on its own when both are on the same network. Type it in if it does not.
++settings-phone-connected = Connected phones
++settings-phone-connected-detail = The phones that have Sonora open now. They all share the code above: making a new code disconnects every one of them.
++settings-phone-connected-none = None
++settings-phone-connected-unnamed = a phone with an older app
+ settings-phone-no-network = Not on a network
+ settings-adaptive-menu = Adaptive context menu
+ settings-adaptive-menu-detail = Leaves out entries the row already shows, such as the album or the artist
+diff --git a/assets/i18n/zh-TW/player.ftl b/assets/i18n/zh-TW/player.ftl
+index 93d610ca..ba8b100c 100644
+--- a/assets/i18n/zh-TW/player.ftl
++++ b/assets/i18n/zh-TW/player.ftl
+@@ -61,6 +61,7 @@ player-sessions = 一起聽
+ devices-spotify-jams = Spotify Jam
+ devices-session-start = 發起一起聽
+ devices-phone-push = 推到手機播放
++devices-phone-push-to = 推到 { $name } 播放
+ devices-session-join = 加入一起聽…
+ devices-session-join-title = 加入一起聽
+ devices-session-join-detail = 輸入好友分享給你的代碼
+diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
+index a35f8466..ad61b3d3 100644
+--- a/assets/i18n/zh-TW/settings.ftl
++++ b/assets/i18n/zh-TW/settings.ftl
+@@ -470,6 +470,10 @@ settings-phone-code-kept = 已配對。這台電腦不保存配對碼。
+ settings-phone-renew = 產生新的配對碼
+ settings-phone-address = 位址
+ settings-phone-address-detail = 手機和電腦在同一個網路時會自動找到；找不到時再手動輸入。
++settings-phone-connected = 已連線的手機
++settings-phone-connected-detail = 目前開著 Sonora 的手機。所有手機共用上面的配對碼，重新產生配對碼會讓全部手機中斷連線。
++settings-phone-connected-none = 沒有
++settings-phone-connected-unnamed = 一支舊版 App 的手機
+ settings-phone-no-network = 沒有連上網路
+ settings-adaptive-menu = 自適應快顯選單
+ settings-adaptive-menu-detail = 省略行中已顯示的項，例如專輯或藝人
+diff --git a/crates/sonora/src/link.rs b/crates/sonora/src/link.rs
+index 90058f07..26b19074 100644
+--- a/crates/sonora/src/link.rs
++++ b/crates/sonora/src/link.rs
+@@ -7,7 +7,6 @@
+ 
+ mod sealed;
+ 
+-use std::collections::BTreeMap;
+ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+ use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+ use std::process::ExitCode;
+@@ -23,7 +22,7 @@ use tokio::sync::oneshot;
+ use crate::single::Asked;
+ use sealed::Sealed;
+ 
+-use state::phone::{self, PORT};
++use state::phone::{self, Listed, PORT};
+ /// What a phone says first, followed by its half of the proof that it holds the code.
+ const HELLO: &str = "sonora-link 2 ";
+ /// What a phone says in place of a command to be told when this computer pushes to it. Words
+@@ -57,27 +56,9 @@ const PHONES: &str = "phones";
+ /// What a phone says to hand another one what it plays: the other's id, then the song and its
+ /// queue as the phones read them, in base64. This Sonora only carries it.
+ const HAND: &str = "hand ";
+-/// How many hands wait for one phone at most, and how long one may be.
+-const HANDS: usize = 4;
++/// How long what one phone hands another may be.
+ const HAND_LENGTH: usize = 1 << 16;
+ 
+-/// A phone that waits under a name.
+-struct Named {
+-    name: String,
+-    /// How many connections wait under this id: the app reconnects before the old one is gone.
+-    waits: usize,
+-    /// What other phones handed it and it has not been sent yet.
+-    handed: Vec<String>,
+-}
+-
+-static NAMED: Mutex<BTreeMap<String, Named>> = Mutex::new(BTreeMap::new());
+-
+-fn named() -> std::sync::MutexGuard<'static, BTreeMap<String, Named>> {
+-    NAMED
+-        .lock()
+-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+-}
+-
+ /// Whether `text` is made of the letters base64 and an id are made of, and is not too long.
+ fn plain(text: &str, most: usize) -> bool {
+     !text.is_empty()
+@@ -96,51 +77,14 @@ fn who(line: &str) -> Option<(String, String)> {
+     (plain(id, 40) && plain(name, 160)).then(|| (id.to_owned(), name.to_owned()))
+ }
+ 
+-/// A phone listed among those that wait, for as long as this lives.
+-struct Listed(String);
+-
+-impl Listed {
+-    fn begin(id: &str, name: &str) -> Self {
+-        let mut all = named();
+-        let phone = all.entry(id.to_owned()).or_insert_with(|| Named {
+-            name: String::new(),
+-            waits: 0,
+-            handed: Vec::new(),
+-        });
+-        name.clone_into(&mut phone.name);
+-        phone.waits += 1;
+-        Self(id.to_owned())
+-    }
+-
+-    /// What was handed to this phone since it was last asked.
+-    fn handed(&self) -> Vec<String> {
+-        named()
+-            .get_mut(&self.0)
+-            .map(|phone| std::mem::take(&mut phone.handed))
+-            .unwrap_or_default()
+-    }
+-}
+-
+-impl Drop for Listed {
+-    fn drop(&mut self) {
+-        let mut all = named();
+-        if let Some(phone) = all.get_mut(&self.0) {
+-            phone.waits = phone.waits.saturating_sub(1);
+-            if phone.waits == 0 {
+-                all.remove(&self.0);
+-            }
+-        }
+-    }
+-}
+-
+ /// Answers what one phone asks about the others: which wait here, or to hand one a song.
+ /// `None` when the line is neither, so it is read as a command.
+ fn relay(line: &str) -> Option<String> {
+     let line = line.trim();
+     if line == PHONES {
+         let mut answer = PHONES.to_owned();
+-        for (id, phone) in named().iter() {
+-            answer.push_str(&format!(" {id}:{}", phone.name));
++        for (id, name) in phone::listed() {
++            answer.push_str(&format!(" {id}:{name}"));
+         }
+         return Some(answer);
+     }
+@@ -148,13 +92,9 @@ fn relay(line: &str) -> Option<String> {
+     if !plain(id, 40) || !plain(hand, HAND_LENGTH) {
+         return Some("absent".to_owned());
+     }
+-    let mut all = named();
+-    Some(match all.get_mut(id) {
+-        Some(phone) if phone.handed.len() < HANDS => {
+-            phone.handed.push(hand.to_owned());
+-            "handed".to_owned()
+-        }
+-        _ => "absent".to_owned(),
++    Some(match phone::hand(id, hand) {
++        true => "handed".to_owned(),
++        false => "absent".to_owned(),
+     })
+ }
+ 
+@@ -502,7 +442,9 @@ fn wait(
+             }
+         }
+         let mut words = Vec::new();
+-        if now.pushes > seen.pushes {
++        // asked of every phone, or of this one alone
++        let pushed = listed.is_some_and(Listed::pushed);
++        if now.pushes > seen.pushes || pushed {
+             words.push("push");
+         }
+         if changed.is_some_and(|at| at.elapsed() >= PLAYING_QUIET) {
+diff --git a/crates/state/src/phone.rs b/crates/state/src/phone.rs
+index 76c00195..81fc244d 100644
+--- a/crates/state/src/phone.rs
++++ b/crates/state/src/phone.rs
+@@ -6,6 +6,7 @@
+ //! code cannot be read back short of trying every code. Whoever reads the folder can so not
+ //! pair a phone of their own with what they find there.
+ 
++use std::collections::BTreeMap;
+ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+@@ -168,11 +169,15 @@ pub struct News {
+     pub pushes: u64,
+     /// How many times the liked songs of the provider signed in here have changed.
+     pub favorites: u64,
++    /// How many times one phone alone was given something, see [`Listed`]: every waiting
++    /// phone looks whether it was the one.
++    pub nudges: u64,
+ }
+ 
+ static NEWS: Mutex<News> = Mutex::new(News {
+     pushes: 0,
+     favorites: 0,
++    nudges: 0,
+ });
+ static ARRIVED: Condvar = Condvar::new();
+ /// The phones that wait for such a push right now: the app is open in front on them.
+@@ -215,6 +220,145 @@ pub fn favorites_changed() {
+     ARRIVED.notify_all();
+ }
+ 
++/// A phone that says who it is as it waits: the id it made for itself and its name.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Named {
++    pub id: String,
++    pub name: String,
++}
++
++/// How many hands wait for one phone at most.
++const HANDS: usize = 4;
++
++struct Entry {
++    /// The name as the phone sent it, in base64, which is how the other phones are told it.
++    letters: String,
++    /// How many connections wait under this id: the app reconnects before the old one is gone.
++    waits: usize,
++    /// What other phones handed it and it has not been sent yet.
++    handed: Vec<String>,
++    /// Whether this computer asked this phone alone to go on with what plays here.
++    pushed: bool,
++}
++
++static NAMED: Mutex<BTreeMap<String, Entry>> = Mutex::new(BTreeMap::new());
++
++fn nudge() {
++    news().nudges += 1;
++    ARRIVED.notify_all();
++}
++
++/// A phone listed among those that wait under a name, for as long as this lives.
++pub struct Listed(String);
++
++impl Listed {
++    pub fn begin(id: &str, letters: &str) -> Self {
++        let mut all = locked(&NAMED);
++        let phone = all.entry(id.to_owned()).or_insert_with(|| Entry {
++            letters: String::new(),
++            waits: 0,
++            handed: Vec::new(),
++            pushed: false,
++        });
++        letters.clone_into(&mut phone.letters);
++        phone.waits += 1;
++        Self(id.to_owned())
++    }
++
++    /// What was handed to this phone since it was last asked.
++    pub fn handed(&self) -> Vec<String> {
++        locked(&NAMED)
++            .get_mut(&self.0)
++            .map(|phone| std::mem::take(&mut phone.handed))
++            .unwrap_or_default()
++    }
++
++    /// Whether this phone alone was asked to go on with what plays here since it was last
++    /// asked.
++    pub fn pushed(&self) -> bool {
++        locked(&NAMED)
++            .get_mut(&self.0)
++            .is_some_and(|phone| std::mem::take(&mut phone.pushed))
++    }
++}
++
++impl Drop for Listed {
++    fn drop(&mut self) {
++        let mut all = locked(&NAMED);
++        if let Some(phone) = all.get_mut(&self.0) {
++            phone.waits = phone.waits.saturating_sub(1);
++            if phone.waits == 0 {
++                all.remove(&self.0);
++            }
++        }
++    }
++}
++
++/// The phones that wait under a name, each as its id and its name in base64, as the phones
++/// are told of one another.
++pub fn listed() -> Vec<(String, String)> {
++    locked(&NAMED)
++        .iter()
++        .map(|(id, phone)| (id.clone(), phone.letters.clone()))
++        .collect()
++}
++
++/// The phones that wait under a name, to show them here. A name that cannot be read is shown
++/// as the id.
++pub fn named() -> Vec<Named> {
++    use base64::Engine as _;
++    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
++    listed()
++        .into_iter()
++        .map(|(id, letters)| {
++            let name = URL_SAFE_NO_PAD
++                .decode(letters.trim_end_matches('='))
++                .ok()
++                .and_then(|bytes| String::from_utf8(bytes).ok())
++                .map(|name| name.trim().to_owned())
++                .filter(|name| !name.is_empty() && !name.chars().any(char::is_control))
++                .unwrap_or_else(|| id.clone());
++            Named { id, name }
++        })
++        .collect()
++}
++
++/// Whether a phone waits that did not say who it is: an app from before phones did.
++pub fn unnamed() -> bool {
++    let named: usize = locked(&NAMED).values().map(|phone| phone.waits).sum();
++    WAITING.load(Ordering::SeqCst) > named
++}
++
++/// Hands the phone `id` what another phone gave for it. `false` when it does not wait.
++pub fn hand(id: &str, hand: &str) -> bool {
++    let taken = match locked(&NAMED).get_mut(id) {
++        Some(phone) if phone.handed.len() < HANDS => {
++            phone.handed.push(hand.to_owned());
++            true
++        }
++        _ => false,
++    };
++    if taken {
++        nudge();
++    }
++    taken
++}
++
++/// Asks the phone `id` alone to go on with what plays here. `false` when it does not wait.
++pub fn push_to(id: &str) -> bool {
++    let waits = match locked(&NAMED).get_mut(id) {
++        Some(phone) => {
++            phone.pushed = true;
++            true
++        }
++        None => false,
++    };
++    if waits {
++        nudge();
++    }
++    waits
++}
++
+ /// The news so far, for a phone to wait past.
+ pub fn heard() -> News {
+     *news()
+@@ -225,7 +369,9 @@ pub fn heard() -> News {
+ pub fn wait_past(seen: News, favorites: bool, patience: Duration) -> News {
+     let (now, _) = ARRIVED
+         .wait_timeout_while(news(), patience, |now| {
+-            now.pushes <= seen.pushes && (!favorites || now.favorites <= seen.favorites)
++            now.pushes <= seen.pushes
++                && now.nudges <= seen.nudges
++                && (!favorites || now.favorites <= seen.favorites)
+         })
+         .unwrap_or_else(|poisoned| poisoned.into_inner());
+     *now
+diff --git a/crates/views/src/chrome/sessions_button.rs b/crates/views/src/chrome/sessions_button.rs
+index b568b817..f61cb93d 100644
+--- a/crates/views/src/chrome/sessions_button.rs
++++ b/crates/views/src/chrome/sessions_button.rs
+@@ -279,15 +279,36 @@ impl Render for SessionsButton {
+         // with a phone paired, what plays here can be sent on to it
+         if state::phone::paired() {
+             items.push(MenuItem::separator("phone-separator"));
+-            items.push(
+-                MenuItem::new("phone-push", t!("devices-phone-push"))
++            // each phone that has Sonora open and says who it is has a row of its own, so with
++            // several of them the song goes to the one picked and not to all
++            let phones = state::phone::named();
++            for phone in &phones {
++                let id = phone.id.clone();
++                items.push(
++                    MenuItem::new(
++                        SharedString::from(format!("phone-push-{}", phone.id)),
++                        t!("devices-phone-push-to", name = phone.name.as_str()),
++                    )
+                     .icon("icons/smartphone.svg")
+-                    .on_click(|_, _, cx| {
+-                        if !state::phone::push() {
++                    .on_click(move |_, _, cx| {
++                        if !state::phone::push_to(&id) {
+                             Toasts::post(Toast::new(Outcome::Warning, "toast-phone-away"), cx);
+                         }
+                     }),
+-            );
++                );
++            }
++            // a phone app from before phones named themselves is reached with them all
++            if phones.is_empty() || state::phone::unnamed() {
++                items.push(
++                    MenuItem::new("phone-push", t!("devices-phone-push"))
++                        .icon("icons/smartphone.svg")
++                        .on_click(|_, _, cx| {
++                            if !state::phone::push() {
++                                Toasts::post(Toast::new(Outcome::Warning, "toast-phone-away"), cx);
++                            }
++                        }),
++                );
++            }
+         }
+         // an accent dot over the icon says a session or a Jam is under way, or that playback is on
+         // another device
+diff --git a/crates/views/src/screens/settings/mod.rs b/crates/views/src/screens/settings/mod.rs
+index d3ced6a6..a4ea1aba 100644
+--- a/crates/views/src/screens/settings/mod.rs
++++ b/crates/views/src/screens/settings/mod.rs
+@@ -158,6 +158,8 @@ enum Slot {
+     PhoneCode,
+     /// The address the phone app finds this computer at.
+     PhoneAddress,
++    /// The phones that have the app open and are connected right now.
++    PhoneConnected,
+     /// The Discord status drawn as Discord shows it, changed by clicking its parts.
+     Discord,
+     /// The status's choices the card cannot show, as chips under it.
+@@ -1312,6 +1314,10 @@ impl SettingsView {
+                 t!("settings-phone-address"),
+                 t!("settings-phone-address-detail"),
+             ),
++            Slot::PhoneConnected => (
++                t!("settings-phone-connected"),
++                t!("settings-phone-connected-detail"),
++            ),
+             Slot::Discord => (
+                 t!("settings-discord"),
+                 [
+@@ -1464,6 +1470,7 @@ impl SettingsView {
+             Slot::SessionsServer => self.sessions_server_row(cx),
+             Slot::PhoneCode => self.phone_code_row(cx),
+             Slot::PhoneAddress => self.phone_address_row(cx),
++            Slot::PhoneConnected => self.phone_connected_row(cx),
+             Slot::Discord => self.discord_card(window, cx),
+             Slot::DiscordOptions => self.discord_options(cx),
+             Slot::DiscordCoverOfficial => self.discord_cover_official_row(cx),
+diff --git a/crates/views/src/screens/settings/phone.rs b/crates/views/src/screens/settings/phone.rs
+index ba93f827..88ed8347 100644
+--- a/crates/views/src/screens/settings/phone.rs
++++ b/crates/views/src/screens/settings/phone.rs
+@@ -14,6 +14,7 @@ impl SettingsView {
+         let mut slots = vec![Slot::PhoneCode];
+         if phone::paired() {
+             slots.push(Slot::PhoneAddress);
++            slots.push(Slot::PhoneConnected);
+         }
+         vec![Group::new("settings-group-phone").rows(slots)]
+     }
+@@ -73,6 +74,28 @@ impl SettingsView {
+             .into_any_element()
+     }
+ 
++    /// The phones that have the app open and are connected right now, by the names they gave,
++    /// as they stood when the settings were drawn.
++    pub(super) fn phone_connected_row(&self, cx: &mut Context<Self>) -> AnyElement {
++        let theme = cx.theme();
++        let mut names: Vec<String> = phone::named().into_iter().map(|phone| phone.name).collect();
++        if phone::unnamed() {
++            names.push(t!("settings-phone-connected-unnamed").to_string());
++        }
++        let connected = match names.is_empty() {
++            true => t!("settings-phone-connected-none"),
++            false => SharedString::from(names.join(", ")),
++        };
++        Row::new(
++            t!("settings-phone-connected"),
++            Label::new(connected)
++                .spoken("phone-connected")
++                .text_color(theme.muted_foreground),
++        )
++        .detail(t!("settings-phone-connected-detail"))
++        .into_any_element()
++    }
++
+     /// Where the phone finds this computer: its address on the local network and the port.
+     pub(super) fn phone_address_row(&self, cx: &mut Context<Self>) -> AnyElement {
+         let theme = cx.theme();
+-- 
+2.47.1.windows.2
+

@@ -102,7 +102,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         // The page to open on: home, or where Sonora was left, as the desktop's start setting chooses.
         if(getSharedPreferences("view",0).getString("start_page","home").equals("last"))page=getSharedPreferences("view",0).getString("last_page","home");
         buildLayout();
-        selectSource(source);account.attach(this);account.restore();
+        selectSource(source);account.attach(this);account.restore();Soloist.listen(soloistSaid);
         registerUpdates();
         handleIntent(getIntent());
         // A reminder of the Soloist build's last days that is due, and the alarm for the next: here too, as the phone
@@ -238,7 +238,12 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         return bar;
     }
     /** Whether a source has anything to show: a service only while it is signed in. */
-    boolean signedIn(String id){return id.equals("spotify")?account.ready:id.equals("youtube")?youtube.ready:!MediaServer.is(id)||MediaServer.ready(this,id);}
+    /** Whether Spotify songs are played by this phone's Soloist with Sonora itself signed out of Spotify. The songs
+     *  already on the phone are then shown and played; searching and syncing still need Sonora's own sign-in. */
+    /** Soloist signing in or out shows or hides the Spotify songs it plays alone. */
+    private final Soloist.Listener soloistSaid=()->main.post(()->{if(alive&&this.drawnSpotify!=signedIn("spotify")){drawTabs();showRows();updatePlayer();}});
+    boolean soloistAlone(){return !account.ready&&SoloistService.wanted(this)&&!Soloist.expired()&&Soloist.keptSignIn(this)&&(Soloist.running()||Soloist.startable(this));}
+    boolean signedIn(String id){return id.equals("spotify")?account.ready||soloistAlone():id.equals("youtube")?youtube.ready:!MediaServer.is(id)||MediaServer.ready(this,id);}
     void selectSource(String next){source=next;drawTabs();showRows();updatePlayer();}
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     private void registerUpdates(){
@@ -371,7 +376,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         if(took>=50)android.util.Log.d("Sonora","page "+page+" drawn in "+took+"ms");
     }
     private void drawRows(){
-        if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;exploreHolder=null;drawnSpotify=account.ready;drawnYouTube=youtube.ready;drawSide();
+        if(rows==null)return;rows.removeAllViews();visible.clear();songRows.clear();more=null;tableWindow=null;exploreHolder=null;drawnSpotify=signedIn("spotify");drawnYouTube=youtube.ready;drawSide();
         if(searchBox.getParent()!=null)((ViewGroup)searchBox.getParent()).removeView(searchBox);
         // Settings and the accounts have nothing to read again, and their sliders are dragged up and down.
         if(refresh!=null)refresh.setEnabled(!page.equals("settings")&&!page.equals("accounts")&&!page.equals("scrobbling"));
@@ -1877,8 +1882,8 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         }
         List<View> cards=new ArrayList<>();
         cards.add(serviceCard(getString(R.string.youtube),"youtube",youtube.ready,source.equals("youtube"),youtube.ready?getString(source.equals("youtube")?R.string.in_use:R.string.signed_in):null,youtube.ready?null:getString(R.string.sign_in),this::youtubeActions));
-        boolean spotify=account.ready;
-        cards.add(serviceCard(getString(R.string.spotify),"spotify",spotify,source.equals("spotify"),spotify?getString(source.equals("spotify")?R.string.in_use:R.string.signed_in):null,spotify?null:account.busy?getString(account.status):getString(R.string.sign_in),this::spotifyActions));
+        boolean spotify=account.ready||soloistAlone();
+        cards.add(serviceCard(getString(R.string.spotify),"spotify",spotify,source.equals("spotify"),spotify?getString(!account.ready?R.string.spotify_soloist_alone:source.equals("spotify")?R.string.in_use:R.string.signed_in):null,spotify?null:account.busy?getString(account.status):getString(R.string.sign_in),this::spotifyActions));
         // The desktop's other services, in its order.
         for(String kind:new String[]{"applemusic","tidal","deezer","jellyfin","plex","subsonic"}){
             boolean on=MediaServer.ready(this,kind);
@@ -1922,7 +1927,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
         String[] kinds={"youtube","spotify","applemusic","tidal","deezer","jellyfin","plex","subsonic","local"};
         for(String kind:kinds){
-            boolean on=kind.equals("youtube")?youtube.ready:kind.equals("spotify")?account.ready:kind.equals("local")||(MediaServer.is(kind)&&MediaServer.ready(this,kind));
+            boolean on=kind.equals("youtube")?youtube.ready:kind.equals("spotify")?signedIn("spotify"):kind.equals("local")||(MediaServer.is(kind)&&MediaServer.ready(this,kind));
             ImageView mark=new ImageView(this);mark.setImageDrawable(tinted(brandMark(kind),on?brandColor(kind):MUTED,16));if(!on)mark.setAlpha(0.45f);
             LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(dp(17),dp(17));at.leftMargin=dp(7);row.addView(mark,at);
         }
@@ -2718,7 +2723,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
                     if(remaining[0]==0&&!partFailed[0])getSharedPreferences(provider+"_library",0).edit().putLong("synced_at",System.currentTimeMillis()).apply();
                     if(remaining[0]==0||!searchNotice.isEmpty())drawActions();
                     // A sync that brought nothing new leaves the page as it is, unless it was drawn before the account was back.
-                    boolean stale=fresh||code!=null||drawnSpotify!=account.ready||drawnYouTube!=youtube.ready||page.equals("accounts")||page.equals("settings")||playlists.length()==0;
+                    boolean stale=fresh||code!=null||drawnSpotify!=signedIn("spotify")||drawnYouTube!=youtube.ready||page.equals("accounts")||page.equals("settings")||playlists.length()==0;
                     if(stale&&!page.equals("detail")&&!page.equals("search")){int y=scroll.getScrollY();showRows();scroll.post(()->scroll.scrollTo(0,y));}
                 });
             });
@@ -3455,7 +3460,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
         row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         row.setClickable(true);row.setFocusable(true);row.setBackground(current&&(box==sideQueue||box==sheetQueue)?round(ROW_ACTIVE,6):selectable());row.setContentDescription(track.title+"，"+track.artist);
         // A row outlives the queue it was drawn from, which may have grown since: the song is looked up in the queue as it stands.
-        row.setOnClickListener(v->{if(track.source.equals("spotify")&&!account.ready){toast(R.string.login);return;}
+        row.setOnClickListener(v->{if(track.source.equals("spotify")&&!signedIn("spotify")){toast(R.string.login);return;}
             List<Track> live=PlaybackService.queue();int to=index<live.size()&&live.get(index).key().equals(track.key())?index:-1;
             for(int i=0;to<0&&i<live.size();i++)if(live.get(i).key().equals(track.key()))to=i;
             if(to<0)return;
@@ -3645,7 +3650,7 @@ public final class MainActivity extends Activity implements SpotifyAccount.Liste
     @Override protected void onPause(){foreground=false;desktopHandoff.leaveDesktop();PlaybackService.playerAway(true);super.onPause();}
     // Back only moves between pages or leaves the window; the song plays on, as the service owns the player.
     @Override public void onBackPressed(){if(wide!=null&&nowPlaying==null){hideWide();return;}if(page.equals("detail")||page.equals("accounts")||page.equals("scrobbling")){goBack();return;}if(page.equals("genre")){open("search");return;}if(!page.equals("home")){open("home");return;}super.onBackPressed();}
-    @Override protected void onDestroy(){Offline.changed=null;PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){Offline.changed=null;PlaybackService.playerAway(true);releaseVideo();alive=false;request++;account.detach(this);Soloist.unlisten(soloistSaid);unregisterReceiver(updates);main.removeCallbacksAndMessages(null);io.shutdown();super.onDestroy();}
     void toast(int message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setTypeface(inter);v.setGravity(Gravity.CENTER_VERTICAL);v.setIncludeFontPadding(false);return v;}

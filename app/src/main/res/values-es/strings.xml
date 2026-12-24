@@ -427,6 +427,7 @@
     <string name="server_sync">Volver a sincronizar la biblioteca</string>
     <string name="server_logout">Desconectar</string>
     <string name="signed_in">Sesión iniciada</string>
+    <string name="spotify_soloist_alone">Solo Soloist</string>
     <string name="sign_in">Iniciar sesión</string>
     <string name="sign_out_detail">Al cerrar sesión, las canciones y listas que este servicio sincronizó con Sonora se quitan del teléfono.</string>
     <string name="settings_general">General</string>
@@ -541,6 +542,16 @@
     <string name="desktop_pair_missing">Introduce la dirección y el código de emparejamiento.</string>
     <string name="desktop_paired">Emparejado con el ordenador.</string>
     <string name="desktop_unpair">Desemparejar</string>
+    <string name="desktop_use">Usar %1$s</string>
+    <string name="desktop_used">Ahora enlazado con %1$s.</string>
+    <string name="desktop_add">Emparejar otro ordenador</string>
+    <string name="desktop_unpair_named">Desemparejar %1$s</string>
+    <string name="phone_open">Sonora está abierto allí</string>
+    <string name="phone_other">otro teléfono</string>
+    <string name="phone_handed">Ahora suena en %1$s.</string>
+    <string name="phone_absent">%1$s ya no tiene Sonora abierto.</string>
+    <string name="phone_took">Continuando desde %1$s.</string>
+    <string name="phone_cannot_hand">Esta canción no se puede pasar a otro teléfono; solo las de Spotify y YouTube Music.</string>
     <string name="desktop_follow_start">Activar la sincronización de reproducción</string>
     <string name="desktop_follow_stop">Desactivar la sincronización de reproducción</string>
     <string name="desktop_playing_there">Reproduciendo en %1$s</string>

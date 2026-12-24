@@ -48,7 +48,7 @@ final class DesktopHandoff {
         act.startFollowing();
         if(desktopWait!=null||!DesktopLink.paired(act))return;
         java.net.Socket[] open={new java.net.Socket()};desktopWait=open;
-        new Thread(()->DesktopLink.await(act.getApplicationContext(),open,()->act.main.post(()->{if(act.alive&&act.foreground&&desktopWait==open)takeFromDesktop();}),()->FavoriteLink.sync(act.getApplicationContext(),act.library,this::favoritesMoved),()->FavoriteLink.sync(act.getApplicationContext(),act.library,this::favoritesMoved),()->act.main.post(()->{if(desktopWait==open)act.askComputer();})),"desktop-link").start();
+        new Thread(()->DesktopLink.await(act.getApplicationContext(),open,()->act.main.post(()->{if(act.alive&&act.foreground&&desktopWait==open)takeFromDesktop();}),()->FavoriteLink.sync(act.getApplicationContext(),act.library,this::favoritesMoved),()->FavoriteLink.sync(act.getApplicationContext(),act.library,this::favoritesMoved),()->act.main.post(()->{if(desktopWait==open)act.askComputer();}),said->act.main.post(()->{if(act.alive&&desktopWait==open)takeHanded(said);})),"desktop-link").start();
     }
     /** Favorites changed on the computer and were taken over here. */
     private void favoritesMoved(){act.main.post(()->{if(!act.alive)return;act.showRows();act.updatePlayer();});}
@@ -87,7 +87,26 @@ final class DesktopHandoff {
     }
     void desktopActions(){
         if(!DesktopLink.paired(act)){pairDesktop();return;}
-        act.choose(R.string.desktop_link,Arrays.asList(act.followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start,R.string.desktop_sync,R.string.desktop_unpair),Arrays.<Runnable>asList(act::switchFollowing,this::syncDesktop,()->{leaveDesktop();DesktopLink.forget(act);FavoriteLink.forget(act);act.toast(R.string.desktop_unpaired);showDeviceKeys();act.showRows();}));
+        // With several computers paired the menu also changes over to another one, and its actions name the one
+        // they are about.
+        List<String[]> all=DesktopLink.all(act);String host=DesktopLink.host(act),name=DesktopLink.name(act);boolean several=all.size()>1;
+        List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+        labels.add(act.getString(act.followOn()?R.string.desktop_follow_stop:R.string.desktop_follow_start));actions.add(act::switchFollowing);
+        labels.add(act.getString(R.string.desktop_sync));actions.add(this::syncDesktop);
+        for(String[] other:all)if(!other[0].equals(host)){labels.add(act.getString(R.string.desktop_use,other[1].isEmpty()?other[0]:other[1]));actions.add(()->{useDesktop(other[0]);Toast.makeText(act,act.getString(R.string.desktop_used,other[1].isEmpty()?other[0]:other[1]),Toast.LENGTH_SHORT).show();});}
+        labels.add(act.getString(R.string.desktop_add));actions.add(this::pairDesktop);
+        labels.add(several?act.getString(R.string.desktop_unpair_named,name.isEmpty()?host:name):act.getString(R.string.desktop_unpair));
+        actions.add(()->{leaveDesktop();DesktopLink.forget(act);if(DesktopLink.paired(act))FavoriteLink.changed(act);else FavoriteLink.forget(act);act.toast(R.string.desktop_unpaired);showDeviceKeys();act.showRows();if(act.foreground)awaitDesktop();});
+        act.dialog().setTitle(several?act.getString(R.string.desktop_link)+" · "+(name.isEmpty()?host:name):act.getString(R.string.desktop_link))
+            .setItems(labels.toArray(new String[0]),(d,which)->actions.get(which).run()).setNegativeButton(R.string.cancel,null).show();
+    }
+    /** Makes another paired computer the one in use: the one this phone follows, steers and keeps favorites in step with. */
+    private void useDesktop(String host){
+        if(host.equals(DesktopLink.host(act)))return;
+        leaveDesktop();
+        if(!DesktopLink.choose(act,host))return;
+        FavoriteLink.changed(act);act.showRows();
+        if(act.foreground)awaitDesktop();
     }
     static int desktopTrouble(Exception e){
         String why=e instanceof DesktopLink.Refused refused?refused.why:"";
@@ -104,9 +123,13 @@ final class DesktopHandoff {
         ScrollView scroll=new ScrollView(act);scroll.addView(form);
         String[] found={""};
         act.io.execute(()->{Map<String,String> all=DesktopLink.find();act.main.post(()->{
-            if(!act.alive||all.isEmpty())return;Map.Entry<String,String> first=all.entrySet().iterator().next();found[0]=first.getValue();
-            if(host.getText().length()==0)host.setText(first.getKey());
-            note.setText(act.getString(R.string.desktop_found,first.getValue())+"\n\n"+act.getString(R.string.desktop_pair_note));
+            if(!act.alive||all.isEmpty())return;Map.Entry<String,String> first=all.entrySet().iterator().next();
+            // A computer not paired with yet is the one meant, when one answers.
+            Set<String> known=new HashSet<>();for(String[] each:DesktopLink.all(act))known.add(each[0]);
+            for(Map.Entry<String,String> each:all.entrySet())if(!known.contains(each.getKey())){first=each;break;}
+            Map.Entry<String,String> meant=first;found[0]=meant.getValue();
+            if(host.getText().length()==0)host.setText(meant.getKey());
+            note.setText(act.getString(R.string.desktop_found,meant.getValue())+"\n\n"+act.getString(R.string.desktop_pair_note));
         });});
         android.app.AlertDialog shown=act.dialog().setTitle(R.string.desktop_pair).setView(scroll).setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.desktop_pair_now,null).show();
         shown.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -117,7 +140,7 @@ final class DesktopHandoff {
                 try{
                     DesktopLink.ask(at,typed,new JSONObject().put("playback","current-track"));
                     DesktopLink.keep(act,at,found[0].isEmpty()?at:found[0],typed);
-                    act.main.post(()->{if(!act.alive)return;shown.dismiss();act.toast(R.string.desktop_paired);showDeviceKeys();act.showRows();if(act.foreground)awaitDesktop();});
+                    act.main.post(()->{if(!act.alive)return;shown.dismiss();leaveDesktop();FavoriteLink.changed(act);act.toast(R.string.desktop_paired);showDeviceKeys();act.showRows();if(act.foreground)awaitDesktop();});
                 }catch(Exception e){act.main.post(()->{if(!act.alive)return;v.setEnabled(true);act.toast(desktopTrouble(e));});}
             });
         });
@@ -135,10 +158,42 @@ final class DesktopHandoff {
             ()->{window.dismiss();if(sounding)return;if(computerSounds[0]||here==null)takeFromDesktop();else PlaybackService.command(act,"toggle");}));
         LinearLayout computer=deviceRow(R.drawable.up_monitor,act.getString(R.string.desktop_send),act.getString(R.string.desktop_asking),false,
             ()->{window.dismiss();if(!computerSounds[0]&&here!=null)sendToDesktop();});
+        // With several computers paired each has a row under its own name, the one in use first. Picking another
+        // one makes it the one in use, and the song goes there unless that computer already plays.
+        String using=DesktopLink.host(act);List<String[]> paired=DesktopLink.all(act);
+        if(paired.size()>1)((TextView)((LinearLayout)computer.getChildAt(1)).getChildAt(0)).setText(DesktopLink.name(act).isEmpty()?using:DesktopLink.name(act));
         list.addView(computer);
+        if(paired.size()>1)for(String[] other:paired)if(!other[0].equals(using)){
+            boolean[] sounds={false},answered={false};
+            LinearLayout row=deviceRow(R.drawable.up_monitor,other[1].isEmpty()?other[0]:other[1],act.getString(R.string.desktop_asking),false,
+                ()->{window.dismiss();useDesktop(other[0]);if(answered[0]&&!sounds[0]&&PlaybackService.current!=null)sendToDesktop();});
+            list.addView(row);
+            act.io.execute(()->{
+                JSONObject now=null;Exception trouble=null;try{now=DesktopLink.currentAt(act,other[0]);}catch(Exception e){trouble=e;}
+                JSONObject current=now;Exception failed=trouble;
+                act.main.post(()->{
+                    if(!act.alive||!window.isShowing())return;
+                    TextView detail=(TextView)row.getTag();
+                    if(failed!=null){detail.setText(desktopTrouble(failed));return;}
+                    Track song=current==null?null:DesktopLink.shown(current);String state=current==null?"":current.optString("state");
+                    sounds[0]=song!=null&&(state.equals("playing")||state.equals("loading"));answered[0]=true;
+                    detail.setText(song==null?act.getString(R.string.device_idle):song.title+(song.artist.isEmpty()?"":" · "+song.artist)+(sounds[0]?"":" · "+act.getString(R.string.remote_paused)));
+                });
+            });
+        }
         // A Spotify song can also start on Soloist, the Spotify player desktop Sonora runs, through the Web API.
         LinearLayout soloist=here!=null&&here.source.equals("spotify")&&SpotifyWeb.ready(act)?deviceRow(R.drawable.up_spotify,act.getString(R.string.soloist_play),act.getString(R.string.soloist_asking),false,()->{window.dismiss();playOnSoloist(null);}):null;
         if(soloist!=null)list.addView(soloist);
+        // The other phones that have Sonora open and are paired with the computer in use follow once it has named
+        // them: picking one hands it the song.
+        LinearLayout phones=act.vertical();list.addView(phones);
+        act.io.execute(()->{
+            Map<String,String> others;try{others=DesktopLink.phones(act);}catch(Exception e){return;}
+            act.main.post(()->{
+                if(!act.alive||!window.isShowing())return;
+                for(Map.Entry<String,String> each:others.entrySet())phones.addView(deviceRow(R.drawable.up_smartphone,each.getValue(),act.getString(R.string.phone_open),false,()->{window.dismiss();handToPhone(each.getKey(),each.getValue());}));
+            });
+        });
         list.addView(act.menuRule());
         if(here!=null&&Casting.can(act,here))list.addView(act.menuRow(R.drawable.up_external,act.MUTED,act.getString(R.string.cast_to),false,()->{window.dismiss();act.cast(here);}));
         list.addView(act.menuRow(R.drawable.up_settings,act.MUTED,act.getString(R.string.desktop_link),false,()->{window.dismiss();desktopActions();}));
@@ -182,6 +237,60 @@ final class DesktopHandoff {
         row.setClickable(true);row.setFocusable(true);row.setContentDescription(label);row.setOnClickListener(v->action.run());
         row.setBackground(act.selectable());if(chosen)act.chosen(row);
         return row;
+    }
+    /** How many songs go to another phone with the one that plays: those before it, and those after it. */
+    private static final int HAND_BEFORE=10,HAND_AFTER=40;
+    /** Has another phone go on with the song this phone plays, from where it is here, with the songs of its service
+     *  lined up around it, and pauses this phone. The computer in use carries it; this phone plays on when the
+     *  other one is gone. */
+    private void handToPhone(String id,String name){
+        Track song=PlaybackService.current;if(song==null){act.toast(R.string.desktop_nothing);return;}
+        if(DesktopLink.link(song)==null){act.toast(R.string.phone_cannot_hand);return;}
+        long at=PlaybackService.position;boolean sounding=PlaybackService.playing||PlaybackService.loading;
+        List<Track> queue=PlaybackService.queue();int stands=PlaybackService.index();
+        act.io.execute(()->{
+            boolean stopped=false;
+            try{
+                JSONArray tracks=new JSONArray();int index=0;
+                if(stands<0||stands>=queue.size())tracks.put(song.json());
+                else for(int i=Math.max(0,stands-HAND_BEFORE);i<queue.size()&&i<=stands+HAND_AFTER;i++){
+                    Track each=queue.get(i);
+                    if(i==stands){index=tracks.length();tracks.put(each.json());}else if(each.source.equals(song.source))tracks.put(each.json());
+                }
+                JSONObject said=new JSONObject().put("from",DesktopLink.phoneName(act)).put("tracks",tracks).put("index",index).put("at",at);
+                // A queue too long for one line goes without: the song still does.
+                if(said.toString().length()>36000)said.put("tracks",new JSONArray().put(song.json())).put("index",0);
+                // This phone stops first: on Spotify both are one account's players, and the other is to be the one left playing.
+                if(sounding){act.startService(new Intent(act,PlaybackService.class).setAction("widget_pause"));stopped=true;if(song.source.equals("spotify"))Thread.sleep(700);}
+                boolean handed=DesktopLink.hand(act,id,said.toString());boolean resume=stopped&&!handed;
+                act.main.post(()->{
+                    if(!act.alive)return;
+                    if(resume)PlaybackService.command(act,"toggle");
+                    Toast.makeText(act,act.getString(handed?R.string.phone_handed:R.string.phone_absent,name),Toast.LENGTH_SHORT).show();
+                });
+            }catch(Exception e){
+                boolean resume=stopped;
+                act.main.post(()->{if(!act.alive)return;if(resume)PlaybackService.command(act,"toggle");act.toast(desktopTrouble(e));});
+            }
+        });
+    }
+    /** Goes on here with what another phone handed this one: its song from where it was there, in its queue. */
+    private void takeHanded(String handed){
+        try{
+            JSONObject said=new JSONObject(new String(android.util.Base64.decode(handed,android.util.Base64.DEFAULT),java.nio.charset.StandardCharsets.UTF_8));
+            JSONArray tracks=said.getJSONArray("tracks");int index=said.optInt("index");long at=Math.max(0,said.optLong("at"));String from=said.optString("from");
+            if(index<0||index>=tracks.length()||tracks.length()>HAND_BEFORE+HAND_AFTER+1)return;
+            Track song=Track.from(tracks.getJSONObject(index));
+            for(int i=0;i<tracks.length();i++)if(!Track.from(tracks.getJSONObject(i)).source.equals(song.source))return;
+            if(DesktopLink.link(song)==null||!act.signedIn(song.source)){act.toast(R.string.desktop_cannot_take);return;}
+            android.util.Log.i("Sonora","takes a song another phone handed over, with "+index+" before it and "+(tracks.length()-index-1)+" to come");
+            // The other phone paused before it handed the song over; on Spotify its pause is given time to land.
+            act.main.postDelayed(()->{
+                if(!act.alive)return;
+                act.startForegroundService(new Intent(act,PlaybackService.class).setAction("widget_recent").putExtra("tracks",tracks.toString()).putExtra("index",index).putExtra("at",at));
+                Toast.makeText(act,act.getString(R.string.phone_took,from.isEmpty()?act.getString(R.string.phone_other):from),Toast.LENGTH_SHORT).show();
+            },song.source.equals("spotify")?700:0);
+        }catch(Exception e){android.util.Log.w("Sonora","a handed song was not read: "+MainActivity.why(e));}
     }
     /** Goes on here with the song the computer plays, from where it is there, in the queue it stands in there, and
      *  pauses the computer. */
