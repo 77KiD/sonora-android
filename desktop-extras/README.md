@@ -20,6 +20,7 @@ Sonora has no plugin system, so these features cannot be installed into a copy o
 | `patches/0008-…` | **A sealed link**: the phone no longer sends the pairing code. Each connection opens with the two proving by SRP-6a that they hold it, and what follows is sealed with AES-256-GCM. It needs a phone app with the same change; an older app says the version does not fit. |
 | `patches/0009-…` | **The code is not kept**: the computer keeps the pairing code's verifier (`%LOCALAPPDATA%\sonora\link.verifier`) in place of the code. The code is shown when it is made, until Sonora is closed, and `sonora link` prints it only that once; **Make a new code** in the settings replaces it. A code kept by an earlier build is turned into its verifier at start, so a paired phone stays paired, and the phone app needs no change. |
 | `patches/0010-…` | **Phones hand songs to one another**: a phone that has Sonora open says who it is as it waits, the computer tells a phone which others wait, and carries a song and its queue from one to another. Needed for the other phones to show in the phone app's playback device menu. |
+| `patches/0011-…` | **A row per connected phone**: the devices menu lists each phone that has Sonora open by its name and sends the song to the one picked, not to all of them, and the settings show the phones connected now. Needs `0010`. |
 
 ## What you need first
 
