@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- The official core's bindings are written by UniFFI and fetched as they are (gradle/core.gradle). They call
+         Reference.reachabilityFence, which Android has from 9 on; the app starts the core on Android 9 and later
+         only (OfficialCore.kt), so nothing reaches them before that. -->
+    <issue id="NewApi">
+        <ignore regexp="[/\\]\.core[/\\]" />
+    </issue>
+</lint>

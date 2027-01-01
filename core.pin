@@ -1,0 +1,4 @@
+# The official core the app links: a commit of sonorahq/sonora-core and the SHA-256 of its android.tar.gz.
+# Written by ./gradlew pinCore -Pcommit=<commit>; gradle/core.gradle fetches and checks it.
+commit=2af4bb22964c08fe05663b257f266e4142f8ee7c
+sha256=466e984f7197ecac0f28857ef8c120bb3f150b2dec5e8464613bc306357a95e1

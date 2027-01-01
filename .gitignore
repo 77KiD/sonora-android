@@ -7,6 +7,8 @@ native/target/
 *.apk
 *.apk.sha256
 app/src/main/jniLibs/
+# The official core as core.pin names it, fetched by gradle/core.gradle
+/.core/
 *.idsig
 # Kept beside the Android project in the same folder; each has its own history or is a local tool.
 /sonora/

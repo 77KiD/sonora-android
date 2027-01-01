@@ -163,6 +163,17 @@ fun LazyListScope.generalSettings(vm: SettingsViewModel, facts: GeneralFacts) {
             onClick = { actions.openUrl(PORT_URL) },
         ) { ValueIcon(R.drawable.up_external) }
     }
+    // The official core the app links. A tap starts it and asks what it can sign in to.
+    item(key = "g:core") {
+        val core = facts.core
+        val detail = when {
+            core.asking -> stringResource(R.string.official_core_asking)
+            core.failure != null -> stringResource(R.string.official_core_failed, core.failure)
+            core.services != null -> stringResource(R.string.official_core_ready, core.services.size, core.services.joinToString(", "))
+            else -> stringResource(R.string.official_core_detail, core.revision.take(8))
+        }
+        SettingRow(stringResource(R.string.official_core), detail, onClick = vm::askCore) { ValueChevron("") }
+    }
     item(key = "g:diagnostics") {
         SettingRow(stringResource(R.string.copy_sync_diagnostics), onClick = vm::copyDiagnostics) { ValueChevron("") }
     }

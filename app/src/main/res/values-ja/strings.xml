@@ -479,6 +479,11 @@
     <string name="license_value">GPL-3.0 以降</string>
     <string name="source_code">ソースコード</string>
     <string name="source_code_port">Android 版のソースコード</string>
+    <string name="official_core">公式コア</string>
+    <string name="official_core_detail">sonora-core %1$s。タップすると起動し、対応サービスを一覧表示します。</string>
+    <string name="official_core_asking">起動中…</string>
+    <string name="official_core_ready">%1$d 個のサービス：%2$s</string>
+    <string name="official_core_failed">起動できませんでした：%1$s</string>
     <string name="team">チーム</string>
     <string name="other_contributors">ほか 104 名のコントリビューター</string>
     <string name="ai_notice">開発での AI の使い方について</string>

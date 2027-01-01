@@ -64,6 +64,8 @@ These screenshots show the English interface; the [Traditional Chinese README](R
 
 The whole app is written in Kotlin, with its interface in Jetpack Compose. YouTube Music's account, library and search use the original project's Rust library `ytmusic-rs`, built as a native library and called through JNI. Spotify goes through its public Web API, and songs play in the official Spotify app.
 
+The app also links the official core, [sonora-core](https://github.com/sonorahq/sonora-core), the way the official phone apps do: the build fetches the Android library sonora-core publishes for the commit in `core.pin`, checks its SHA-256, and compiles none of it (`./gradlew pinCore -Pcommit=<commit>` moves the pin). For now the app still does its own work with its own code, and the core starts only when **Settings → Official core** is tapped, which lists the services it can sign in to. It needs Android 9 and an arm64 phone, and adds about 17 MB to the APK.
+
 The version number comes from `app/build.gradle`: it starts at `versionBase`, and the last digit goes up by one every 10 commits.
 
 ## Audio sources

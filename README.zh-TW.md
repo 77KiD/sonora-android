@@ -62,6 +62,8 @@ YouTube Music、Spotify、TIDAL、Apple Music、Deezer、自己的 Jellyfin／Pl
 
 整個 App 以 Kotlin 撰寫，畫面使用 Jetpack Compose。YouTube Music 的帳號、音樂庫與搜尋沿用原專案的 Rust 程式庫 `ytmusic-rs`，編成原生庫經 JNI 呼叫。Spotify 走公開的 Web API，歌曲由官方 Spotify App 播放。
 
+App 也照官方手機版的做法連結了官方核心 [sonora-core](https://github.com/sonorahq/sonora-core)：建置時會下載 sonora-core 為 `core.pin` 所記的版本發佈的 Android 程式庫、檢查它的 SHA-256，本身不編譯它（用 `./gradlew pinCore -Pcommit=<commit>` 換版本）。目前 App 的功能仍由自己的程式負責，核心只在點「設定 → 官方核心」時才啟動，並列出它能登入的服務。核心需要 Android 9 與 arm64 手機，APK 會因此增加約 17 MB。
+
 版本號由 `app/build.gradle` 決定：以 `versionBase` 為起點，每 10 次提交末位加一。
 
 ## 音訊來源
