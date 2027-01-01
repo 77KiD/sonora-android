@@ -10,15 +10,17 @@ Sonora has no plugin system, so these features cannot be installed into a copy o
 
 | File | Feature |
 | --- | --- |
-| `patches/0001-…` | **Traditional Chinese, completed**: fills in the Traditional Chinese strings the official app is missing (sonorahq/sonora#2267, under review upstream). |
-| `patches/0002-…` | **Linking with the phone app**: the computer takes commands from the phone app on port 47855 of the local network, once paired with a code (five wrong codes lock it for a minute). **Settings → Playback → Phone** shows the code and the address, and so does `sonora link`. The devices menu gains "Play on the phone", and the `here` command brings what another device of the account plays back to the computer. |
-| `patches/0003-…` | **The phone reads the computer's library**: the phone can read the current source's likes and recent plays, and like a song by its link. |
-| `patches/0004-…` | **Spotify hand-over**: moves the Spotify song playing on the phone to the computer. |
-| `patches/0005-…` | **Traditional Chinese for the phone link**: the 9 strings 0002 adds. |
-| `patches/0006-…` | **A Favorites page across services**: a Favorites row in the sidebar lists the favorites of every service and the ones the phone sent (kept in `%LOCALAPPDATA%\sonora\favorites.json`); the phone can add and remove favorites, and is told when the computer's change. |
-| `patches/0007-…` | **Word of what plays**: a waiting phone is told when the song, its state, like, shuffle or repeat change or the position jumps, so it need not ask every second. |
-| `patches/0008-…` | **A sealed link**: the phone no longer sends the pairing code. Each connection opens with the two proving by SRP-6a that they hold it, and what follows is sealed with AES-256-GCM. It needs a phone app with the same change; an older app says the version does not fit. |
-| `patches/0009-…` | **The code is not kept**: the computer keeps the pairing code's verifier (`%LOCALAPPDATA%\sonora\link.verifier`) in place of the code. The code is shown when it is made, until Sonora is closed, and `sonora link` prints it only that once; **Make a new code** in the settings replaces it. A code kept by an earlier build is turned into its verifier at start, so a paired phone stays paired, and the phone app needs no change. |
+| `patches/0001-…` | **Linking with the phone app**: the computer takes commands from the phone app on port 47855 of the local network, once paired with a code (five wrong codes lock it for a minute). **Settings → Playback → Phone** shows the code and the address, and so does `sonora link`. The devices menu gains "Play on the phone", and the `here` command brings what another device of the account plays back to the computer. |
+| `patches/0002-…` | **The phone reads the computer's library**: the phone can read the current source's likes and recent plays, and like a song by its link. |
+| `patches/0003-…` | **Spotify hand-over**: moves the Spotify song playing on the phone to the computer. |
+| `patches/0004-…` | **Traditional Chinese for the phone link**: the strings 0001 adds. |
+| `patches/0005-…` | **A Favorites page across services**: a Favorites row in the sidebar lists the favorites of every service and the ones the phone sent (kept in `%LOCALAPPDATA%\sonora\favorites.json`); the phone can add and remove favorites, and is told when the computer's change. |
+| `patches/0006-…` | **Word of what plays**: a waiting phone is told when the song, its state, like, shuffle or repeat change or the position jumps, so it need not ask every second. |
+| `patches/0007-…` | **A sealed link**: the phone no longer sends the pairing code. Each connection opens with the two proving by SRP-6a that they hold it, and what follows is sealed with AES-256-GCM. It needs a phone app with the same change; an older app says the version does not fit. |
+| `patches/0008-…` | **The code is not kept**: the computer keeps the pairing code's verifier (`%LOCALAPPDATA%\sonora\link.verifier`) in place of the code. The code is shown when it is made, until Sonora is closed, and `sonora link` prints it only that once; **Make a new code** in the settings replaces it. A code kept by an earlier build is turned into its verifier at start, so a paired phone stays paired, and the phone app needs no change. |
+| `patches/0009-…` | **Phones that know each other**: a phone that has Sonora open can say who it is, and another phone can ask which phones wait and hand one of them the song it plays with its queue. The computer only carries it. |
+| `patches/0010-…` | **A row per phone**: the devices menu has a row for each phone that has Sonora open and names itself, and the song goes to the phone picked; the settings list the phones connected now. A phone app that gives no name keeps the one row that reaches them all. |
+| `patches/0011-…` | **Traditional Chinese for 0.55**: the strings official 0.55.0 to 0.55.2 added and left in English, and the ones 0010 adds. |
 
 ## What you need first
 
@@ -87,4 +89,4 @@ The script's own messages are in Traditional Chinese.
 ## Notes
 
 - This is not an official version. Before reporting a problem upstream, check whether the official app has it too.
-- The tested official version is `4a7c5e9e` (2026-12-11): the features apply to it, and it was fully built and run on Windows.
+- The tested official version is 0.55.2 (`864706a1`, 2026-12-27): the features apply to it, and it was fully built and run on Windows.

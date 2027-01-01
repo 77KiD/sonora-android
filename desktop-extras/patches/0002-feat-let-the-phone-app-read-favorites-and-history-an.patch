@@ -1,7 +1,7 @@
-From 0284a7ef9c2e9fec842a8c476b319a9b98c49816 Mon Sep 17 00:00:00 2001
+From d669ba4ea15c2a340d5d78432e0d5ff2dd1d263b Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 17:10:28 +0800
-Subject: [PATCH 3/5] feat: let the phone app read favorites and history and
+Subject: [PATCH 02/11] feat: let the phone app read favorites and history and
  like a song by link
 
 Three commands for the phone app: the liked songs of the current
@@ -64,7 +64,7 @@ index 44bb9114..347a0633 100644
      printed.unwrap_or_default()
  }
 diff --git a/crates/cli/src/wire.rs b/crates/cli/src/wire.rs
-index 7b99cdc3..a47af216 100644
+index a125c313..ca838af4 100644
 --- a/crates/cli/src/wire.rs
 +++ b/crates/cli/src/wire.rs
 @@ -55,6 +55,16 @@ pub enum Value {
@@ -85,7 +85,7 @@ index 7b99cdc3..a47af216 100644
  
  /// One playlist in `sonora playlist list`.
 diff --git a/crates/state/src/control.rs b/crates/state/src/control.rs
-index a0fe37b2..6e77502b 100644
+index e6134341..bd77d990 100644
 --- a/crates/state/src/control.rs
 +++ b/crates/state/src/control.rs
 @@ -4,7 +4,8 @@ use std::sync::Arc;
@@ -144,7 +144,7 @@ index a0fe37b2..6e77502b 100644
              // a watch is answered as a stream, by `watch`, and never reaches here
              Request::Watch(_) => Reply::Failed(Failure::Malformed),
          };
-@@ -859,6 +885,11 @@ impl Control {
+@@ -862,6 +888,11 @@ impl Control {
          if tracks.is_empty() {
              return;
          }
@@ -156,7 +156,7 @@ index a0fe37b2..6e77502b 100644
          // with nothing playing the tracks start by themselves, so only a queue that already
          // plays is skipped forward into them
          let playing = self.playback.read(cx).steered(cx).is_some()
-@@ -871,6 +902,7 @@ impl Control {
+@@ -874,6 +905,7 @@ impl Control {
                  }
              }
              Place::Queue(placement) => playback.enqueue_tracks(tracks, origin, placement, cx),
@@ -165,10 +165,10 @@ index a0fe37b2..6e77502b 100644
      }
  }
 diff --git a/crates/state/src/library.rs b/crates/state/src/library.rs
-index 3f10eea5..278c8083 100644
+index b4f651f1..c97f55ac 100644
 --- a/crates/state/src/library.rs
 +++ b/crates/state/src/library.rs
-@@ -2649,6 +2649,15 @@ impl Library {
+@@ -2136,6 +2136,15 @@ impl Library {
  
      /// Favorites every track not yet a favorite, or takes every favorite out. Taking them out
      /// is reported in one toast with an Undo.

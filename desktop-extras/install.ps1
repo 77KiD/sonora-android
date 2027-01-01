@@ -20,7 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Upstream = 'https://github.com/sonorahq/sonora.git'
 # The official commit these patches were built and tested on.
-$Tested = '4a7c5e9e'
+$Tested = '864706a1979bafd37f9a74da4fe6a1cc8db54fac'
 $Patches = Join-Path $PSScriptRoot 'patches'
 
 function Say($text) { Write-Host "==> $text" -ForegroundColor Cyan }

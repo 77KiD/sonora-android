@@ -1,7 +1,8 @@
-From da44dfc584f0f72a8aa2e1b5f33a98e65b61c70b Mon Sep 17 00:00:00 2001
+From 6135bdf7fbed6715f26711a544b9ec66c615e375 Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 01:09:23 +0800
-Subject: [PATCH 7/7] feat(link): tell a waiting phone when what plays changes
+Subject: [PATCH 06/11] feat(link): tell a waiting phone when what plays
+ changes
 
 The line after the hello may now be `wait` followed by the words
 `favorites` and `playing`, in any order. A word the desktop does not know
@@ -17,11 +18,11 @@ put it. In one wake-up `push` comes first, then `playing`, then
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- crates/sonora/src/link.rs | 267 +++++++++++++++++++++++++++++++++++---
- 1 file changed, 251 insertions(+), 16 deletions(-)
+ crates/sonora/src/link.rs | 268 +++++++++++++++++++++++++++++++++++---
+ 1 file changed, 252 insertions(+), 16 deletions(-)
 
 diff --git a/crates/sonora/src/link.rs b/crates/sonora/src/link.rs
-index 686cd21d..9c18f66d 100644
+index 686cd21d..f9471749 100644
 --- a/crates/sonora/src/link.rs
 +++ b/crates/sonora/src/link.rs
 @@ -19,12 +19,20 @@ use crate::single::Asked;
@@ -211,7 +212,7 @@ index 686cd21d..9c18f66d 100644
      }
  }
  
-@@ -245,3 +363,120 @@ fn follow(connection: &TcpStream, watch: Watch, commands: &UnboundedSender<Asked
+@@ -245,3 +363,121 @@ fn follow(connection: &TcpStream, watch: Watch, commands: &UnboundedSender<Asked
          }
      }
  }
@@ -272,6 +273,7 @@ index 686cd21d..9c18f66d 100644
 +            provider: Some("tidal".to_owned()),
 +            liked: false,
 +            origin: None,
++            audio: None,
 +        }
 +    }
 +

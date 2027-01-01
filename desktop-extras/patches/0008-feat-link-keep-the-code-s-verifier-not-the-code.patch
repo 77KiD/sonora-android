@@ -1,7 +1,7 @@
-From 2ae7d1c804cf17dcc4aee06592da26a3f4dfa473 Mon Sep 17 00:00:00 2001
+From 1e409c8c440e12b9e49f5356df59071e8832bf3d Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 11:54:39 +0000
-Subject: [PATCH 9/9] feat(link): keep the code's verifier, not the code
+Subject: [PATCH 08/11] feat(link): keep the code's verifier, not the code
 
 The pairing code lay in clear in the data folder, where anything that reads the
 user's files could take it and pair a phone of its own. SRP asks only the
@@ -23,10 +23,10 @@ changes in what a phone sends or reads.
  7 files changed, 362 insertions(+), 78 deletions(-)
 
 diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
-index 21ab44c..d5dad19 100644
+index 8e85b3be..d9a52ff9 100644
 --- a/assets/i18n/en-US/settings.ftl
 +++ b/assets/i18n/en-US/settings.ftl
-@@ -478,8 +478,10 @@ settings-sessions-official = Use the official Sonora Sessions server
+@@ -501,8 +501,10 @@ settings-sessions-official = Use the official Sonora Sessions server
  settings-sessions-server-hint = wss://sessions.example.com
  settings-group-phone = Phone
  settings-phone-code = Pairing code
@@ -39,10 +39,10 @@ index 21ab44c..d5dad19 100644
  settings-phone-address-detail = The phone finds this on its own when both are on the same network. Type it in if it does not.
  settings-phone-no-network = Not on a network
 diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
-index 6bea929..a35f846 100644
+index 13180148..52965c48 100644
 --- a/assets/i18n/zh-TW/settings.ftl
 +++ b/assets/i18n/zh-TW/settings.ftl
-@@ -464,8 +464,10 @@ settings-sessions-official = 使用 Sonora 官方一起聽伺服器
+@@ -465,8 +465,10 @@ settings-sessions-official = 使用 Sonora 官方一起聽伺服器
  settings-sessions-server-hint = wss://sessions.example.com
  settings-group-phone = 手機連動
  settings-phone-code = 配對碼
@@ -55,7 +55,7 @@ index 6bea929..a35f846 100644
  settings-phone-address-detail = 手機和電腦在同一個網路時會自動找到；找不到時再手動輸入。
  settings-phone-no-network = 沒有連上網路
 diff --git a/crates/sonora/src/link.rs b/crates/sonora/src/link.rs
-index b5e0160..b906fd1 100644
+index 8306e2e0..17b8a69e 100644
 --- a/crates/sonora/src/link.rs
 +++ b/crates/sonora/src/link.rs
 @@ -1,8 +1,9 @@
@@ -206,7 +206,7 @@ index b5e0160..b906fd1 100644
          }
      }
 diff --git a/crates/sonora/src/link/sealed.rs b/crates/sonora/src/link/sealed.rs
-index 3852870..e114548 100644
+index 38528709..e1145484 100644
 --- a/crates/sonora/src/link/sealed.rs
 +++ b/crates/sonora/src/link/sealed.rs
 @@ -1,11 +1,12 @@
@@ -342,7 +342,7 @@ index 3852870..e114548 100644
      fn two_connections_share_no_key() {
          let (mut phone, _) = met("ABCD2345", "ABCD2345");
 diff --git a/crates/state/src/phone.rs b/crates/state/src/phone.rs
-index ec806f3..76c0019 100644
+index ec806f35..76c00195 100644
 --- a/crates/state/src/phone.rs
 +++ b/crates/state/src/phone.rs
 @@ -1,56 +1,156 @@
@@ -635,7 +635,7 @@ index ec806f3..76c0019 100644
 +    }
 +}
 diff --git a/crates/views/src/chrome/sessions_button.rs b/crates/views/src/chrome/sessions_button.rs
-index 9c1811d..b568b81 100644
+index 0df0249c..643218b7 100644
 --- a/crates/views/src/chrome/sessions_button.rs
 +++ b/crates/views/src/chrome/sessions_button.rs
 @@ -251,7 +251,7 @@ impl Render for SessionsButton {
@@ -657,7 +657,7 @@ index 9c1811d..b568b81 100644
              items.push(
                  MenuItem::new("phone-push", t!("devices-phone-push"))
 diff --git a/crates/views/src/screens/settings/phone.rs b/crates/views/src/screens/settings/phone.rs
-index 39ca53c..ba93f82 100644
+index 39ca53c1..ba93f827 100644
 --- a/crates/views/src/screens/settings/phone.rs
 +++ b/crates/views/src/screens/settings/phone.rs
 @@ -9,18 +9,40 @@ use super::{Group, SettingsView, Slot};
@@ -705,5 +705,5 @@ index 39ca53c..ba93f82 100644
                  .flex()
                  .items_center()
 -- 
-2.43.0
+2.47.1.windows.2
 

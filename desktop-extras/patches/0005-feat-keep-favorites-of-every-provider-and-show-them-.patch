@@ -1,8 +1,8 @@
-From 2a97d89bcf314cad51ac2ff190ab5eaeb058d8fe Mon Sep 17 00:00:00 2001
+From 7c26b194d5946591ddf54d23ce5a5d14b616af8a Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:55:07 +0800
-Subject: [PATCH 6/7] feat: keep favorites of every provider and show them on a
- Favorites page
+Subject: [PATCH 05/11] feat: keep favorites of every provider and show them on
+ a Favorites page
 
 The desktop is signed in to one streaming provider at a time, so a new
 Favorites store (favorites.json in the data folder) writes down the liked
@@ -40,7 +40,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  crates/state/src/favorites.rs             | 936 ++++++++++++++++++++++
  crates/state/src/lib.rs                   |  15 +
  crates/state/src/library.rs               |  44 +-
- crates/state/src/panels.rs                |  52 +-
+ crates/state/src/panels.rs                |  47 +-
  crates/state/src/phone.rs                 |  55 +-
  crates/state/src/settings.rs              |  22 +
  crates/views/src/chrome/panels/tools.rs   |  17 +
@@ -50,15 +50,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  crates/views/src/screens/mod.rs           |   1 +
  crates/views/src/shared/tracks/columns.rs |   9 +
  crates/views/src/shared/tracks/mod.rs     |  22 +-
- 26 files changed, 1683 insertions(+), 46 deletions(-)
+ 26 files changed, 1678 insertions(+), 46 deletions(-)
  create mode 100644 crates/state/src/favorites.rs
  create mode 100644 crates/views/src/screens/favorites.rs
 
 diff --git a/assets/i18n/en-US/common.ftl b/assets/i18n/en-US/common.ftl
-index ea2c8998..bef18ad8 100644
+index c2267f91..e9b98592 100644
 --- a/assets/i18n/en-US/common.ftl
 +++ b/assets/i18n/en-US/common.ftl
-@@ -56,6 +56,7 @@ runtime-hours = { $hours }h { $minutes }m
+@@ -57,6 +57,7 @@ runtime-hours = { $hours }h { $minutes }m
  
  # navigation
  nav-history = Recents
@@ -66,17 +66,17 @@ index ea2c8998..bef18ad8 100644
  nav-releases = New Releases
  nav-home = Home
  nav-new = Editors' Picks
-@@ -173,6 +174,8 @@ column-tracks = Tracks
+@@ -176,6 +177,8 @@ column-tracks = Tracks
  filter-history = Filter listening history
  history-empty = Tracks you play will appear here.
  history-not-loaded = Listening history could not be loaded.
-+filter-favorites = Filter favorites
++filter-favorites-page = Filter favorites
 +favorites-empty = Songs you like on any service will appear here.
  filter-stations = Filter radio stations
  stations-empty = Add a station by its stream address, or import a playlist of stations.
  stations-not-loaded = Radio stations could not be loaded.
 diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
-index 655c9c07..21ab44c4 100644
+index 70f8f77d..8e85b3be 100644
 --- a/assets/i18n/en-US/settings.ftl
 +++ b/assets/i18n/en-US/settings.ftl
 @@ -61,6 +61,7 @@ keybind-navigate-forward = Go forward
@@ -88,11 +88,11 @@ index 655c9c07..21ab44c4 100644
  keybind-open-albums = Go to Albums
  keybind-open-artists = Go to Artists
 diff --git a/assets/i18n/en-US/toasts.ftl b/assets/i18n/en-US/toasts.ftl
-index bcccf649..cff467b5 100644
+index 5588e838..31783c4d 100644
 --- a/assets/i18n/en-US/toasts.ftl
 +++ b/assets/i18n/en-US/toasts.ftl
-@@ -214,6 +214,7 @@ toast-link-copied = Link copied
- toast-share-failed = The server could not make a share link
+@@ -220,6 +220,7 @@ toast-share-failed = The server could not make a share link
+ toast-universal-link-failed = sono.rs could not find it
  toast-lyrics-copied = Lyrics copied
  toast-link-sign-in = Sign in to { $name } to open this link
 +toast-favorite-sign-in = { $name } is not signed in on this computer, so this song cannot play here
@@ -100,7 +100,7 @@ index bcccf649..cff467b5 100644
  toast-link-unreadable = That link does not lead anywhere Sonora can open
  toast-theme-link-unreadable = That theme link is damaged or holds something other than a theme
 diff --git a/assets/i18n/zh-TW/common.ftl b/assets/i18n/zh-TW/common.ftl
-index e102eb1d..a38a7ca9 100644
+index e102eb1d..86eddd5a 100644
 --- a/assets/i18n/zh-TW/common.ftl
 +++ b/assets/i18n/zh-TW/common.ftl
 @@ -56,6 +56,7 @@ runtime-hours = { $hours } 小時 { $minutes } 分
@@ -115,13 +115,13 @@ index e102eb1d..a38a7ca9 100644
  filter-history = 篩選聆聽紀錄
  history-empty = 你播放的歌曲會顯示在這裡。
  history-not-loaded = 聆聽紀錄載入失敗。
-+filter-favorites = 篩選收藏
++filter-favorites-page = 篩選收藏
 +favorites-empty = 你在任何服務上收藏的歌曲會顯示在這裡。
  history-clear = 清空歷史紀錄
  history-clear-title = 清空聆聽紀錄
  history-clear-confirm = 此裝置上的所有播放紀錄將被移除。此操作無法復原。
 diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
-index babcf9e6..6bea9298 100644
+index fdc4111d..13180148 100644
 --- a/assets/i18n/zh-TW/settings.ftl
 +++ b/assets/i18n/zh-TW/settings.ftl
 @@ -61,6 +61,7 @@ keybind-navigate-forward = 前進
@@ -133,7 +133,7 @@ index babcf9e6..6bea9298 100644
  keybind-open-albums = 前往專輯
  keybind-open-artists = 前往藝人
 diff --git a/assets/i18n/zh-TW/toasts.ftl b/assets/i18n/zh-TW/toasts.ftl
-index e1b18bfa..3e079cfe 100644
+index fcd5b62d..6bb2f63b 100644
 --- a/assets/i18n/zh-TW/toasts.ftl
 +++ b/assets/i18n/zh-TW/toasts.ftl
 @@ -191,6 +191,7 @@ toast-tray-unavailable = 沒有可放置圖示的系統匣
@@ -169,10 +169,10 @@ index 92a5f0ea..09094555 100644
  
  impl Request {
 diff --git a/crates/cli/src/wire.rs b/crates/cli/src/wire.rs
-index a47af216..e07c9ab1 100644
+index ca838af4..1d1474f5 100644
 --- a/crates/cli/src/wire.rs
 +++ b/crates/cli/src/wire.rs
-@@ -338,7 +338,7 @@ pub enum State {
+@@ -363,7 +363,7 @@ pub enum State {
  
  /// A track as the CLI shows it, kept apart from `music::Track` so its internals never leak
  /// into the contract.
@@ -181,7 +181,7 @@ index a47af216..e07c9ab1 100644
  pub struct Track {
      pub id: Option<String>,
      pub title: String,
-@@ -664,4 +664,50 @@ mod tests {
+@@ -689,4 +689,50 @@ mod tests {
          assert!(printed.contains("\"kind\":\"queued\""), "{printed}");
          assert!(printed.contains("\"kind\":\"suggested\""), "{printed}");
      }
@@ -233,11 +233,11 @@ index a47af216..e07c9ab1 100644
 +    }
  }
 diff --git a/crates/input/src/lib.rs b/crates/input/src/lib.rs
-index 9b791282..03a09a28 100644
+index 73b0baaf..713d2fea 100644
 --- a/crates/input/src/lib.rs
 +++ b/crates/input/src/lib.rs
-@@ -41,6 +41,7 @@ actions!(
-         OpenSettings,
+@@ -43,6 +43,7 @@ actions!(
+         ShowMainWindow,
          OpenHome,
          OpenHistory,
 +        OpenFavorites,
@@ -245,7 +245,7 @@ index 9b791282..03a09a28 100644
          OpenAlbums,
          OpenArtists,
 diff --git a/crates/input/src/shortcuts.rs b/crates/input/src/shortcuts.rs
-index 5aabe8d5..b9ce4d1e 100644
+index 5932de07..29609bd0 100644
 --- a/crates/input/src/shortcuts.rs
 +++ b/crates/input/src/shortcuts.rs
 @@ -9,9 +9,9 @@ use ui::{FORM_CONTEXT, INPUT_CONTEXT, MENU_CONTEXT, TABLE_CONTEXT};
@@ -258,10 +258,10 @@ index 5aabe8d5..b9ce4d1e 100644
 +    OpenArtists, OpenFavorites, OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio,
 +    OpenSearch, OpenSettings, OpenSongs, POWERBAR_CONTEXT, Refresh, ResetFontSize, SEARCH_CONTEXT,
 +    SeekBack, SeekForward, SongNext, SongPrevious, ToggleFullscreen, ToggleLyrics, TogglePlayback,
-     TogglePowerbar, ToggleQueue, ToggleShuffle, ToggleWindowFullscreen, VolumeDown, VolumeUp,
-     WORKSPACE_CONTEXT,
+     TogglePowerbar, ToggleQueue, ToggleShuffle, ToggleSidebar, ToggleWindowFullscreen, VolumeDown,
+     VolumeUp, WORKSPACE_CONTEXT,
  };
-@@ -256,6 +256,15 @@ const SHORTCUTS: &[Shortcut] = &[
+@@ -263,6 +263,15 @@ const SHORTCUTS: &[Shortcut] = &[
          defaults: &["ctrl-h"],
          mac: &[],
      },
@@ -278,7 +278,7 @@ index 5aabe8d5..b9ce4d1e 100644
          id: "open-songs",
          key: "keybind-open-songs",
 diff --git a/crates/router/src/lib.rs b/crates/router/src/lib.rs
-index 47bb6909..796603c1 100644
+index 2e30f5b5..6772d259 100644
 --- a/crates/router/src/lib.rs
 +++ b/crates/router/src/lib.rs
 @@ -43,18 +43,21 @@ pub enum NavEntry {
@@ -445,7 +445,7 @@ index bf22b7ae..686cd21d 100644
          }
      }
 diff --git a/crates/state/src/control.rs b/crates/state/src/control.rs
-index 22536f60..e4999293 100644
+index ee3dfe11..05e180eb 100644
 --- a/crates/state/src/control.rs
 +++ b/crates/state/src/control.rs
 @@ -84,6 +84,8 @@ enum Place {
@@ -533,7 +533,7 @@ index 22536f60..e4999293 100644
      /// Lists the providers or tells the current one at once. A switch answers once the session
      /// has signed in, or failed to, so a script can go on to use the provider it asked for.
      fn provider(
-@@ -889,9 +944,10 @@ impl Control {
+@@ -892,9 +947,10 @@ impl Control {
          if tracks.is_empty() {
              return;
          }
@@ -546,7 +546,7 @@ index 22536f60..e4999293 100644
              return;
          }
          // with nothing playing the tracks start by themselves, so only a queue that already
-@@ -906,7 +962,7 @@ impl Control {
+@@ -909,7 +965,7 @@ impl Control {
                  }
              }
              Place::Queue(placement) => playback.enqueue_tracks(tracks, origin, placement, cx),
@@ -1498,10 +1498,10 @@ index 00000000..a318c4a1
 +    }
 +}
 diff --git a/crates/state/src/lib.rs b/crates/state/src/lib.rs
-index ce9eadac..1dfb4fc8 100644
+index 8d888fc1..f9bf9acc 100644
 --- a/crates/state/src/lib.rs
 +++ b/crates/state/src/lib.rs
-@@ -14,6 +14,7 @@ mod discord;
+@@ -13,6 +13,7 @@ mod discord;
  mod downloads;
  mod drm;
  mod equalizer;
@@ -1509,10 +1509,10 @@ index ce9eadac..1dfb4fc8 100644
  mod folder;
  mod genre;
  mod history;
-@@ -78,6 +79,7 @@ pub use downloads::{
- };
+@@ -73,6 +74,7 @@ pub use discord::song_page as discord_song_page;
+ pub use downloads::{Active, Downloads, DownloadsChanged, Pending, Remaining, downloaded};
  pub use drm::{CdmState, Drm};
- pub use equalizer::{DeviceRule, Equalizer, RuleDevice, Sound};
+ pub use equalizer::Equalizer;
 +pub use favorites::{Entry as Favorite, Favorites, Song as FavoriteSong};
  pub use folder::FolderShuffle;
  pub use genre::{BrowsePage, GenreDetails, Genres};
@@ -1526,7 +1526,7 @@ index ce9eadac..1dfb4fc8 100644
      pub lyrics: Entity<Lyrics>,
      pub network: Entity<Network>,
      pub outputs: Entity<Outputs>,
-@@ -372,6 +376,7 @@ pub fn init(
+@@ -374,6 +378,7 @@ pub fn init(
          settings.watch_files(cx);
          settings.report_broken(cx);
          settings.save_state_on_quit(cx);
@@ -1534,7 +1534,7 @@ index ce9eadac..1dfb4fc8 100644
          settings
      });
      let session =
-@@ -543,6 +548,15 @@ pub fn init(
+@@ -546,6 +551,15 @@ pub fn init(
      let links = cx.new(|cx| Links::new(session.clone(), devices.clone(), settings.clone(), cx));
      let ahead = cx.new(|cx| Ahead::new(session.clone(), library.clone(), cx));
      let control = cx.new(|cx| Control::new(session.clone(), playback.clone(), library.clone(), cx));
@@ -1550,7 +1550,7 @@ index ce9eadac..1dfb4fc8 100644
      discord::attach(
          playback.clone(),
          settings.clone(),
-@@ -571,6 +585,7 @@ pub fn init(
+@@ -574,6 +588,7 @@ pub fn init(
          links,
          listening,
          history,
@@ -1559,10 +1559,10 @@ index ce9eadac..1dfb4fc8 100644
          network,
          outputs,
 diff --git a/crates/state/src/library.rs b/crates/state/src/library.rs
-index 278c8083..0896352f 100644
+index c97f55ac..c5345d5c 100644
 --- a/crates/state/src/library.rs
 +++ b/crates/state/src/library.rs
-@@ -142,6 +142,11 @@ struct Held {
+@@ -77,6 +77,11 @@ struct Held {
      edits: Vec<(TrackId, Option<Track>)>,
      /// Whether the favorite songs of a `Shape::Catalog` shelf are still being read.
      starring: bool,
@@ -1574,7 +1574,7 @@ index 278c8083..0896352f 100644
      tasks: Vec<Task<()>>,
      /// When the last load started, so a refresh can tell a load worth waiting for from one
      /// that has stalled.
-@@ -179,6 +184,8 @@ impl Held {
+@@ -114,6 +119,8 @@ impl Held {
              starred: Starred::default(),
              edits: Vec::new(),
              starring: false,
@@ -1583,7 +1583,7 @@ index 278c8083..0896352f 100644
              tasks: Vec::new(),
              started: None,
              again: None,
-@@ -1977,6 +1984,7 @@ impl Library {
+@@ -1458,6 +1465,7 @@ impl Library {
                      albums.len(),
                      artists.len()
                  );
@@ -1591,7 +1591,7 @@ index 278c8083..0896352f 100644
                  held.shape = shape;
                  held.expected = totals;
                  held.stale = parts.into_iter().collect();
-@@ -2647,8 +2655,6 @@ impl Library {
+@@ -2134,8 +2142,6 @@ impl Library {
          result
      }
  
@@ -1600,7 +1600,7 @@ index 278c8083..0896352f 100644
      /// The liked songs of the streaming provider, in the order the library holds them. Empty
      /// while they are not read in.
      pub fn liked_tracks(&self) -> Arc<Vec<Track>> {
-@@ -2658,6 +2664,37 @@ impl Library {
+@@ -2145,6 +2151,37 @@ impl Library {
              .unwrap_or_default()
      }
  
@@ -1638,7 +1638,7 @@ index 278c8083..0896352f 100644
      pub fn save_tracks(&mut self, tracks: Vec<Track>, saved: bool, cx: &mut Context<Self>) {
          // read everything first, so the row index is built once
          let mut seen: HashSet<TrackId> = HashSet::new();
-@@ -5023,7 +5060,9 @@ impl Library {
+@@ -4790,7 +4827,9 @@ impl Library {
          // a change whose request is still out may be missed by the read about to start; one
          // the provider has answered is in what it reads
          let asked: HashSet<TrackId> = self.pending.keys().cloned().collect();
@@ -1648,7 +1648,7 @@ index 278c8083..0896352f 100644
          held.shape = shape;
          held.arrival = arrival;
          held.started = Some(Instant::now());
-@@ -5284,6 +5323,7 @@ impl Library {
+@@ -5051,6 +5090,7 @@ impl Library {
          }
          if star(held, landed) {
              if part == LibraryPart::Tracks && held.shape.is_catalog() {
@@ -1657,10 +1657,10 @@ index 278c8083..0896352f 100644
              }
              self.keep(shelf, Kind::Starred, part, cx);
 diff --git a/crates/state/src/panels.rs b/crates/state/src/panels.rs
-index 239d66e2..85965153 100644
+index 448163a4..fa405382 100644
 --- a/crates/state/src/panels.rs
 +++ b/crates/state/src/panels.rs
-@@ -38,6 +38,8 @@ pub enum Item {
+@@ -42,6 +42,8 @@ pub enum Item {
      Picks,
      Releases,
      History,
@@ -1669,12 +1669,12 @@ index 239d66e2..85965153 100644
      Settings,
      Songs,
      Albums,
-@@ -119,12 +121,13 @@ impl Slot {
+@@ -148,12 +150,13 @@ impl Slot {
  }
  
  impl Item {
--    pub const ALL: [Self; 23] = [
-+    pub const ALL: [Self; 24] = [
+-    pub const ALL: [Self; 24] = [
++    pub const ALL: [Self; 25] = [
          Self::Home,
          Self::Search,
          Self::Picks,
@@ -1684,7 +1684,7 @@ index 239d66e2..85965153 100644
          Self::Settings,
          Self::Songs,
          Self::Albums,
-@@ -154,6 +157,7 @@ impl Item {
+@@ -186,6 +189,7 @@ impl Item {
              Self::Picks => "new",
              Self::Releases => "releases",
              Self::History => "history",
@@ -1692,16 +1692,16 @@ index 239d66e2..85965153 100644
              Self::Settings => "settings",
              Self::Songs => "songs",
              Self::Albums => "albums",
-@@ -206,7 +210,7 @@ impl Default for Panels {
-             slots: [
+@@ -238,7 +242,7 @@ impl Default for Panels {
                  vec![Back, Forward, Refresh],
+                 Vec::new(),
                  Vec::new(),
 -                vec![Home, Search, History],
 +                vec![Home, Search, History, Favorites],
                  vec![Songs, Albums, Artists, Playlists, Radio],
                  vec![Sessions, Comments, Lyrics, Queue],
-             ],
-@@ -234,6 +238,15 @@ impl Panels {
+                 vec![Fullscreen],
+@@ -267,6 +271,15 @@ impl Panels {
          panels
      }
  
@@ -1715,16 +1715,12 @@ index 239d66e2..85965153 100644
 +    }
 +
      /// Reads a stored arrangement leniently. An unknown id, an item in a slot that cannot hold it
-     /// and a second copy of an item that cannot repeat are all dropped.
-     pub(crate) fn read(stored: &StoredPanels) -> Self {
-@@ -378,3 +391,38 @@ fn usual(item: Item) -> Slot {
-         },
+     /// and a second copy of an item that cannot repeat are all dropped. An arrangement stored
+     /// before the player bar had an end slot kept a fullscreen button there that no slot named,
+@@ -461,4 +474,34 @@ mod tests {
+         assert!(panels.slot(Slot::PlayerEnd).is_empty());
+         assert!(!panels.holds(Item::Fullscreen));
      }
- }
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
 +
 +    #[test]
 +    fn a_sidebar_arranged_before_favorites_takes_it_after_history() {
@@ -1755,7 +1751,7 @@ index 239d66e2..85965153 100644
 +        panels.place(Item::Favorites, None, Slot::TitleEnd, 0);
 +        assert!(!Panels::before_favorites(&panels.stored()));
 +    }
-+}
+ }
 diff --git a/crates/state/src/phone.rs b/crates/state/src/phone.rs
 index 5597b367..ec806f35 100644
 --- a/crates/state/src/phone.rs
@@ -1846,10 +1842,10 @@ index 5597b367..ec806f35 100644
 +    *now
  }
 diff --git a/crates/state/src/settings.rs b/crates/state/src/settings.rs
-index f94dcad0..6521c780 100644
+index 808e7043..d0e769e0 100644
 --- a/crates/state/src/settings.rs
 +++ b/crates/state/src/settings.rs
-@@ -1212,6 +1212,9 @@ struct StateValues {
+@@ -1219,6 +1219,9 @@ struct StateValues {
      /// Whether the tag editor puts back the dates of the files it rewrites, as the listener
      /// last left its checkbox.
      keep_tag_dates: bool,
@@ -1859,7 +1855,7 @@ index f94dcad0..6521c780 100644
  }
  
  impl Default for StateValues {
-@@ -1247,6 +1250,7 @@ impl Default for StateValues {
+@@ -1256,6 +1259,7 @@ impl Default for StateValues {
              equalizer_advanced: false,
              equalizer_scratch: None,
              keep_tag_dates: false,
@@ -1867,7 +1863,7 @@ index f94dcad0..6521c780 100644
          }
      }
  }
-@@ -2391,6 +2395,24 @@ impl AppSettings {
+@@ -2469,6 +2473,24 @@ impl AppSettings {
          self.schedule_save(cx);
      }
  
@@ -1893,10 +1889,10 @@ index f94dcad0..6521c780 100644
      pub fn reset_panels(&mut self, cx: &mut Context<Self>) {
          self.values.panels = None;
 diff --git a/crates/views/src/chrome/panels/tools.rs b/crates/views/src/chrome/panels/tools.rs
-index 11017f0b..bdbae23f 100644
+index 256449f2..d1e24cd4 100644
 --- a/crates/views/src/chrome/panels/tools.rs
 +++ b/crates/views/src/chrome/panels/tools.rs
-@@ -72,6 +72,7 @@ pub(crate) fn tool(item: Item) -> &'static dyn Tool {
+@@ -95,6 +95,7 @@ pub(crate) fn tool(item: Item) -> &'static dyn Tool {
          Item::Picks => &Picks,
          Item::Releases => &Releases,
          Item::History => &History,
@@ -1904,7 +1900,7 @@ index 11017f0b..bdbae23f 100644
          Item::Settings => &Settings,
          Item::Songs => &Library(LibraryTab::Songs),
          Item::Albums => &Library(LibraryTab::Albums),
-@@ -188,6 +189,22 @@ impl Tool for History {
+@@ -222,6 +223,22 @@ impl Tool for History {
      }
  }
  
@@ -1928,10 +1924,10 @@ index 11017f0b..bdbae23f 100644
  struct Settings;
  
 diff --git a/crates/views/src/lib.rs b/crates/views/src/lib.rs
-index 115a5932..342c94a3 100644
+index b087d10d..ebbb33c3 100644
 --- a/crates/views/src/lib.rs
 +++ b/crates/views/src/lib.rs
-@@ -11,6 +11,7 @@ pub use root::Root;
+@@ -13,6 +13,7 @@ pub use root::Root;
  use screens::artist::ArtistView;
  use screens::detail::DetailView;
  use screens::equalizer::EqualizerView;
@@ -1940,7 +1936,7 @@ index 115a5932..342c94a3 100644
  use screens::genre::GenreView;
  use screens::history::HistoryView;
 diff --git a/crates/views/src/root.rs b/crates/views/src/root.rs
-index 2b6d47b9..54ce401a 100644
+index 1799778a..b47b7cc6 100644
 --- a/crates/views/src/root.rs
 +++ b/crates/views/src/root.rs
 @@ -3,9 +3,9 @@ use gpui::{App, Font, FontFallbacks, SharedString, StyleRefinement, font, prelud
@@ -1949,14 +1945,14 @@ index 2b6d47b9..54ce401a 100644
      CloseWindow, MinimizeWindow, NavigateBack, NavigateForward, OpenAlbums, OpenArtists,
 -    OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio, OpenSearch, OpenSettings,
 -    OpenSongs, Refresh, ShowMembers, Throttle as _, ToggleComments, ToggleFullscreen, ToggleLyrics,
--    TogglePowerbar, ToggleQueue, ToggleWindowFullscreen, ZoomWindow,
+-    TogglePowerbar, ToggleQueue, ToggleSidebar, ToggleWindowFullscreen, ZoomWindow,
 +    OpenFavorites, OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio, OpenSearch,
 +    OpenSettings, OpenSongs, Refresh, ShowMembers, Throttle as _, ToggleComments, ToggleFullscreen,
-+    ToggleLyrics, TogglePowerbar, ToggleQueue, ToggleWindowFullscreen, ZoomWindow,
++    ToggleLyrics, TogglePowerbar, ToggleQueue, ToggleSidebar, ToggleWindowFullscreen, ZoomWindow,
  };
  use music::TrackId;
  use music::features::Playcounts;
-@@ -46,8 +46,9 @@ use crate::shared::widevine::WidevinePrompt;
+@@ -47,8 +47,9 @@ use crate::shared::widevine::WidevinePrompt;
  use crate::shells::Shell;
  use crate::shells::workspace::Workspace;
  use crate::{
@@ -1968,7 +1964,7 @@ index 2b6d47b9..54ce401a 100644
  };
  
  /// How much smaller than its size the fullscreen player starts as it opens, zooming up to fill
-@@ -62,6 +63,7 @@ const TOAST_LAYER: usize = 1;
+@@ -66,6 +67,7 @@ const TOAST_LAYER: usize = 1;
  struct Screens {
      home: Entity<HomeView>,
      history: Entity<HistoryView>,
@@ -1976,7 +1972,7 @@ index 2b6d47b9..54ce401a 100644
      releases: Entity<ReleasesView>,
      customize: Entity<CustomizeView>,
      library: Entity<LibraryView>,
-@@ -293,6 +295,8 @@ impl Root {
+@@ -317,6 +319,8 @@ impl Root {
          let home = cx.new(|cx| HomeView::new(home_state, playback.clone(), cx));
          let history = Sonora::global(cx).history.clone();
          let history = cx.new(|cx| HistoryView::new(history, playback.clone(), window, cx));
@@ -1985,7 +1981,7 @@ index 2b6d47b9..54ce401a 100644
          let releases = Sonora::global(cx).releases.clone();
          let releases = cx.new(|cx| ReleasesView::new(releases, playback.clone(), cx));
          let radio = cx.new(|cx| RadioView::new(playback.clone(), window, cx));
-@@ -456,6 +460,7 @@ impl Root {
+@@ -476,6 +480,7 @@ impl Root {
              screens: Screens {
                  home,
                  history,
@@ -1993,7 +1989,7 @@ index 2b6d47b9..54ce401a 100644
                  releases,
                  customize,
                  library: library_view,
-@@ -812,6 +817,7 @@ impl Root {
+@@ -842,6 +847,7 @@ impl Root {
                  let history = Sonora::global(cx).history.clone();
                  Box::new(move |cx| matches!(history.read(cx).state(), HistoryState::Loading))
              }
@@ -2001,7 +1997,7 @@ index 2b6d47b9..54ce401a 100644
              Destination::Releases => {
                  let releases = Sonora::global(cx).releases.clone();
                  Box::new(move |cx| releases.read(cx).is_loading())
-@@ -872,6 +878,11 @@ impl Root {
+@@ -902,6 +908,11 @@ impl Root {
                  let history = Sonora::global(cx).history.clone();
                  history.update(cx, |history, cx| history.reload(cx));
              }
@@ -2013,7 +2009,7 @@ index 2b6d47b9..54ce401a 100644
              Destination::Releases => {
                  let releases = Sonora::global(cx).releases.clone();
                  releases.update(cx, |releases, cx| releases.reload(cx));
-@@ -1167,6 +1178,11 @@ impl Root {
+@@ -1197,6 +1208,11 @@ impl Root {
                  toolbar = Some(history.read(cx).toolbar());
                  history.into()
              }
@@ -2025,7 +2021,7 @@ index 2b6d47b9..54ce401a 100644
              Destination::Releases => {
                  let releases = self.screens.releases.clone();
                  releases.update(cx, |releases, cx| releases.refresh(cx));
-@@ -1773,6 +1789,7 @@ impl Render for Root {
+@@ -1831,6 +1847,7 @@ impl Render for Root {
              .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.open_settings(cx)))
              .on_action(|_: &OpenHome, _, cx| navigate(Destination::Home, cx))
              .on_action(|_: &OpenHistory, _, cx| navigate(Destination::History, cx))
@@ -2035,7 +2031,7 @@ index 2b6d47b9..54ce401a 100644
                  navigate(Destination::Library(LibraryTab::Albums), cx)
 diff --git a/crates/views/src/screens/favorites.rs b/crates/views/src/screens/favorites.rs
 new file mode 100644
-index 00000000..9a89aa1b
+index 00000000..1d5322e5
 --- /dev/null
 +++ b/crates/views/src/screens/favorites.rs
 @@ -0,0 +1,325 @@
@@ -2351,7 +2347,7 @@ index 00000000..9a89aa1b
 +    }
 +
 +    fn hint() -> SharedString {
-+        "filter-favorites".into()
++        "filter-favorites-page".into()
 +    }
 +}
 +
@@ -2404,7 +2400,7 @@ index 09d7e27f..7055d793 100644
      INDEX,
      COVER,
 diff --git a/crates/views/src/shared/tracks/mod.rs b/crates/views/src/shared/tracks/mod.rs
-index 88a01498..1ee298f5 100644
+index 2d0e26da..9e969ed9 100644
 --- a/crates/views/src/shared/tracks/mod.rs
 +++ b/crates/views/src/shared/tracks/mod.rs
 @@ -36,8 +36,8 @@ use crate::shared::blend::{Joined, Reach};
@@ -2417,8 +2413,8 @@ index 88a01498..1ee298f5 100644
 +    TrackField, album_columns, artist_columns, playlist_columns,
  };
  pub(crate) use sieve::TrackSieve;
- pub(crate) use sort::initial;
-@@ -288,6 +288,8 @@ fn forget(
+ 
+@@ -289,6 +289,8 @@ fn forget(
  }
  
  type Whence = Rc<dyn Fn(&App) -> Option<Origin>>;
@@ -2427,7 +2423,7 @@ index 88a01498..1ee298f5 100644
  
  pub(crate) struct TrackSource {
      columns: &'static [ColumnSpec<TrackField>],
-@@ -308,6 +310,8 @@ pub(crate) struct TrackSource {
+@@ -309,6 +311,8 @@ pub(crate) struct TrackSource {
      /// Whether the rows are the listener's radio stations, which they put in order by dragging.
      stations: bool,
      menu: ItemMenu,
@@ -2436,7 +2432,7 @@ index 88a01498..1ee298f5 100644
      table: Option<WeakEntity<TableState<TrackSource>>>,
      sieve: TrackSieve,
      spread: RefCell<Option<Spread>>,
-@@ -440,6 +444,7 @@ impl TrackSource {
+@@ -402,6 +406,7 @@ impl TrackSource {
              history: None,
              stations: false,
              menu: ItemMenu::new(playlist_scrollbar, cx),
@@ -2444,7 +2440,7 @@ index 88a01498..1ee298f5 100644
              table: None,
              sieve: TrackSieve::default(),
              spread: RefCell::new(None),
-@@ -651,6 +656,16 @@ impl TrackSource {
+@@ -621,6 +626,16 @@ impl TrackSource {
          self
      }
  
@@ -2461,7 +2457,7 @@ index 88a01498..1ee298f5 100644
      fn artist_cell(&self, cell: &Cell<TrackField>, track: &Track, color: Hsla) -> AnyElement {
          ArtistsCell::new(cell, &track.artist_refs, track.artists.clone(), color).into_any_element()
      }
-@@ -1239,6 +1254,9 @@ impl TableSource for TrackSource {
+@@ -1208,6 +1223,9 @@ impl TableSource for TrackSource {
      }
  
      fn context_menu(&self, rows: &[usize], visible: &[TrackField], cx: &App) -> Option<Menu> {

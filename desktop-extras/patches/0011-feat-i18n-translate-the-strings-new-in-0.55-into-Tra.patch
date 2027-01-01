@@ -1,0 +1,287 @@
+From bac17f1bfb0185d3ae9186ba5362d18a2cfb86cb Mon Sep 17 00:00:00 2001
+From: 77KiD <144771241+77KiD@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 14:35:08 +0800
+Subject: [PATCH 11/11] feat(i18n): translate the strings new in 0.55 into
+ Traditional Chinese
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Covers the 31 messages zh-TW still drew in English: the background image and
+interface scale settings, the song page's own section, the mini player, the
+universal and local path copy entries, the provider station, and the new
+panel slots. Radio stations you add are now called 網路電台, as the settings
+already name them, so search results tell them apart from a service's own
+stations (電台).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ assets/i18n/zh-TW/common.ftl    |  6 +++++-
+ assets/i18n/zh-TW/equalizer.ftl |  2 ++
+ assets/i18n/zh-TW/menus.ftl     |  4 ++++
+ assets/i18n/zh-TW/pages.ftl     | 19 +++++++++++++++++++
+ assets/i18n/zh-TW/player.ftl    |  7 +++++++
+ assets/i18n/zh-TW/settings.ftl  | 20 ++++++++++++++++++++
+ assets/i18n/zh-TW/toasts.ftl    |  5 +++++
+ 7 files changed, 62 insertions(+), 1 deletion(-)
+
+diff --git a/assets/i18n/zh-TW/common.ftl b/assets/i18n/zh-TW/common.ftl
+index 86eddd5a..49322608 100644
+--- a/assets/i18n/zh-TW/common.ftl
++++ b/assets/i18n/zh-TW/common.ftl
+@@ -8,6 +8,7 @@ common-not-available = 無法使用
+ common-unavailable = { $name }（無法使用）
+ common-cancel = 取消
+ common-save = 儲存
++common-required = 必填
+ common-delete = 刪除
+ common-play = 播放
+ common-more = 更多
+@@ -90,10 +91,12 @@ toolbar-menu = 工具列
+ toolbar-sidebar = 側邊欄
+ toolbar-sidebar-right = 歌詞與佇列
+ panels-slot-title-start = 標題列（開頭）
++panels-slot-title-center = 標題列（中央）
+ panels-slot-title-end = 標題列（結尾）
+ panels-slot-sidebar = 側邊欄
+ panels-slot-library = 側邊欄音樂庫
+ panels-slot-player = 播放列
++panels-slot-player-end = 播放列（結尾）
+ library-liked-songs = 收藏
+ library-no-songs = 還沒有收藏的歌曲
+ library-no-albums = 還沒有儲存的專輯
+@@ -275,7 +278,8 @@ nav-radio = 電台
+ filter-stations = 篩選電台
+ stations-empty = 輸入串流網址以新增電台，或匯入電台清單。
+ stations-not-loaded = 無法載入電台。
+-kind-station = 電台
++kind-station = 網路電台
++kind-provider-station = 電台
+ count-releases = { $count ->
+    *[other] { $count } 張作品
+ }
+diff --git a/assets/i18n/zh-TW/equalizer.ftl b/assets/i18n/zh-TW/equalizer.ftl
+index b114f24e..1d599697 100644
+--- a/assets/i18n/zh-TW/equalizer.ftl
++++ b/assets/i18n/zh-TW/equalizer.ftl
+@@ -14,6 +14,8 @@ equalizer-tone-reset = 重設為 0 dB
+ equalizer-preamp = 前級放大
+ equalizer-preamp-auto = 自動
+ equalizer-preamp-manual = 手動
++equalizer-limiter = 限幅器
++equalizer-limiter-detail = 把超過滿刻度的峰值壓低，避免破音，因此提升音量時不必降低前級放大。等化器開啟時才有作用。
+ equalizer-decibels = dB
+ equalizer-hertz = Hz
+ equalizer-q = Q
+diff --git a/assets/i18n/zh-TW/menus.ftl b/assets/i18n/zh-TW/menus.ftl
+index 06716b4d..17f38f36 100644
+--- a/assets/i18n/zh-TW/menus.ftl
++++ b/assets/i18n/zh-TW/menus.ftl
+@@ -29,6 +29,9 @@ menu-move-to-folder = 移至資料夾
+ menu-folder-top = 不放入資料夾
+ menu-view-details = 檢視詳情
+ menu-copy-link = 複製連結
++menu-copy-link-universal = Sonora
++menu-copy-link-universal-hint = 透過 sono.rs 在任何服務上開啟
++menu-copy-local-path = 本機路徑
+ menu-select-all = 全選
+ menu-remove-from-queue = 從播放佇列中移除
+ menu-export-playlist = 匯出播放清單…
+@@ -39,6 +42,7 @@ menu-make-playlist-private = 設為私密
+ menu-play-artist = 播放藝人
+ menu-play-album = 播放專輯
+ menu-play-playlist = 播放播放清單
++menu-play-station = 播放電台
+ 
+ # playlist editor
+ menu-copy-link-none = 此項沒有可分享的連結
+diff --git a/assets/i18n/zh-TW/pages.ftl b/assets/i18n/zh-TW/pages.ftl
+index 4d20f8f6..a74f4ab9 100644
+--- a/assets/i18n/zh-TW/pages.ftl
++++ b/assets/i18n/zh-TW/pages.ftl
+@@ -55,6 +55,10 @@ login-quick-connect = 使用快速連線登入
+ login-username-hint = 使用者名稱
+ login-password-hint = 密碼
+ login-server-submit = 登入
++login-server-edit-title = 編輯伺服器
++login-password-keep = 留空即可保留目前的密碼。
++login-connection-name = 名稱
++login-connection-name-hint = 家用伺服器
+ login-account-title = 選擇一個帳號
+ login-account-detail = 此工作階段登入了多個 Google 帳號。請選擇 Sonora 應使用的帳號。
+ login-profile-title = 選擇個人資料
+@@ -152,7 +156,22 @@ search-saved =
+ # song page
+ song-eyebrow = 歌曲
+ song-view-album = 檢視專輯
++song-on-album = 收錄於《{ $album }》
++song-similar = 更多相似歌曲
++song-waveform = 波形
++song-yours = 你的紀錄
++song-yours-plays = { $count ->
++   *[other] 播放過 { $count } 次
++}
++song-yours-liked = 於 { $date } 收藏
++song-yours-playlists = { $count ->
++   *[other] 已在你的播放清單中
++}
++song-show-in-folder = 在資料夾中顯示
+ song-album-artist = 專輯藝人
++song-streams-count = { $count ->
++   *[other] { $shown } 次播放
++}
+ song-description = 說明
+ song-position = 位置
+ song-label = 唱片公司
+diff --git a/assets/i18n/zh-TW/player.ftl b/assets/i18n/zh-TW/player.ftl
+index ff1c8f2f..25958389 100644
+--- a/assets/i18n/zh-TW/player.ftl
++++ b/assets/i18n/zh-TW/player.ftl
+@@ -18,6 +18,8 @@ queue-return-playing = 返回正在播放
+ # player bar
+ player-nothing-playing = 未播放
+ player-shuffle = 隨機播放
++player-shuffle-on = 隨機播放已開啟
++player-shuffle-smart = 智慧隨機播放
+ player-repeat = 循環
+ player-repeat-all = 全部循環
+ player-repeat-one = 單曲循環
+@@ -170,6 +172,11 @@ likers-two = { $first } 和 { $second } 喜歡
+ likers-more = { $first }、{ $second } 和你追蹤的其他 { $others ->
+    *[other] { $others } 人
+ } 喜歡
++mini-player-title = Sonora 迷你播放器
++mini-player-new = 開啟迷你播放器
++mini-player-main = 顯示主視窗
++output-stream-track = Sonora · { $title } - { $artists }
++output-stream-title = Sonora · { $title }
+ # radio playback
+ player-previous-station = 上一個電台
+ player-next-station = 下一個電台
+diff --git a/assets/i18n/zh-TW/settings.ftl b/assets/i18n/zh-TW/settings.ftl
+index cd21e45a..4400de11 100644
+--- a/assets/i18n/zh-TW/settings.ftl
++++ b/assets/i18n/zh-TW/settings.ftl
+@@ -116,6 +116,11 @@ settings-theme = 主題
+ settings-theme-detail = 選擇應用的配色方案
+ settings-opacity = 不透明度
+ settings-opacity-detail = 調整應用背景的不透明度
++settings-background-image = 背景圖片
++settings-background-image-detail = 在整個應用後方顯示一張圖片或 GIF。不透明度決定它透出的程度
++settings-background-image-choose = 選擇圖片
++settings-background-image-change = 更換
++settings-background-image-remove = 移除背景圖片
+ settings-theme-explore = 探索社群主題
+ settings-theme-explore-detail = 發現其他人製作的主題，一鍵安裝
+ settings-theme-delete = 刪除主題
+@@ -172,6 +177,10 @@ settings-font = 字型大小
+ settings-font-detail = 基礎文字大小，其他所有內容隨之縮放
+ settings-font-smaller = 減小文字
+ settings-font-larger = 增大文字
++settings-scale = 介面縮放
++settings-scale-detail = 放大或縮小所有內容（包括圖示與間距），效果如同螢幕本身的縮放設定
++settings-scale-smaller = 縮小介面
++settings-scale-larger = 放大介面
+ settings-startup = 啟動時開啟
+ settings-startup-detail = Sonora 啟動時開啟的頁面
+ settings-provider = 服務供應商
+@@ -223,6 +232,8 @@ settings-discord = 在 Discord 上顯示
+ settings-discord-detail = 將你正在播放的歌曲顯示在 Discord 個人資料上
+ settings-discord-name = 狀態名稱
+ settings-discord-name-detail = 狀態在「正在收聽」後顯示的名稱，你的好友會看到
++settings-discord-display = 成員清單
++settings-discord-display-detail = 好友在成員清單中你的名字下方看到的內容：狀態名稱、藝人或標題
+ settings-discord-name-provider = 服務供應商
+ settings-discord-name-music = 音樂
+ settings-discord-name-title = 標題
+@@ -237,10 +248,12 @@ settings-discord-hide-on-connect = Spotify Connect 期間隱藏
+ settings-discord-hide-on-connect-detail = 當 Sonora 作為 Spotify 裝置播放或其他裝置正在播放時，交由 Spotify 自己顯示狀態
+ settings-discord-buttons = 按鈕
+ settings-discord-buttons-detail = 狀態下方供好友開啟的連結，一個指向歌曲所在的服務，一個指向 Sonora
++settings-discord-provider-button-warning = 只有具備公開頁面的歌曲才會顯示，本機檔案或你自己伺服器上的歌曲不會顯示
+ 
+ # what screen readers call the preview of the Discord status
+ settings-discord-preview = Discord 狀態預覽
+ settings-discord-preview-listening = 正在收聽 { $name }
++settings-discord-preview-member-list = Discord 成員清單預覽
+ settings-discord-preview-music = 音樂
+ settings-discord-preview-elapsed = 已播放 { $time }
+ settings-discord-preview-listen-on = 在 { $provider } 上收聽
+@@ -431,6 +444,8 @@ settings-lyrics-sample-fifth = 第五行
+ settings-romanized-lyrics = 羅馬化歌詞
+ settings-romanized-lyrics-detail = 為選定的書寫系統顯示本機生成的發音
+ settings-romanization-writing-systems = 書寫系統
++settings-romanized-first = 羅馬化歌詞置於原文上方
++settings-romanized-first-detail = 以羅馬化文字作為主要歌詞行，並在下方顯示原文
+ settings-lyrics-priority = 來源優先順序
+ settings-lyrics-priority-detail = Sonora 會從排序最高且有同步歌詞的來源顯示同步歌詞
+ settings-lyrics-word-synced-first = 優先顯示逐字歌詞
+@@ -450,6 +465,7 @@ settings-lyrics-provider-unison = Unison
+ settings-lyrics-provider-lrclib = LRCLIB
+ settings-lyrics-provider-kugou = 酷狗音樂
+ settings-lyrics-provider-netease = 網易雲音樂
++settings-lyrics-provider-genius = Genius
+ settings-romanization-cyrillic = 西里爾字母
+ settings-romanization-greek = 希臘語
+ settings-romanization-other = 其他書寫系統
+@@ -489,7 +505,9 @@ settings-provider-accounts = 帳號
+ settings-provider-status-account = { $status } · { $account }
+ settings-profile-account = { $provider } · { $account }
+ settings-sign-out = 登出
++settings-provider-edit = 編輯伺服器
+ settings-lastfm = Last.fm
++settings-lastfm-detail = 不需要自己的金鑰也能連線。如果你想使用自己的金鑰，請注意 Last.fm 只提供新金鑰給 Last.fm Pro 帳號。
+ settings-librefm = Libre.fm
+ settings-listenbrainz = ListenBrainz
+ settings-listenbrainz-detail = 從你的 ListenBrainz 設定頁面貼上使用者權杖。除非你自行執行 ListenBrainz 或 multi-scrobbler 等工具，否則請將伺服器地址留空。
+@@ -503,8 +521,10 @@ settings-scrobble-on = 已連線
+ settings-scrobble-waiting = 正在等待你的瀏覽器…
+ settings-scrobble-as = 正在以 { $name } 的身分記錄
+ settings-scrobble-failed = 無法連線
++settings-scrobble-key-refused = API 金鑰遭拒絕
+ settings-scrobble-connect = 連線
+ settings-scrobble-disconnect = 中斷連線
++settings-scrobble-own-key = 使用你自己的 API 金鑰
+ settings-scrobble-title = 連線 { $service }
+ settings-scrobble-request = 取得 API 金鑰
+ settings-scrobble-token-request = 取得權杖
+diff --git a/assets/i18n/zh-TW/toasts.ftl b/assets/i18n/zh-TW/toasts.ftl
+index 6bb2f63b..77833b90 100644
+--- a/assets/i18n/zh-TW/toasts.ftl
++++ b/assets/i18n/zh-TW/toasts.ftl
+@@ -32,6 +32,7 @@ toast-playlist-imported-partly = 已匯入 { $name }，跳過了 { $count ->
+ toast-playlist-import-empty = { $name } 中沒有任何歌曲在你的音樂資料庫中
+ toast-playlist-exported = 播放清單已匯出
+ toast-file-dialog-failed = 無法開啟檔案對話方塊
++toast-background-image-failed = 無法將這張圖片設為背景
+ toast-queued-track = { $name } 已新增到播放佇列
+ toast-next-track = 接下來播放 { $name }
+ toast-last-track = 最後播放 { $name }
+@@ -80,6 +81,8 @@ toast-nothing-available = 這些歌曲都無法串流播放
+ toast-playback-stopped = 連續多首歌曲無法播放，播放已停止
+ toast-track-timed-out = { $name } 逾時。請檢查網路連線
+ toast-playback-timed-out = 連續多首歌曲無法播放，播放已停止。最後一首逾時了，請檢查網路連線
++toast-track-unverified = SoundCloud 不允許 Sonora 在 Windows 或 macOS 上播放 { $name }
++toast-playback-unverified = 播放已停止。SoundCloud 不允許 Sonora 在 Windows 或 macOS 上播放這些歌曲
+ toast-widevine-failed = 播放失敗
+ toast-widevine-borrowed = 請嘗試更新 Widevine
+ toast-throttled = { $name } 暫時限制了播放。稍後將重試
+@@ -189,6 +192,7 @@ toast-settings-broken = 請修正 settings.toml 的第 { $name } 行以儲存更
+ toast-settings-unmoved = 請修正 { $name } 並重新啟動 Sonora，以保留你的設定
+ toast-tray-unavailable = 沒有可放置圖示的系統匣
+ toast-link-copied = 連結已複製
++toast-path-copied = 路徑已複製
+ toast-lyrics-copied = 歌詞已複製
+ toast-link-sign-in = 登入 { $name } 以開啟此連結
+ toast-favorite-sign-in = 這台電腦尚未登入 { $name }，無法在這裡播放這首歌
+@@ -252,6 +256,7 @@ toast-cover-server-saved = 已儲存封面伺服器
+ toast-cover-server-empty = 請先輸入封面伺服器網址
+ toast-autostart-failed = 無法變更登入時是否開啟 Sonora
+ toast-share-failed = 伺服器無法建立分享連結
++toast-universal-link-failed = sono.rs 找不到這個項目
+ toast-station-not-saved = 無法儲存電台
+ toast-station-not-removed = 無法移除電台
+ toast-stations-imported = { $count ->
+-- 
+2.47.1.windows.2
+
