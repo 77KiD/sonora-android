@@ -1,0 +1,98 @@
+// The official core: sonorahq/sonora-core's `mobile` crate, built for Android by its own workflow and published as
+// the package ghcr.io/sonorahq/sonora-core under the commit it was built from. The app links that build and
+// compiles none of it, as the official phone apps do.
+//
+// core.pin names the commit and the SHA-256 of its android.tar.gz. The package is fetched once into .core/<commit>,
+// refused unless it has that hash, and holds the library (jniLibs), its Kotlin bindings (bindings) and the licences
+// of its crates (crates.json). To move to another commit:
+//
+//   ./gradlew pinCore -Pcommit=<full commit of sonorahq/sonora-core that has a published build>
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
+def registry = 'https://ghcr.io'
+def image = 'sonorahq/sonora-core'
+def pinFile = rootProject.file('core.pin')
+
+def open = { String address, Map<String, String> headers ->
+    def connection = (HttpURLConnection) new URL(address).openConnection()
+    connection.instanceFollowRedirects = false
+    connection.connectTimeout = 30000
+    connection.readTimeout = 120000
+    headers.each { name, value -> connection.setRequestProperty(name, value) }
+    connection
+}
+def token = {
+    def answer = open("$registry/token?scope=repository:$image:pull", [:])
+    if (answer.responseCode != 200) throw new GradleException("The core's registry gave no token: HTTP ${answer.responseCode}")
+    new JsonSlurper().parse(answer.inputStream).token as String
+}
+// The digest and size of the Android archive published for `commit`.
+def published = { String commit, String bearer ->
+    def answer = open("$registry/v2/$image/manifests/$commit",
+        [Authorization: "Bearer $bearer", Accept: 'application/vnd.oci.image.manifest.v1+json'])
+    if (answer.responseCode != 200) throw new GradleException("sonora-core has no published build for $commit: HTTP ${answer.responseCode}")
+    def layer = new JsonSlurper().parse(answer.inputStream).layers.find {
+        it.annotations?.get('org.opencontainers.image.title') == 'android.tar.gz'
+    }
+    if (layer == null) throw new GradleException("The build published for $commit has no android.tar.gz")
+    layer
+}
+def sha256 = { File file ->
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { stream ->
+        def buffer = new byte[1 << 16]
+        for (int read = stream.read(buffer); read > 0; read = stream.read(buffer)) digest.update(buffer, 0, read)
+    }
+    digest.digest().encodeHex().toString()
+}
+
+def pin = new Properties()
+pinFile.withInputStream { pin.load(it) }
+def commit = pin.getProperty('commit')
+def wanted = pin.getProperty('sha256')
+if (!(commit ==~ /[0-9a-f]{40}/) || !(wanted ==~ /[0-9a-f]{64}/)) throw new GradleException('core.pin needs a full commit and a sha256')
+def home = rootProject.file(".core/$commit")
+
+// Fetched while the build is configured, since the bindings are sources the compiler has to find. It happens once
+// for a commit: afterwards the folder is there and nothing is asked of the network.
+if (!new File(home, 'ready').exists()) {
+    logger.lifecycle("Fetching the official core ${commit.take(8)} from ghcr.io/$image")
+    def bearer = token()
+    def layer = published(commit, bearer)
+    if (layer.digest != "sha256:$wanted") throw new GradleException("The build published for $commit is not the one core.pin names: ${layer.digest}")
+    def archive = new File(rootProject.file('.core'), "${commit}.tar.gz")
+    archive.parentFile.mkdirs()
+    // The registry answers with the address of the file itself, which takes no token.
+    def blob = open("$registry/v2/$image/blobs/${layer.digest}", [Authorization: "Bearer $bearer"])
+    if (blob.responseCode in [301, 302, 303, 307, 308]) blob = open(blob.getHeaderField('Location'), [:])
+    if (blob.responseCode != 200) throw new GradleException("The core could not be downloaded: HTTP ${blob.responseCode}")
+    archive.withOutputStream { it << blob.inputStream }
+    def found = sha256(archive)
+    if (found != wanted) {
+        archive.delete()
+        throw new GradleException("The downloaded core has SHA-256 $found, and core.pin names $wanted")
+    }
+    delete home
+    copy { from tarTree(resources.gzip(archive)); into home }
+    archive.delete()
+    new File(home, 'ready').text = wanted
+}
+
+ext.coreCommit = commit
+ext.coreHome = home
+
+// Writes core.pin for another commit, from what the registry publishes for it. The next build fetches it.
+tasks.register('pinCore') {
+    group = 'sonora'
+    description = 'Pins the official core to -Pcommit=<full commit of sonorahq/sonora-core>'
+    doLast {
+        def next = (project.findProperty('commit') ?: '') as String
+        if (!(next ==~ /[0-9a-f]{40}/)) throw new GradleException('Give the full commit: ./gradlew pinCore -Pcommit=<40 hex digits>')
+        def layer = published(next, token())
+        pinFile.text = "# The official core the app links: a commit of sonorahq/sonora-core and the SHA-256 of its android.tar.gz.\n" +
+            "# Written by ./gradlew pinCore -Pcommit=<commit>; gradle/core.gradle fetches and checks it.\n" +
+            "commit=$next\nsha256=${(layer.digest as String).minus('sha256:')}\n"
+        logger.lifecycle("core.pin now names ${next.take(8)} (${layer.size} bytes)")
+    }
+}

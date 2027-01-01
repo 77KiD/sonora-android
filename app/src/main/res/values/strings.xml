@@ -489,6 +489,11 @@
     <string name="license_value">GPL-3.0 or later</string>
     <string name="source_code">Source code</string>
     <string name="source_code_port">Android port source code</string>
+    <string name="official_core">Official core</string>
+    <string name="official_core_detail">sonora-core %1$s. Tap to start it and list its services.</string>
+    <string name="official_core_asking">Starting…</string>
+    <string name="official_core_ready">%1$d services: %2$s</string>
+    <string name="official_core_failed">Could not start: %1$s</string>
     <string name="team">Team</string>
     <string name="other_contributors">and 104 other contributors</string>
     <string name="ai_notice">See how we use AI in development</string>

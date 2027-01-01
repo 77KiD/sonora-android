@@ -479,6 +479,11 @@
     <string name="license_value">GPL-3.0 或更高版本</string>
     <string name="source_code">源代码</string>
     <string name="source_code_port">Android 版源代码</string>
+    <string name="official_core">官方核心</string>
+    <string name="official_core_detail">sonora-core %1$s。点一下即可启动并列出它支持的服务。</string>
+    <string name="official_core_asking">启动中…</string>
+    <string name="official_core_ready">%1$d 个服务：%2$s</string>
+    <string name="official_core_failed">无法启动：%1$s</string>
     <string name="team">团队</string>
     <string name="other_contributors">以及其他 104 位贡献者</string>
     <string name="ai_notice">了解我们如何在开发中使用 AI</string>

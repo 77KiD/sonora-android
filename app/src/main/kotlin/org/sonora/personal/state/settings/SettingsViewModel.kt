@@ -3,6 +3,7 @@ package org.sonora.personal.state.settings
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,7 @@ import org.sonora.personal.data.Container
 import org.sonora.personal.data.Pref
 import org.sonora.personal.data.Prefs
 import org.sonora.personal.data.Sources
+import org.sonora.personal.data.official.officialCore
 import org.sonora.personal.data.scrobbleName
 import org.sonora.personal.data.settings.about
 import org.sonora.personal.data.settings.generalFacts
@@ -64,6 +66,21 @@ data class GeneralFacts(
     val microphone: Boolean = false,
     /** While Android asks for the microphone the switch stands on, as the platform switch did after the tap. */
     val askingMicrophone: Boolean = false,
+    /** The official core the app links, and what it answered when it was last asked. */
+    val core: CoreFacts = CoreFacts(),
+)
+
+/** The official core as the About part shows it. */
+@Immutable
+data class CoreFacts(
+    /** The commit of sonora-core the linked library was built from, "" when unknown. */
+    val revision: String = "",
+    /** Whether the core is being started and asked right now. */
+    val asking: Boolean = false,
+    /** The services the core named; null until it has answered. */
+    val services: List<String>? = null,
+    /** Why the core did not start, null when it did or was not asked. */
+    val failure: String? = null,
 )
 
 /** The settings page while it is open: the facts the General tab shows, and every write the page makes. The
@@ -76,6 +93,7 @@ class SettingsViewModel(private val c: Container) : ViewModel() {
             language = c.strings.languageName(c.strings.language()),
             version = c.about.version(),
             microphone = facts.microphone.value,
+            core = CoreFacts(revision = c.officialCore.revision),
         ),
     )
     val general: StateFlow<GeneralFacts> = _general.asStateFlow()
@@ -127,6 +145,31 @@ class SettingsViewModel(private val c: Container) : ViewModel() {
     /** setLyricScale(value): stored clamped to 70..150, so at a limit a press changes nothing. */
     fun setLyricScale(value: Int) {
         c.settings.set(Prefs.LyricScale, value.coerceIn(70, 150))
+    }
+
+    /** Starts the official core if it is not running and asks which services it can sign in to. */
+    fun askCore() {
+        if (_general.value.core.asking) return
+        _general.update { it.copy(core = it.core.copy(asking = true, failure = null)) }
+        viewModelScope.launch {
+            // A phone the library was not built for throws an Error, not an Exception.
+            val answer = try {
+                Result.success(c.officialCore.services())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failed: Throwable) {
+                Result.failure(failed)
+            }
+            _general.update { facts ->
+                facts.copy(
+                    core = facts.core.copy(
+                        asking = false,
+                        services = answer.getOrNull() ?: facts.core.services,
+                        failure = answer.exceptionOrNull()?.let { it.message?.takeIf(String::isNotBlank) ?: it.javaClass.simpleName },
+                    ),
+                )
+            }
+        }
     }
 
     fun copyDiagnostics() {

@@ -479,6 +479,11 @@
     <string name="license_value">GPL-3.0 o posterior</string>
     <string name="source_code">Código fuente</string>
     <string name="source_code_port">Código fuente de la versión para Android</string>
+    <string name="official_core">Núcleo oficial</string>
+    <string name="official_core_detail">sonora-core %1$s. Toca para iniciarlo y ver sus servicios.</string>
+    <string name="official_core_asking">Iniciando…</string>
+    <string name="official_core_ready">%1$d servicios: %2$s</string>
+    <string name="official_core_failed">No se pudo iniciar: %1$s</string>
     <string name="team">Equipo</string>
     <string name="other_contributors">y otros 104 colaboradores</string>
     <string name="ai_notice">Cómo usamos la IA en el desarrollo</string>
