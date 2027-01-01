@@ -1,7 +1,7 @@
-From d35f51d8e3a964780a0f41f7918366c8d92b22bf Mon Sep 17 00:00:00 2001
+From 3d4f618649a57a4ff0d3712223d22fe0ff57ec37 Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 10:24:22 +0000
-Subject: [PATCH 8/8] feat(link): prove the code instead of sending it, and
+Subject: [PATCH 07/11] feat(link): prove the code instead of sending it, and
  seal what is said
 
 A phone used to open every connection with the pairing code in the
@@ -31,35 +31,35 @@ Uses ring, num-bigint and base64, all already in the workspace.
  create mode 100644 crates/sonora/src/link/sealed.rs
 
 diff --git a/crates/sonora/Cargo.toml b/crates/sonora/Cargo.toml
-index 21f7314..e218d50 100644
+index eae68eb7..392f3634 100644
 --- a/crates/sonora/Cargo.toml
 +++ b/crates/sonora/Cargo.toml
-@@ -14,6 +14,7 @@ runtime-shaders = ["gpui_platform/runtime_shaders"]
- 
+@@ -15,6 +15,7 @@ runtime-shaders = ["gpui_platform/runtime_shaders"]
  [dependencies]
+ agent.workspace = true
  anyhow.workspace = true
 +base64.workspace = true
  bytes.workspace = true
  cli.workspace = true
  dirs.workspace = true
-@@ -25,6 +26,7 @@ gpui_platform.workspace = true
+@@ -26,6 +27,7 @@ gpui_platform.workspace = true
  i18n.workspace = true
  icons.workspace = true
  music = { workspace = true, features = ["widevine"] }
-+num-bigint.workspace = true
++num-bigint = "0.5"
  apple.workspace = true
  deezer.workspace = true
  jellyfin.workspace = true
-@@ -44,6 +46,7 @@ ui.workspace = true
+@@ -45,6 +47,7 @@ ui.workspace = true
  views.workspace = true
  webview.workspace = true
  reqwest.workspace = true
-+ring.workspace = true
++ring = "0.17"
  rustls.workspace = true
  sha2.workspace = true
  tempfile.workspace = true
 diff --git a/crates/sonora/src/link.rs b/crates/sonora/src/link.rs
-index 9c18f66..b5e0160 100644
+index f9471749..8306e2e0 100644
 --- a/crates/sonora/src/link.rs
 +++ b/crates/sonora/src/link.rs
 @@ -1,6 +1,10 @@
@@ -270,7 +270,7 @@ index 9c18f66..b5e0160 100644
      }
 diff --git a/crates/sonora/src/link/sealed.rs b/crates/sonora/src/link/sealed.rs
 new file mode 100644
-index 0000000..3852870
+index 00000000..38528709
 --- /dev/null
 +++ b/crates/sonora/src/link/sealed.rs
 @@ -0,0 +1,292 @@
@@ -567,5 +567,5 @@ index 0000000..3852870
 +    }
 +}
 -- 
-2.43.0
+2.47.1.windows.2
 

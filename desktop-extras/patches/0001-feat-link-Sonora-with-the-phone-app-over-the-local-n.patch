@@ -1,7 +1,7 @@
-From a3d9617af6ace9708da892c548d71a36dfe98582 Mon Sep 17 00:00:00 2001
+From d5cfb938e5145da455391328cdc7f6544165e779 Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 16:55:19 +0800
-Subject: [PATCH 2/5] feat: link Sonora with the phone app over the local
+Subject: [PATCH 01/11] feat: link Sonora with the phone app over the local
  network
 
 Phones are answered on port 47855 with the same one-line commands the
@@ -41,10 +41,10 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 crates/views/src/screens/settings/phone.rs
 
 diff --git a/Cargo.lock b/Cargo.lock
-index e0848fc3..e519a89d 100644
+index 732c7a0b..d5b2be8c 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -7592,6 +7592,7 @@ dependencies = [
+@@ -7660,6 +7660,7 @@ dependencies = [
   "embed",
   "fastrand",
   "futures",
@@ -53,10 +53,10 @@ index e0848fc3..e519a89d 100644
   "i18n",
   "icons",
 diff --git a/assets/i18n/en-US/player.ftl b/assets/i18n/en-US/player.ftl
-index 35ae62f1..c123fc65 100644
+index 87b82802..84b883e8 100644
 --- a/assets/i18n/en-US/player.ftl
 +++ b/assets/i18n/en-US/player.ftl
-@@ -63,6 +63,7 @@ devices-jam-invite-join = Join
+@@ -65,6 +65,7 @@ devices-jam-invite-join = Join
  player-sessions = Sessions
  devices-spotify-jams = Spotify Jams
  devices-session-start = Start a Session
@@ -65,10 +65,10 @@ index 35ae62f1..c123fc65 100644
  devices-session-join-title = Join a Session
  devices-session-join-detail = Enter the code a friend shared with you
 diff --git a/assets/i18n/en-US/settings.ftl b/assets/i18n/en-US/settings.ftl
-index 3e881e1f..655c9c07 100644
+index 4e18d204..70f8f77d 100644
 --- a/assets/i18n/en-US/settings.ftl
 +++ b/assets/i18n/en-US/settings.ftl
-@@ -475,6 +475,13 @@ settings-group-sessions = Sessions
+@@ -498,6 +498,13 @@ settings-group-sessions = Sessions
  settings-sessions-button = Show the Sessions button
  settings-sessions-official = Use the official Sonora Sessions server
  settings-sessions-server-hint = wss://sessions.example.com
@@ -83,13 +83,13 @@ index 3e881e1f..655c9c07 100644
  settings-adaptive-menu-detail = Leaves out entries the row already shows, such as the album or the artist
  settings-accounts = Streaming services
 diff --git a/assets/i18n/en-US/toasts.ftl b/assets/i18n/en-US/toasts.ftl
-index 3da86d5c..bcccf649 100644
+index adb2d516..5588e838 100644
 --- a/assets/i18n/en-US/toasts.ftl
 +++ b/assets/i18n/en-US/toasts.ftl
-@@ -276,3 +276,4 @@ toast-sample-lasting = This one stays until you close it
+@@ -282,3 +282,4 @@ toast-sample-lasting = This one stays until you close it
  toast-sample-burst = Toast number { $name }
- toast-scrobble-key-refused = { $name } refused your API key
- toast-scrobble-key-refused-note = Since 1 December 2026, Last.fm only accepts Last.fm Pro accounts.
+ toast-scrobble-key-refused = { $name } refused the API key
+ toast-scrobble-key-refused-note = Reconnect in Settings, or use an API key of your own.
 +toast-phone-away = Open Sonora on the phone first
 diff --git a/crates/cli/src/args.rs b/crates/cli/src/args.rs
 index 2811c64e..3adb3c4b 100644
@@ -386,7 +386,7 @@ index 00000000..bf22b7ae
 +    }
 +}
 diff --git a/crates/sonora/src/main.rs b/crates/sonora/src/main.rs
-index 982d76d4..3a2a3f15 100644
+index f25a019c..9aa1fff1 100644
 --- a/crates/sonora/src/main.rs
 +++ b/crates/sonora/src/main.rs
 @@ -10,6 +10,7 @@ mod dock;
@@ -397,7 +397,7 @@ index 982d76d4..3a2a3f15 100644
  mod logging;
  mod memory;
  mod single;
-@@ -86,6 +87,7 @@ fn main() -> ExitCode {
+@@ -91,6 +92,7 @@ fn main() -> ExitCode {
      }
      let args = match command {
          Ok(CommandType::Launch(items)) => items,
@@ -405,7 +405,7 @@ index 982d76d4..3a2a3f15 100644
          Ok(CommandType::Local(local)) => return cli::local(local),
          Ok(CommandType::Remote(request, format)) => {
              return match single::connect(request.streams()) {
-@@ -99,11 +101,13 @@ fn main() -> ExitCode {
+@@ -104,11 +106,13 @@ fn main() -> ExitCode {
  
      let (sender, mut links) = tokio::sync::mpsc::unbounded_channel::<Vec<String>>();
      let (asked, mut commands) = tokio::sync::mpsc::unbounded_channel::<single::Asked>();
@@ -420,10 +420,10 @@ index 982d76d4..3a2a3f15 100644
      if state::start_staged(!args.is_empty()) {
          return ExitCode::SUCCESS;
 diff --git a/crates/state/Cargo.toml b/crates/state/Cargo.toml
-index c517fb59..f3659cf3 100644
+index 5f5ee491..77c5c5e3 100644
 --- a/crates/state/Cargo.toml
 +++ b/crates/state/Cargo.toml
-@@ -13,6 +13,7 @@ base64.workspace = true
+@@ -14,6 +14,7 @@ base64.workspace = true
  dirs.workspace = true
  discord-rich-presence.workspace = true
  fastrand.workspace = true
@@ -432,7 +432,7 @@ index c517fb59..f3659cf3 100644
  gpui.workspace = true
  i18n.workspace = true
 diff --git a/crates/state/src/control.rs b/crates/state/src/control.rs
-index 0ec5916e..a0fe37b2 100644
+index 0211f70d..e6134341 100644
 --- a/crates/state/src/control.rs
 +++ b/crates/state/src/control.rs
 @@ -189,6 +189,15 @@ impl Control {
@@ -451,7 +451,7 @@ index 0ec5916e..a0fe37b2 100644
              Request::Playback(command) => self
                  .playback
                  .update(cx, |playback, cx| play(playback, command, cx)),
-@@ -914,6 +923,8 @@ fn play(playback: &mut Playback, command: PlaybackCommand, cx: &mut Context<Play
+@@ -917,6 +926,8 @@ fn play(playback: &mut Playback, command: PlaybackCommand, cx: &mut Context<Play
      match command {
          PlaybackCommand::Play => playback.resume(cx),
          PlaybackCommand::Pause => playback.pause(cx),
@@ -461,17 +461,17 @@ index 0ec5916e..a0fe37b2 100644
          PlaybackCommand::Next => playback.next(cx),
          PlaybackCommand::Previous => playback.previous(cx),
 diff --git a/crates/state/src/lib.rs b/crates/state/src/lib.rs
-index 16a2157e..ce9eadac 100644
+index dd5bf13e..8d888fc1 100644
 --- a/crates/state/src/lib.rs
 +++ b/crates/state/src/lib.rs
-@@ -30,6 +30,7 @@ mod outline;
+@@ -27,6 +27,7 @@ mod network;
+ mod on_air;
  mod outputs;
- mod overload;
  mod panels;
 +pub mod phone;
  mod pins;
  mod playback;
- mod playlist_pages;
+ mod portraits;
 diff --git a/crates/state/src/phone.rs b/crates/state/src/phone.rs
 new file mode 100644
 index 00000000..5597b367
@@ -586,7 +586,7 @@ index 00000000..5597b367
 +    *pushes
 +}
 diff --git a/crates/views/src/chrome/sessions_button.rs b/crates/views/src/chrome/sessions_button.rs
-index 0ffc4cf9..9c1811d1 100644
+index d7990ab2..0df0249c 100644
 --- a/crates/views/src/chrome/sessions_button.rs
 +++ b/crates/views/src/chrome/sessions_button.rs
 @@ -3,7 +3,7 @@ use gpui::{App, Context, Entity, SharedString, Window, div};
@@ -628,7 +628,7 @@ index 0ffc4cf9..9c1811d1 100644
          // another device
          let busy = together || state.jam().is_some_and(|_| connect) || elsewhere.is_some();
 diff --git a/crates/views/src/screens/settings/mod.rs b/crates/views/src/screens/settings/mod.rs
-index ac9f66cc..d3ced6a6 100644
+index b5c3c0d5..ab92b967 100644
 --- a/crates/views/src/screens/settings/mod.rs
 +++ b/crates/views/src/screens/settings/mod.rs
 @@ -40,6 +40,7 @@ mod keybinds;
@@ -639,7 +639,7 @@ index ac9f66cc..d3ced6a6 100644
  mod playback;
  mod player_bar;
  mod preview;
-@@ -153,6 +154,10 @@ enum Slot {
+@@ -159,6 +160,10 @@ enum Slot {
      SessionsButton,
      SessionsOfficial,
      SessionsServer,
@@ -650,7 +650,7 @@ index ac9f66cc..d3ced6a6 100644
      /// The Discord status drawn as Discord shows it, changed by clicking its parts.
      Discord,
      /// The status's choices the card cannot show, as chips under it.
-@@ -1302,6 +1307,11 @@ impl SettingsView {
+@@ -1324,6 +1329,11 @@ impl SettingsView {
              Slot::SessionsButton => (t!("settings-sessions-button"), SharedString::default()),
              Slot::SessionsOfficial => (t!("settings-sessions-official"), SharedString::default()),
              Slot::SessionsServer => (t!("common-server-address"), SharedString::default()),
@@ -662,7 +662,7 @@ index ac9f66cc..d3ced6a6 100644
              Slot::Discord => (
                  t!("settings-discord"),
                  [
-@@ -1452,6 +1462,8 @@ impl SettingsView {
+@@ -1479,6 +1489,8 @@ impl SettingsView {
              Slot::SessionsButton => self.sessions_button_row(cx),
              Slot::SessionsOfficial => self.sessions_official_row(cx),
              Slot::SessionsServer => self.sessions_server_row(cx),

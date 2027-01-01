@@ -1,7 +1,7 @@
-From 3da55a9a3e47b3cde7213ef2f71503fa1a0fad3e Mon Sep 17 00:00:00 2001
+From 2d0e09b506905d4a72da86fd9f173673768e25c1 Mon Sep 17 00:00:00 2001
 From: 77KiD <144771241+77KiD@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 19:45:32 +0800
-Subject: [PATCH 4/5] fix: take Spotify playback from a phone by transferring
+Subject: [PATCH 03/11] fix: take Spotify playback from a phone by transferring
  it to Soloist
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
@@ -11,7 +11,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  2 files changed, 67 insertions(+), 5 deletions(-)
 
 diff --git a/crates/state/src/control.rs b/crates/state/src/control.rs
-index 6e77502b..22536f60 100644
+index bd77d990..ee3dfe11 100644
 --- a/crates/state/src/control.rs
 +++ b/crates/state/src/control.rs
 @@ -5,8 +5,7 @@ use std::time::Duration;
@@ -48,20 +48,20 @@ index 6e77502b..22536f60 100644
                      _ => {
                          let liked = self.library.read(cx).liked_tracks();
 diff --git a/crates/state/src/devices.rs b/crates/state/src/devices.rs
-index 50f2ee6a..957fff67 100644
+index a5011de4..4dee6af4 100644
 --- a/crates/state/src/devices.rs
 +++ b/crates/state/src/devices.rs
-@@ -21,6 +21,9 @@ use crate::{
- /// How many upcoming tracks Connect reports, few enough not to overload Spotify's web player.
- pub(crate) const UPCOMING: usize = 80;
- /// How many played tracks Connect reports. The local queue keeps a longer history of its own.
+@@ -22,6 +22,9 @@ use crate::{
+     QueuePosition, QueueSections, Session, SessionEvent, Shelf, Toasts,
+ };
+ 
 +/// How long after taking a paused device's song a report of that device playing is the echo of
 +/// the engine here starting.
 +const TAKE_GRACE: Duration = Duration::from_secs(15);
- const PREVIOUS: usize = 10;
  /// How far the clock may stray from the last report before a position report is passed on,
  /// the slack `Snapshot::change` allows.
-@@ -211,6 +214,9 @@ pub struct Devices {
+ const REPORT_SLACK: Duration = Duration::from_secs(2);
+@@ -108,6 +111,9 @@ pub struct Devices {
      /// Whether this app took playback, which only the listener pressing play does. A track
      /// restored paused at launch must not pull playback off another device.
      claimed: bool,
@@ -71,7 +71,7 @@ index 50f2ee6a..957fff67 100644
      sent: Option<Arc<Snapshot>>,
      events: Option<Task<()>>,
      /// The handoff to another device under way, if any.
-@@ -293,6 +299,7 @@ impl Devices {
+@@ -190,6 +196,7 @@ impl Devices {
              people: HashMap::new(),
              unreadable: HashSet::new(),
              claimed: false,
@@ -79,7 +79,7 @@ index 50f2ee6a..957fff67 100644
              sent: None,
              events: None,
              connecting: None,
-@@ -619,6 +626,40 @@ impl Devices {
+@@ -525,6 +532,40 @@ impl Devices {
          );
      }
  
@@ -120,19 +120,19 @@ index 50f2ee6a..957fff67 100644
      /// Whether Sonora itself is registered as a transfer target.
      pub fn can_transfer_here(&self) -> bool {
          self.mode == Mode::Publish
-@@ -1311,7 +1352,10 @@ impl Devices {
+@@ -1248,7 +1289,10 @@ impl Devices {
          // playback taken for a local file, or for Soloist while observing, is never reported, so
          // the network never releases it, and another device starting to play is what takes it
          // back
 +        // the report that follows a song taken from a paused device still names that device
 +        let echo = !switched && self.took.is_some_and(|took| took.elapsed() < TAKE_GRACE);
-         if (started || switched)
+         let released = (started || switched)
 +            && !echo
              && self.claimed
-             && (self.mode == Mode::Observe || self.playback.read(cx).local_active())
-         {
-@@ -1498,7 +1542,21 @@ impl Devices {
-             Command::Shuffle(on) => self.queue.update(cx, |queue, cx| queue.set_shuffle(on, cx)),
+             && (self.mode == Mode::Observe || self.playback.read(cx).local_active());
+         // Soloist plays the Jam on its own, so this app's engine no longer waits on a start it sent
+@@ -1447,7 +1491,21 @@ impl Devices {
+                 .update(cx, |queue, cx| queue.set_shuffle_mode(mode, cx)),
              Command::Repeat(mode) => self.here(cx, |playback, cx| playback.set_repeat(mode, cx)),
              Command::Enqueue { id, added_by } => self.enqueue(id, added_by, cx),
 -            Command::Start(start) => self.start(start, cx),
